@@ -120,8 +120,8 @@ function GroceryListBody({ monday }: { monday: string }) {
   const extras = plan?.grocery_extras ?? {};
   const categories = loaded?.kitchen_settings.store_categories ?? [];
   const ingredientOf = (item: GroceryItem) =>
-    item.key.startsWith("c:")
-      ? loaded?.canonical_ingredients.find(({ id }) => `c:${id}` === item.key)
+    item.canonical_id
+      ? loaded?.canonical_ingredients.find(({ id }) => id === item.canonical_id)
       : undefined;
 
   const toggle = async (item: GroceryItem, categoryName: string) => {
@@ -220,7 +220,7 @@ function GroceryListBody({ monday }: { monday: string }) {
 
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? "Other";
   const ingredient = acting && ingredientOf(acting);
-  const textExtra = acting?.key.startsWith("x:") ? acting.extras?.[0] : undefined;
+  const textExtra = acting && !acting.canonical_id ? acting.extras?.[0] : undefined;
   const closeActions = () => {
     const opener = acting && document.getElementById(actionsId(acting.key));
     setActing(null);
@@ -293,7 +293,6 @@ function GroceryListBody({ monday }: { monday: string }) {
               key={item.key}
               monday={monday}
               item={item}
-              added={item.extras && addedNote(item, extras)}
               ticked={pending.get(item.key) ?? item.ticked}
               off={!!blocked}
               onTick={() => void toggle(item, category.name)}
@@ -371,20 +370,6 @@ function GroceryListBody({ monday }: { monday: string }) {
 }
 
 const actionsId = (key: string) => `grocery-actions-${key}`;
-
-// What marks an item's Extras: "+ added", and the Extras' own text where it says more than the
-// item's name, as "2 L olive oil" does on an olive oil with no amount from the week's recipes.
-function addedNote(item: GroceryItem, extras: Record<string, GroceryExtra>): string {
-  const texts =
-    item.amount === null
-      ? (item.extras ?? [])
-          .map((id) => extras[id]?.text)
-          .filter(
-            (text): text is string => !!text && text.toLowerCase() !== item.name.toLowerCase(),
-          )
-      : [];
-  return ["+ added", ...texts].join(" · ");
-}
 
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
 // Ingredient's item; anything else asks which Store Category it goes under first.
@@ -604,11 +589,10 @@ function Category({ name, children }: { name: string; children: ReactNode }) {
 }
 
 // A Grocery Item: its tick, a tap anywhere else opens each recipe's own amount and day, and its
-// actions, when it has any. `added` marks what Extras put on it.
+// actions, when it has any. Its `added` marks what Extras put on it.
 function Item({
   monday,
   item,
-  added,
   ticked,
   off,
   onTick,
@@ -616,7 +600,6 @@ function Item({
 }: {
   monday: string;
   item: GroceryItem;
-  added?: string;
   ticked: boolean;
   off: boolean;
   onTick: () => void;
@@ -636,8 +619,8 @@ function Item({
             {item.factor && ` · ${scaleLabel(item.factor)}`}
           </span>
         )}
-        {added && " "}
-        {added && <span className="grocery-item-note">{added}</span>}
+        {item.added && " "}
+        {item.added && <span className="grocery-item-note">{item.added}</span>}
         {!ticked && item.tickedEarlier && " "}
         {!ticked && item.tickedEarlier && (
           <span className="grocery-item-note">{item.tickedEarlier} ticked earlier</span>

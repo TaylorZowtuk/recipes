@@ -40,7 +40,9 @@ export type BreakdownRow = {
 // One row of the Grocery List. `amount` is the summed amount for display ("2 cups + 300 g",
 // "≈ 450 g", "to taste"), null for an Other line, which shows only its text (`name`) and its
 // recipe and, when its entry isn't at 1×, that entry's `factor`, since its text isn't scaled,
-// and null for an item only Extras ask for. `extras` are the ids of the Extras on the item.
+// and null for an item only Extras ask for. `canonical_id` is its Canonical Ingredient's, when it
+// has one. `extras` are the ids of the Extras on the item, and `added` marks them: "+ added", then
+// each Extra's text that says more than the item's name, as "2 L olive oil" does on olive oil.
 // `tick` is what `grocery_ticks` holds when it's ticked at this amount; `tickedEarlier`
 // is the amount an older tick of the same item was made at, when only that one matches.
 export type GroceryItem = {
@@ -54,7 +56,9 @@ export type GroceryItem = {
   ticked: boolean;
   tickedEarlier?: string;
   breakdown: BreakdownRow[];
+  canonical_id?: string;
   extras?: string[];
+  added?: string;
 };
 
 // A Store Category with its items, or Other (id null).
@@ -338,6 +342,7 @@ export function groceryList(
       ...ticks(key, "", readAmounts([]), tickSet),
       breakdown: [],
       extras: [id],
+      added: addedNote(extra.text, [extra.text]),
     });
   }
   const staples: Staple[] = [];
@@ -381,7 +386,14 @@ export function groceryList(
       fingerprint,
       ...ticks(key, fingerprint, readAmounts(amounts), tickSet),
       breakdown: [...rows.values()],
-      ...(extras && { extras }),
+      canonical_id: canonicalId,
+      ...(extras && {
+        extras,
+        added: addedNote(
+          canonical.name,
+          extras.map((id) => plan.grocery_extras[id]?.text ?? ""),
+        ),
+      }),
     });
   }
 
@@ -396,6 +408,12 @@ export function groceryList(
     notReady: [...notReady].map(([recipe_id, title]) => ({ recipe_id, title })),
     staples: staples.sort((a, b) => a.name.localeCompare(b.name)),
   };
+}
+
+// "+ added", then each of the Extras' texts that differs from the item's name.
+function addedNote(name: string, texts: string[]): string {
+  const more = texts.filter((text) => text && text.toLowerCase() !== name.toLowerCase());
+  return ["+ added", ...more].join(" · ");
 }
 
 // A leading amount, "2", "1½", "1 1/2" or "2-3", and then, apart from it, one word, its unit.
