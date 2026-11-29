@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 from recipes import fdc, our_version
-from recipes.auth import Auth, CurrentEditor, require_editor
+from recipes.auth import SERVICE_TOKEN_EDITOR, Auth, CurrentEditor, EditorDep, require_editor
 from recipes.auth import router as auth_router
 from recipes.backup import BackupBucket, BackupLinks
 from recipes.edits import (
@@ -76,6 +76,7 @@ from recipes.models import (
     FavoriteSite,
     FavoriteSites,
     Image,
+    IngestChannel,
     IngredientFacts,
     IngredientSegment,
     KitchenSettings,
@@ -245,6 +246,9 @@ class NewRecipe(BaseModel):
     # A factory, not a default, so the schema leaves it optional for clients that send none.
     images: Annotated[list[Image], Field(max_length=MAX_IMAGES, default_factory=list)]
     preview: Preview | None = None
+    # Only the service token may claim the bulk import, which skips Awaiting Review. A factory too,
+    # so the PWA, which never sends it, sees it as optional.
+    ingest_channel: Annotated[IngestChannel, Field(default_factory=lambda: "add_a_recipe")]
 
     @model_validator(mode="after")
     def _previews_one_of_its_images(self) -> NewRecipe:
@@ -349,6 +353,15 @@ class WeekPlanEdit(BaseModel):
 
     version: Annotated[int, Field(ge=0, le=2**53)]
     operations: Annotated[list[WeekOperation], Field(min_length=1, max_length=MAX_WEEK_OPERATIONS)]
+
+
+class GroceryTick(BaseModel):
+    """Tick a Grocery Item off the week's Grocery List, or untick it. The tick is opaque here: an
+    item key (`c:`, `o:` or `x:`), then `|` and the amount it was ticked at.
+    """
+
+    op: Literal["tick", "untick"]
+    tick: Annotated[str, Field(strict=True, max_length=256, pattern=r"^[cox]:[^|]+\|")]
 
 
 # Every fact path a recipe can hold: four per line, two per step and its Difficulty.
@@ -798,10 +811,20 @@ def get_backup_links(backups: BackupsDep, after: str | None = None) -> BackupLin
     response_model=Recipe,
     status_code=201,
     dependencies=EDITORS_ONLY,
-    responses={**DUPLICATE, 422: {"description": "Not a valid recipe, or an image isn't stored"}},
+    responses={
+        **DUPLICATE,
+        403: {"description": "Not an editor, or the bulk import without the service token"},
+        422: {"description": "Not a valid recipe, or an image isn't stored"},
+    },
 )
-def post_recipe(body: NewRecipe, store: StoreDep, images: ImagesDep) -> Recipe | Response:
-    """Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard."""
+def post_recipe(
+    body: NewRecipe, editor: EditorDep, store: StoreDep, images: ImagesDep
+) -> Recipe | Response:
+    """Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard.
+    Only the service token, which the bulk import CLI sends, may save it as the bulk import.
+    """
+    if body.ingest_channel == "bulk_import" and editor.name != SERVICE_TOKEN_EDITOR:
+        raise HTTPException(403, "Only the bulk import CLI can save a recipe as the bulk import")
     key = _dedupe_key(body.source.url)
     recipe = _new_recipe(body, key, store, images)
     try:
@@ -826,7 +849,7 @@ def _new_recipe(body: NewRecipe, key: str, store: Store, images: ImageStore) -> 
         images=body.images,
         preview=body.preview,
         status="pending",
-        ingest_channel="add_a_recipe",
+        ingest_channel=body.ingest_channel,
     )
 
 
@@ -1341,6 +1364,27 @@ def patch_week_plan(
     return store.save_week_plan(plan.model_copy(update={"days": days}))
 
 
+@router.post(
+    "/weeks/{monday}/ticks",
+    dependencies=EDITORS_ONLY,
+    responses={
+        403: DUPLICATE[403],
+        404: {"description": "Nothing has been placed in the week, so it has no Grocery List"},
+        422: {"description": "Not a real Monday, or not a valid tick"},
+    },
+)
+def tick_grocery_item(
+    monday: Annotated[Monday, Path()], body: GroceryTick, store: StoreDep
+) -> WeekPlan:
+    """Add or remove one tick in place, at no version, so two phones ticking at once both keep
+    theirs. Ticking twice, or unticking what isn't ticked, changes nothing.
+    """
+    plan = store.set_grocery_tick(monday, body.tick, ticked=body.op == "tick")
+    if plan is None:
+        raise HTTPException(404, "The week has no plan")
+    return plan
+
+
 def _entry_at(days: list[list[WeekPlanEntry]], entry_id: str) -> tuple[list[WeekPlanEntry], int]:
     """The day holding the entry, and where in that day it is."""
     for day in days:
@@ -1827,7 +1871,10 @@ NO_SUCH_QUEUED_INGEST: dict[int | str, dict[str, Any]] = {
         403: DUPLICATE[403],
         **NO_SUCH_QUEUED_INGEST,
         409: {"description": "Another save of this Queued Ingest got there first"},
-        422: {"description": "Not a valid recipe, not its Source, or an image isn't stored"},
+        422: {
+            "description": "Not a valid recipe, not its Source, an image isn't stored, or it "
+            "isn't Add a recipe's"
+        },
     },
 )
 def post_queued_ingest_recipe(
@@ -1836,6 +1883,9 @@ def post_queued_ingest_recipe(
     """Turn a Queued Ingest into the recipe a fallback captured, Pending enrichment: its Source
     guard moves to the recipe, and the Queued Ingest goes, all at once.
     """
+    # The fallback finishes an Add a recipe, so its recipe is never the bulk import's.
+    if body.ingest_channel != "add_a_recipe":
+        raise HTTPException(422, "A Queued Ingest's recipe is always Add a recipe's")
     queued = _queued_ingest(store, ingest_id)
     key = _dedupe_key(body.source.url)
     if key != queued.dedupe_key:

@@ -319,6 +319,7 @@ export interface paths {
         /**
          * Post Recipe
          * @description Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard.
+         *     Only the service token, which the bulk import CLI sends, may save it as the bulk import.
          */
         post: operations["post_recipe_api_recipes_post"];
         delete?: never;
@@ -660,6 +661,27 @@ export interface paths {
          *     one write. The first placement creates the plan, and removing every entry keeps it.
          */
         patch: operations["patch_week_plan_api_weeks__monday__patch"];
+        trace?: never;
+    };
+    "/api/weeks/{monday}/ticks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tick Grocery Item
+         * @description Add or remove one tick in place, at no version, so two phones ticking at once both keep
+         *     theirs. Ticking twice, or unticking what isn't ticked, changes nothing.
+         */
+        post: operations["tick_grocery_item_api_weeks__monday__ticks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1562,6 +1584,20 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /**
+         * GroceryTick
+         * @description Tick a Grocery Item off the week's Grocery List, or untick it. The tick is opaque here: an
+         *     item key (`c:`, `o:` or `x:`), then `|` and the amount it was ticked at.
+         */
+        GroceryTick: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "tick" | "untick";
+            /** Tick */
+            tick: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1829,6 +1865,11 @@ export interface components {
             difficulty?: components["schemas"]["Difficulty"] | null;
             /** Images */
             images?: components["schemas"]["Image"][];
+            /**
+             * Ingest Channel
+             * @enum {string}
+             */
+            ingest_channel?: "add_a_recipe" | "bulk_import";
             original: components["schemas"]["Original-Input"];
             preview?: components["schemas"]["Preview"] | null;
             source: components["schemas"]["WebsiteSource-Input"];
@@ -3720,7 +3761,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a valid recipe, not its Source, or an image isn't stored */
+            /** @description Not a valid recipe, not its Source, an image isn't stored, or it isn't Add a recipe's */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3751,7 +3792,7 @@ export interface operations {
                     "application/json": components["schemas"]["Recipe"];
                 };
             };
-            /** @description Only an editor can do that */
+            /** @description Not an editor, or the bulk import without the service token */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4482,6 +4523,53 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a real Monday, or not a valid edit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tick_grocery_item_api_weeks__monday__ticks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monday: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryTick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekPlan"];
+                };
+            };
+            /** @description Only an editor can do that */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing has been placed in the week, so it has no Grocery List */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a real Monday, or not a valid tick */
             422: {
                 headers: {
                     [name: string]: unknown;
