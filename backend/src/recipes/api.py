@@ -72,9 +72,11 @@ from recipes.models import (
     EnrichmentStatus,
     EnrichmentSubstitution,
     EntryAmount,
+    ExtraId,
     Fact,
     FavoriteSite,
     FavoriteSites,
+    GroceryExtra,
     Image,
     IngestChannel,
     IngredientFacts,
@@ -1380,6 +1382,57 @@ def tick_grocery_item(
     theirs. Ticking twice, or unticking what isn't ticked, changes nothing.
     """
     plan = store.set_grocery_tick(monday, body.tick, ticked=body.op == "tick")
+    if plan is None:
+        raise HTTPException(404, "The week has no plan")
+    return plan
+
+
+@router.put(
+    "/weeks/{monday}/extras/{extra_id}",
+    dependencies=EDITORS_ONLY,
+    responses={
+        403: DUPLICATE[403],
+        404: {"description": "Nothing has been placed in the week, so it has no Grocery List"},
+        422: {
+            "description": "Not a real Monday, not a valid Extra, or its Store Category or "
+            "Canonical Ingredient isn't there"
+        },
+    },
+)
+def put_grocery_extra(
+    monday: Annotated[Monday, Path()],
+    extra_id: Annotated[ExtraId, Path()],
+    body: GroceryExtra,
+    store: StoreDep,
+) -> WeekPlan:
+    """Add an Extra to the week's Grocery List, or replace the one with its id (which is how it
+    moves category), in place at no version, like a tick.
+    """
+    _category_index(store.kitchen_settings().store_categories, body.store_category_id)
+    if body.canonical_id is not None and store.canonical_ingredient(body.canonical_id) is None:
+        raise HTTPException(422, f"There is no Canonical Ingredient {body.canonical_id}")
+    plan = store.set_grocery_extra(monday, extra_id, body)
+    if plan is None:
+        raise HTTPException(404, "The week has no plan")
+    return plan
+
+
+@router.delete(
+    "/weeks/{monday}/extras/{extra_id}",
+    dependencies=EDITORS_ONLY,
+    responses={
+        403: DUPLICATE[403],
+        404: {"description": "Nothing has been placed in the week, so it has no Grocery List"},
+        422: {"description": "Not a real Monday, or not a valid Extra id"},
+    },
+)
+def delete_grocery_extra(
+    monday: Annotated[Monday, Path()], extra_id: Annotated[ExtraId, Path()], store: StoreDep
+) -> WeekPlan:
+    """Remove an Extra from the week's Grocery List in place, at no version. Removing one that
+    isn't there changes nothing.
+    """
+    plan = store.remove_grocery_extra(monday, extra_id)
     if plan is None:
         raise HTTPException(404, "The week has no plan")
     return plan
