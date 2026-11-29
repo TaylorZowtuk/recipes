@@ -22,7 +22,7 @@ import type {
   WeekPlan,
   WeekPlanEntry,
 } from "./api/client";
-import { normalizeWording } from "./factEdits";
+import { confirmedWording, normalizeWording } from "./factEdits";
 import { effective } from "./ourVersion";
 import { addDays } from "./weekDates";
 import { scaleLabel } from "./weekPlan";
@@ -433,9 +433,11 @@ export function matchExtra(
   const tries = bare === text.trim() ? [text] : [text, bare, bare.replace(LEADING_WORD, "")];
   const forms = tries.map(normalizeWording);
   for (const wording of forms) {
-    const found = canonicalIngredients.find((c) =>
-      wordings.some((w) => w.confirmed && w.wording === wording && w.canonical_id === c.id),
+    const cached = confirmedWording(
+      { wordings, canonical_ingredients: canonicalIngredients },
+      wording,
     );
+    const found = cached && canonicalIngredients.find((c) => c.id === cached.canonical_id);
     if (found) return found;
   }
   for (const form of forms) {

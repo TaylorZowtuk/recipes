@@ -277,6 +277,16 @@ export function lineEdit(line: LineOf, draft: LineDraft): Built<LineEdit> {
 
 type Wordings = Pick<Collection, "canonical_ingredients" | "wordings">;
 
+// The wording's confirmed Wording Cache entry, when its Canonical Ingredient still exists.
+export function confirmedWording(collection: Wordings, wording: string) {
+  return collection.wordings.find(
+    (w) =>
+      w.confirmed &&
+      w.wording === wording &&
+      collection.canonical_ingredients.some((c) => c.id === w.canonical_id),
+  );
+}
+
 // Whether the name's wording isn't the matched line's: then keeping the line's Canonical Ingredient
 // would confirm it for the new wording, so the API wants a choice.
 export function renamed(line: LineOf, name: string): boolean {
@@ -290,13 +300,7 @@ export function renamed(line: LineOf, name: string): boolean {
 export function withWording(line: LineOf, draft: LineDraft, collection: Wordings): LineDraft {
   const current = line.facts?.match?.canonical_id;
   if (draft.canonical.kind !== "keep" || !current || !renamed(line, draft.name)) return draft;
-  const wording = normalizeWording(draft.name);
-  const cached = collection.wordings.find(
-    (w) =>
-      w.confirmed &&
-      w.wording === wording &&
-      collection.canonical_ingredients.some((c) => c.id === w.canonical_id),
-  );
+  const cached = confirmedWording(collection, normalizeWording(draft.name));
   return { ...draft, canonical: { kind: "existing", id: cached?.canonical_id ?? current } };
 }
 
