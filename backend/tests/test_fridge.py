@@ -46,9 +46,10 @@ def facts(
     """A line's facts: a parse with `amount` (None for "to taste"), a match to `canonical` when
     given, and substitutes when given, Confirmed or not.
     """
-    stamp = {"provenance": "llm", "confidence": 0.9, "estimated": False}
     parse = ParseFact(
-        **stamp,
+        provenance="llm",
+        confidence=0.9,
+        estimated=False,
         quantity=None if amount is None else Quantity(low=amount, high=amount),
         unit=None,
         unit_kind="count",
@@ -57,11 +58,22 @@ def facts(
         optional=optional,
     )
     match = (
-        MatchFact(**stamp, canonical_id=canonical, fdc_id=1, portion_id=None) if canonical else None
+        MatchFact(
+            provenance="llm",
+            confidence=0.9,
+            estimated=False,
+            canonical_id=canonical,
+            fdc_id=1,
+            portion_id=None,
+        )
+        if canonical
+        else None
     )
     substitutions = (
         SubstitutionsFact(
-            **stamp,
+            provenance="llm",
+            confidence=0.9,
+            estimated=False,
             confirmed=confirmed,
             items=[
                 Substitution(
@@ -140,7 +152,10 @@ def test_a_matched_line_is_a_need() -> None:
 def test_a_need_has_its_confirmed_substitutes_only() -> None:
     fridge = index(
         {"i1": "2 leeks", "i2": "1 cup cream"},
-        {"i1": facts(LEEK, subs=(SHALLOT, ONION)), "i2": facts(CREAM, subs=(MILK,), confirmed=False)},
+        {
+            "i1": facts(LEEK, subs=(SHALLOT, ONION)),
+            "i2": facts(CREAM, subs=(MILK,), confirmed=False),
+        },
     )
 
     assert fridge.needs == [FridgeNeed(c=LEEK, subs=[SHALLOT, ONION]), FridgeNeed(c=CREAM, subs=[])]
