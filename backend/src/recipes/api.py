@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 from recipes import fdc, our_version
-from recipes.auth import Auth, CurrentEditor, require_editor
+from recipes.auth import SERVICE_TOKEN_EDITOR, Auth, CurrentEditor, EditorDep, require_editor
 from recipes.auth import router as auth_router
 from recipes.backup import BackupBucket, BackupLinks
 from recipes.edits import (
@@ -34,6 +34,7 @@ from recipes.edits import (
     matched_food,
     overused,
     share_all,
+    substitute_numbers,
 )
 from recipes.images import IMMUTABLE, ImageStore, NotAnImage, TooManyPixels
 from recipes.ingest import (
@@ -75,6 +76,7 @@ from recipes.models import (
     FavoriteSite,
     FavoriteSites,
     Image,
+    IngestChannel,
     IngredientFacts,
     IngredientSegment,
     KitchenSettings,
@@ -244,6 +246,9 @@ class NewRecipe(BaseModel):
     # A factory, not a default, so the schema leaves it optional for clients that send none.
     images: Annotated[list[Image], Field(max_length=MAX_IMAGES, default_factory=list)]
     preview: Preview | None = None
+    # Only the service token may claim the bulk import, which skips Awaiting Review. A factory too,
+    # so the PWA, which never sends it, sees it as optional.
+    ingest_channel: Annotated[IngestChannel, Field(default_factory=lambda: "add_a_recipe")]
 
     @model_validator(mode="after")
     def _previews_one_of_its_images(self) -> NewRecipe:
@@ -806,10 +811,20 @@ def get_backup_links(backups: BackupsDep, after: str | None = None) -> BackupLin
     response_model=Recipe,
     status_code=201,
     dependencies=EDITORS_ONLY,
-    responses={**DUPLICATE, 422: {"description": "Not a valid recipe, or an image isn't stored"}},
+    responses={
+        **DUPLICATE,
+        403: {"description": "Not an editor, or the bulk import without the service token"},
+        422: {"description": "Not a valid recipe, or an image isn't stored"},
+    },
 )
-def post_recipe(body: NewRecipe, store: StoreDep, images: ImagesDep) -> Recipe | Response:
-    """Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard."""
+def post_recipe(
+    body: NewRecipe, editor: EditorDep, store: StoreDep, images: ImagesDep
+) -> Recipe | Response:
+    """Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard.
+    Only the service token, which the bulk import CLI sends, may save it as the bulk import.
+    """
+    if body.ingest_channel == "bulk_import" and editor.name != SERVICE_TOKEN_EDITOR:
+        raise HTTPException(403, "Only the bulk import CLI can save a recipe as the bulk import")
     key = _dedupe_key(body.source.url)
     recipe = _new_recipe(body, key, store, images)
     try:
@@ -834,7 +849,7 @@ def _new_recipe(body: NewRecipe, key: str, store: Store, images: ImageStore) -> 
         images=body.images,
         preview=body.preview,
         status="pending",
-        ingest_channel="add_a_recipe",
+        ingest_channel=body.ingest_channel,
     )
 
 
@@ -1057,10 +1072,7 @@ def _filled(body: Enrichment, snapshot: fdc.Snapshot) -> RecipeFacts:
 def _with_numbers(
     line_id: str, item: EnrichmentSubstitution, snapshot: fdc.Snapshot
 ) -> Substitution:
-    try:
-        numbers = fdc.numbers(snapshot, item.fdc_id, item.portion_id)
-    except fdc.NotInSnapshot as refused:
-        raise HTTPException(422, f"Line {line_id}'s substitute {item.wording}: {refused}") from None
+    numbers = substitute_numbers(snapshot, line_id, item.wording, item.fdc_id, item.portion_id)
     return Substitution(**item.model_dump(), fdc=numbers)
 
 
@@ -1170,7 +1182,9 @@ def _check_our_steps(body: OurVersionEnrichment, shown: Effective) -> None:
             "description": "Not a valid edit, the preview isn't one of the recipe's images, Our "
             "Version edits or removes a line or step the Original lacks, both edits and removes "
             "one, adds one after a line or step it doesn't have or with an id already used, or "
-            "has a line its Review line edit would refuse, naming it by the draft's id, or the "
+            "has a line its Review line edit would refuse, or substitutions for a line it "
+            "lacks or removes, of the line's own Canonical Ingredient or with a food the FDC "
+            "Snapshot lacks, naming it by the draft's id, or the "
             "edited recipe is too big to store, or its lines write more Canonical Ingredients "
             "and wordings than one write holds",
         },
@@ -1187,7 +1201,10 @@ def patch_recipe(
     provenance `editor`, built as a Review line edit builds them, with text built from them; a line
     saved as it was keeps its facts. A line's new Canonical Ingredient, FDC food or portion fixes
     its wording as a Review line edit does, for this recipe's other lines, in the Original and Our
-    Version, and, once the recipe is saved, every other recipe's. A new or changed step makes the
+    Version, and, once the recipe is saved, every other recipe's. A line's household
+    substitutions replace the Original's on that line, Confirmed with provenance `editor`, their
+    numbers from the FDC Snapshot; ones saved as they were keep their facts, and none marks the
+    line changed or moves the Our Version Status. A new or changed step makes the
     Our Version Status Pending; a new Our Version without one is Ready. Removing a line, or
     changing an edited line's name or Canonical Ingredient, gives each step with a Segment or use
     for it an Enrichment Issue that proposes no correction, and a Ready Our Version is Awaiting
@@ -1854,7 +1871,10 @@ NO_SUCH_QUEUED_INGEST: dict[int | str, dict[str, Any]] = {
         403: DUPLICATE[403],
         **NO_SUCH_QUEUED_INGEST,
         409: {"description": "Another save of this Queued Ingest got there first"},
-        422: {"description": "Not a valid recipe, not its Source, or an image isn't stored"},
+        422: {
+            "description": "Not a valid recipe, not its Source, an image isn't stored, or it "
+            "isn't Add a recipe's"
+        },
     },
 )
 def post_queued_ingest_recipe(
@@ -1863,6 +1883,9 @@ def post_queued_ingest_recipe(
     """Turn a Queued Ingest into the recipe a fallback captured, Pending enrichment: its Source
     guard moves to the recipe, and the Queued Ingest goes, all at once.
     """
+    # The fallback finishes an Add a recipe, so its recipe is never the bulk import's.
+    if body.ingest_channel != "add_a_recipe":
+        raise HTTPException(422, "A Queued Ingest's recipe is always Add a recipe's")
     queued = _queued_ingest(store, ingest_id)
     key = _dedupe_key(body.source.url)
     if key != queued.dedupe_key:

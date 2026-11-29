@@ -84,7 +84,7 @@ A website Source that Add a recipe couldn't turn into a recipe with a plain fetc
 _Avoid_: Pending ingest (*Pending* is an Enrichment Status), draft, failed import
 
 **Fallback Chain**:
-What the local CLI tries, in order, on a waiting Queued Ingest: a browser loading the page, recipe-scrapers on the loaded page, then a model reading the page's text through a Work Packet. A page nothing can read is marked as needing its page. A fetch that fails for a reason that may pass (the site is rate limiting, has a server error or can't be reached) leaves the Queued Ingest waiting for the next run, with its reason updated to that one. The bulk import runs the same chain. A recipe a model read has the extractor `llm` and always stops at Awaiting Review.
+What the local CLI tries, in order, on a waiting Queued Ingest: a browser loading the page, recipe-scrapers on the loaded page, then a model reading the page's text through a Work Packet. A page nothing can read is marked as needing its page. A fetch that fails for a reason that may pass (the site is rate limiting, has a server error or can't be reached) leaves the Queued Ingest waiting for the next run, with its reason updated to that one. The bulk import doesn't run it: a Source it can't read is left as a Queued Ingest for the chain, which finishes it as Add a recipe. A recipe a model read has the extractor `llm` and always stops at Awaiting Review.
 _Avoid_: Fallback (alone), scraper
 
 **Source Guard**:
@@ -96,7 +96,7 @@ Structured facts added to a recipe once, after it is ingested, and stored with i
 _Avoid_: AI processing, augmentation
 
 **Substitution**:
-A substitute for an ingredient line that the recipe itself states, such as "butter or margarine", with an estimated ratio and the FDC numbers for the substitute. Enrichment records only what the recipe states, as unconfirmed, and a household's own substitutions go in Our Version. Only a Confirmed substitution is used: fridge matching then shows a **swap**. The stored fact is a Substitution; "swap" is only how fridge matching shows one. An editor can change a substitute's FDC food and FDC portion; unlike a line's, that reaches no other line or recipe.
+A substitute for an ingredient line that the recipe itself states, such as "butter or margarine", with an estimated ratio and the FDC numbers for the substitute. Enrichment records only what the recipe states, as unconfirmed. A household's own substitutions for a line go in Our Version, Confirmed with provenance `editor`, and replace the recipe-stated ones on that line without marking it changed; removing them all shows none there. The recipe view shows a line's Confirmed effective substitutions under it to every viewer. Only a Confirmed substitution is used: fridge matching then shows a **swap**. The stored fact is a Substitution; "swap" is only how fridge matching shows one. An editor can change a substitute's FDC food and FDC portion; unlike a line's, that reaches no other line or recipe.
 _Avoid_: Swap (for the stored fact), alternative, replacement
 
 **Fact**:
@@ -112,7 +112,7 @@ An explicit run of enrichment over the recipes it is told to enrich, or over tho
 _Avoid_: Refresh, backfill
 
 **Ingest Channel**:
-How a recipe came into the collection: *Add a recipe*, where an editor adds one from a website, or the *bulk import*. It decides whether enrichment stops at *Awaiting Review* (Add a recipe) or goes straight to *Ready* (bulk import), except that an `llm` Original stops at *Awaiting Review* even from the bulk import.
+How a recipe came into the collection: *Add a recipe*, where an editor adds one from a website, or the *bulk import*, which only the service token can claim. It decides whether enrichment stops at *Awaiting Review* (Add a recipe) or goes straight to *Ready* (bulk import), except that an `llm` Original stops at *Awaiting Review* even from the bulk import.
 _Avoid_: Origin, import type
 
 **Enrichment Status**:
@@ -156,7 +156,7 @@ The recipe exactly as captured from its source. It never changes after ingest, e
 _Avoid_: Source version, scraped version
 
 **Our Version**:
-The household's own changes to a recipe's ingredients and steps, stored as a layer on top of the original. Each recipe has at most one. Its edited and added ingredient lines are the editor's, Confirmed, until a wording fixed on another line prepared another way leaves one's food unconfirmed with an issue; its edited and added steps wait for enrichment.
+The household's own changes to a recipe's ingredients and steps, stored as a layer on top of the original. Each recipe has at most one. Its edited and added ingredient lines are the editor's, Confirmed, until a wording fixed on another line prepared another way leaves one's food unconfirmed with an issue; its edited and added steps wait for enrichment. It can also hold a line's household substitutions, on a line it otherwise leaves as the Original has it.
 _Avoid_: Personal adjustment, variant, fork
 
 **Our Version Status**:
