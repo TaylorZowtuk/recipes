@@ -85,24 +85,45 @@ export function fridgeMatches<C extends FridgeCard>(
 
 const SHOWN_SUGGESTIONS = 6;
 
-/**
- * The Canonical Ingredients not yet in the Fridge whose name, or any wording of them, contains the
- * query: name matches first, then wording matches, each alphabetical, at most a handful.
- */
+/** The Canonical Ingredients among `list` whose name, or any wording of them, contains the query: name matches first, then wording matches, each alphabetical. */
+function queryMatches<I extends Pick<CanonicalIngredient, "id" | "name">>(
+  query: string,
+  list: readonly I[],
+  wordings: readonly { wording: string; canonical_id: string }[],
+): I[] {
+  if (!query.trim()) return [];
+  const byName = (a: I, b: I) => alphabetical(a.name, b.name);
+  const named = list.filter((c) => titleMatches(c.name, query)).sort(byName);
+  const worded = new Set(
+    wordings.filter((w) => titleMatches(w.wording, query)).map((w) => w.canonical_id),
+  );
+  const viaWording = list.filter((c) => worded.has(c.id) && !named.includes(c)).sort(byName);
+  return [...named, ...viaWording];
+}
+
+/** The Canonical Ingredients not yet in the Fridge that match the query, at most a handful. */
 export function fridgeSuggestions<I extends Pick<CanonicalIngredient, "id" | "name">>(
   query: string,
   canonicalIngredients: readonly I[],
   wordings: readonly { wording: string; canonical_id: string }[],
   fridge: ReadonlySet<string> | readonly string[],
 ): I[] {
-  if (!query.trim()) return [];
   const held = new Set(fridge);
   const offered = canonicalIngredients.filter((c) => !held.has(c.id));
-  const byName = (a: I, b: I) => alphabetical(a.name, b.name);
-  const named = offered.filter((c) => titleMatches(c.name, query)).sort(byName);
-  const worded = new Set(
-    wordings.filter((w) => titleMatches(w.wording, query)).map((w) => w.canonical_id),
+  return queryMatches(query, offered, wordings).slice(0, SHOWN_SUGGESTIONS);
+}
+
+/** The Canonical Ingredients already in the Fridge that match the query, matched as fridgeSuggestions does. */
+export function fridgeHeldMatches<I extends Pick<CanonicalIngredient, "id" | "name">>(
+  query: string,
+  canonicalIngredients: readonly I[],
+  wordings: readonly { wording: string; canonical_id: string }[],
+  fridge: ReadonlySet<string> | readonly string[],
+): I[] {
+  const held = new Set(fridge);
+  return queryMatches(
+    query,
+    canonicalIngredients.filter((c) => held.has(c.id)),
+    wordings,
   );
-  const viaWording = offered.filter((c) => worded.has(c.id) && !named.includes(c)).sort(byName);
-  return [...named, ...viaWording].slice(0, SHOWN_SUGGESTIONS);
 }

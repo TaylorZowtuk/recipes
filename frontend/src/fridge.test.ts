@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CanonicalIngredient } from "./api/client";
-import { type FridgeCard, type FridgeIndex, fridgeMatches, fridgeSuggestions } from "./fridge";
+import {
+  type FridgeCard,
+  type FridgeIndex,
+  fridgeHeldMatches,
+  fridgeMatches,
+  fridgeSuggestions,
+} from "./fridge";
 
 // Synthetic Canonical Ingredients, wordings and cards.
 
@@ -143,7 +149,7 @@ describe("fridgeMatches", () => {
       card("b-onion", index({ needs: [need("onion")] })),
       card("a-onion", index({ needs: [need("onion")] })),
       // Missing 0, 2 matches, 1 swap.
-      card("swap-dip", index({ needs: [need("onion"), need("sour-cream", "greek-yogurt")] })),
+      card("a-swap-dip", index({ needs: [need("onion"), need("sour-cream", "greek-yogurt")] })),
       // Missing 0, 2 matches, no swap.
       card("exact", index({ needs: [need("onion"), need("garlic")] })),
       // Missing 1.
@@ -164,7 +170,7 @@ describe("fridgeMatches", () => {
       ),
     ];
     expect(titles(cards, fridge)).toEqual([
-      ["Nothing missing", ["exact", "swap-dip", "a-onion", "b-onion"]],
+      ["Nothing missing", ["exact", "a-swap-dip", "a-onion", "b-onion"]],
       ["Missing 1", ["one"]],
       ["Missing 2", ["two"]],
       ["Missing 3+", ["three", "four"]],
@@ -220,5 +226,18 @@ describe("fridgeSuggestions", () => {
 
   it("offers at most a handful", () => {
     expect(names("e")).toHaveLength(6);
+  });
+});
+
+describe("fridgeHeldMatches", () => {
+  const wordings = [{ wording: "chicken thighs", canonical_id: "chicken-thigh" }];
+  const held = (query: string, fridge: string[]) =>
+    fridgeHeldMatches(query, canonicals, wordings, fridge).map((c) => c.name);
+
+  it("finds what's in the Fridge by name or wording, and nothing for what isn't", () => {
+    expect(held("chicken", ["chicken-thigh", "onion"])).toEqual(["chicken thigh"]);
+    expect(held("thighs", ["chicken-thigh"])).toEqual(["chicken thigh"]);
+    expect(held("chicken", ["onion"])).toEqual([]);
+    expect(held("", ["onion"])).toEqual([]);
   });
 });

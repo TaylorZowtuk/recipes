@@ -49,7 +49,8 @@ const shown = {
     }),
   ],
 };
-vi.mock("./collection", () => ({ useCollection: () => ({ state: "ready", value: shown }) }));
+let collectionState: unknown = { state: "ready", value: shown };
+vi.mock("./collection", () => ({ useCollection: () => collectionState }));
 vi.mock("./AccountMenu", () => ({ AccountMenu: () => null }));
 // The cards come from the Recipes tab, which imports the Week Plan's store.
 vi.mock("./weeks", () => ({ useToday: () => "2026-11-04", useWeek: () => ({}) }));
@@ -58,8 +59,7 @@ vi.mock("./weeks", () => ({ useToday: () => "2026-11-04", useWeek: () => ({}) })
 
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => {
-  act(() => fridgeStore.clear());
+const mount = () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -70,6 +70,11 @@ beforeEach(() => {
       </MemoryRouter>,
     ),
   );
+};
+beforeEach(() => {
+  collectionState = { state: "ready", value: shown };
+  act(() => fridgeStore.clear());
+  mount();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -100,7 +105,7 @@ const held = () => [...labelled("In the Fridge").querySelectorAll("li")].map(tex
 
 describe("FridgeScreen", () => {
   it("prompts to add what you have while the Fridge is empty", () => {
-    expect(text(host.querySelector('[role="status"]'))).toBe(
+    expect(text(host.querySelector(".result-count"))).toBe(
       "Add what you have, and the recipes you can cook with it show here.",
     );
     expect(named("In the Fridge")).toBeNull();
@@ -121,6 +126,24 @@ describe("FridgeScreen", () => {
   it("says when nothing matches the search", () => {
     type("saffron");
     expect(host.textContent).toContain("No Canonical Ingredient matches “saffron”.");
+  });
+
+  it("announces the no-match note in its own live region, apart from the result count", () => {
+    const typeahead = () => text(host.querySelector('[role="status"]:not(.result-count)'));
+    expect(typeahead()).toBe("");
+    type("saffron");
+    expect(typeahead()).toBe("No Canonical Ingredient matches “saffron”.");
+    expect(text(host.querySelector(".result-count"))).toContain("Add what you have");
+  });
+
+  it("says a match is already in the Fridge instead of saying nothing matches", () => {
+    add("garlic", "garlic");
+    type("garlic");
+    expect(text(host.querySelector('[role="status"]:not(.result-count)'))).toBe(
+      "garlic is already in your Fridge.",
+    );
+    type("garlic cloves");
+    expect(host.textContent).toContain("garlic is already in your Fridge.");
   });
 
   it("removes a chip, and Clear empties the Fridge", () => {
@@ -155,13 +178,32 @@ describe("FridgeScreen", () => {
     expect(text(far.querySelector(".fridge-notes"))).toBe(
       "Missing: onion, lemon, 1 bunch odd herbs",
     );
-    expect(text(host.querySelector('[role="status"]'))).toBe("2 recipes use what’s in your Fridge");
+    expect(text(host.querySelector(".result-count"))).toBe("2 recipes use what’s in your Fridge");
   });
 
   it("says when no recipe uses what's in the Fridge", () => {
     add("peas", "frozen peas");
-    expect(text(host.querySelector('[role="status"]'))).toBe(
+    expect(text(host.querySelector(".result-count"))).toBe(
       "No Ready recipe uses what’s in your Fridge.",
     );
+  });
+
+  it("says the Collection is loading", () => {
+    act(() => root.unmount());
+    host.remove();
+    collectionState = { state: "loading" };
+    mount();
+    expect(text(host.querySelector(".result-count"))).toBe("Loading the Collection…");
+  });
+
+  it("offers a retry when the Collection can't be loaded", () => {
+    const retry = vi.fn();
+    act(() => root.unmount());
+    host.remove();
+    collectionState = { state: "failed", notFound: false, retry };
+    mount();
+    expect(text(host.querySelector('[role="alert"]'))).toBe("The Collection couldn’t be loaded.");
+    click([...host.querySelectorAll("button")].find((b) => text(b) === "Try again") as HTMLElement);
+    expect(retry).toHaveBeenCalledOnce();
   });
 });

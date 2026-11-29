@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { RecipeCard } from "./CollectionScreen";
 import { useCollection } from "./collection";
-import { fridgeMatches, fridgeSuggestions } from "./fridge";
+import { fridgeHeldMatches, fridgeMatches, fridgeSuggestions } from "./fridge";
 import { fridgeStore, useFridge } from "./fridgeStore";
 import { CloseIcon, SearchIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
@@ -21,6 +21,7 @@ export function FridgeScreen() {
   const loaded = collection.state === "ready" ? collection.value : undefined;
   const ingredients = loaded?.canonical_ingredients ?? [];
   const suggestions = loaded ? fridgeSuggestions(query, ingredients, loaded.wordings, fridge) : [];
+  const alreadyHeld = loaded ? fridgeHeldMatches(query, ingredients, loaded.wordings, fridge) : [];
   const held = ingredients
     .filter((c) => fridge.has(c.id))
     .sort((a, b) => alphabetical(a.name, b.name));
@@ -71,9 +72,10 @@ export function FridgeScreen() {
           ))}
         </ul>
       )}
-      {loaded && q && suggestions.length === 0 && (
-        <p className="screen-note">No Canonical Ingredient matches “{q}”.</p>
-      )}
+      {/* Always rendered, so screen readers hear when nothing is left to add. */}
+      <p role="status" className="screen-note">
+        {loaded && q && suggestions.length === 0 && typeaheadNote(q, alreadyHeld)}
+      </p>
       {held.length > 0 && (
         <div className="fridge-held">
           <ul className="chips chips-wrap" aria-label="In the Fridge">
@@ -153,6 +155,12 @@ export function FridgeScreen() {
       })}
     </Screen>
   );
+}
+
+function typeaheadNote(q: string, alreadyHeld: { name: string }[]): string {
+  if (alreadyHeld.length === 0) return `No Canonical Ingredient matches “${q}”.`;
+  const names = alreadyHeld.map((c) => c.name).join(", ");
+  return `${names} ${alreadyHeld.length === 1 ? "is" : "are"} already in your Fridge.`;
 }
 
 function resultCount(held: number, shown: number): string {
