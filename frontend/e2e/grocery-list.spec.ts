@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 10;
+const SLOTS = 12;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -296,6 +296,35 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await expect(add).toBeDisabled();
   await expect(actions(page, "paper towels")).toBeDisabled();
   await context.setOffline(false);
+});
+
+test("the add field keeps focus through each Extra added with Enter", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 10);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+
+  // So a phone's keyboard stays up between items.
+  await field.fill("6 garlic cloves");
+  await field.press("Enter");
+  await expect(row(page, "garlic")).toContainText("+ added · 6 garlic cloves");
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+
+  // Even after an item's actions opened and closed, focus stays put rather than going back to them.
+  await actions(page, "berries").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(actions(page, "berries")).toBeFocused();
+  await field.click();
+  await field.fill("2 cups berries");
+  await field.press("Enter");
+  await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
 });
 
 test("an Extra's text stops at the API's 200 characters, and long text wraps", async ({

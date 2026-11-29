@@ -268,8 +268,12 @@ function GroceryListBody({ monday }: { monday: string }) {
         <AddExtra
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, loaded.canonical_ingredients)}
-          off={!!blocked || working}
+          off={!!blocked}
+          working={working}
           field={field}
+          onFocus={() => {
+            returnTo.current = null;
+          }}
           onAdd={addExtra}
         />
       )}
@@ -384,18 +388,23 @@ function GroceryListBody({ monday }: { monday: string }) {
 const actionsId = (key: string) => `grocery-actions-${key}`;
 
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
-// Ingredient's item; anything else asks which Store Category it goes under first.
+// Ingredient's item; anything else asks which Store Category it goes under first. While a write
+// runs only Add and the category are off, so the field keeps focus and a phone's keyboard stays up.
 function AddExtra({
   categories,
   match,
   off,
+  working,
   field,
+  onFocus,
   onAdd,
 }: {
   categories: StoreCategory[];
   match: (text: string) => CanonicalIngredient | null;
   off: boolean;
+  working: boolean;
   field: RefObject<HTMLInputElement | null>;
+  onFocus: () => void;
   onAdd: (extra: GroceryExtra) => Promise<boolean>;
 }) {
   const id = useId();
@@ -421,7 +430,8 @@ function AddExtra({
       ? { text: trimmed, canonical_id: found.id, store_category_id: found.store_category_id }
       : { text: trimmed, canonical_id: null, store_category_id: category };
     if (!(await onAdd(extra))) return;
-    setText("");
+    // Anything typed while it saved stays.
+    setText((now) => (now === text ? "" : now));
     setAsking(false);
     setCategory("");
   };
@@ -441,13 +451,14 @@ function AddExtra({
             maxLength={MAX_EXTRA_TEXT}
             placeholder="Add to the list"
             value={text}
+            onFocus={onFocus}
             onChange={(event) => {
               setText(event.target.value);
               setAsking(false);
               setCategory("");
             }}
           />
-          <button type="submit" className="button">
+          <button type="submit" className="button" disabled={working}>
             Add
           </button>
         </div>
@@ -458,6 +469,7 @@ function AddExtra({
               ref={select}
               id={`${id}-category`}
               className="text-input"
+              disabled={working}
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
