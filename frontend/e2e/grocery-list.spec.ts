@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 8;
+const SLOTS = 10;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -346,7 +346,7 @@ test("an item made a Pantry Staple from its actions leaves the list until Undo",
   await expect(tick(page, "berries")).toHaveCount(0);
   await expect(staples(page)).toContainText("Pantry staples (1)");
   await expect(
-    page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now" }),
+    page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now, so it’s off" }),
   ).toBeVisible();
   await undo(page).click();
   await expect(row(page, "berries")).toBeVisible();
@@ -361,6 +361,30 @@ test("an item made a Pantry Staple from its actions leaves the list until Undo",
       edit: { version: 2, operations: [{ op: "set_pantry_staple", pantry_staple: false }] },
     },
   ]);
+});
+
+test("an item with an Extra made a Pantry Staple stays on this week's list", async ({
+  page,
+}, testInfo) => {
+  await stubIngredients(page);
+  const monday = await plan(page, testInfo, 8);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await page.getByRole("textbox", { name: "Add to the list" }).fill("2 cups berries");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
+  await actions(page, "berries").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Always have this (pantry staple)" })
+    .click();
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "berries is a Pantry Staple now. What you added stays on this week’s list.",
+    }),
+  ).toBeVisible();
+  await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
+  await expect(staples(page)).toHaveCount(0);
 });
 
 test("an item moved to another category from its actions moves back on Undo", async ({

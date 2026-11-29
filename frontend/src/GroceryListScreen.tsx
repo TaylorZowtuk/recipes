@@ -329,7 +329,9 @@ function GroceryListBody({ monday }: { monday: string }) {
                 void ingredientAction(
                   ingredient,
                   { op: "set_pantry_staple", pantry_staple: true },
-                  `${ingredient.name} is a Pantry Staple now, so it’s off the list.`,
+                  acting.extras
+                    ? `${ingredient.name} is a Pantry Staple now. What you added stays on this week’s list.`
+                    : `${ingredient.name} is a Pantry Staple now, so it’s off the list.`,
                 );
             }}
             onMove={(to) => {
