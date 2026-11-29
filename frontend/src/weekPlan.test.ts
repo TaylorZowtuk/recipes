@@ -585,6 +585,18 @@ describe("the week store", () => {
       expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e2: towels });
     });
 
+    it("says what the API refused an Extra for", async () => {
+      const { store, PUT } = await loaded(plan(4));
+      const cap = "A week's Grocery List holds at most 200 Extras: remove one first";
+      PUT.mockResolvedValueOnce({
+        error: { detail: cap },
+        response: new Response(null, { status: 422 }),
+      });
+      const outcome = await store.putExtra(MONDAY, "e1", oil);
+      expect(outcome).toEqual({ kind: "invalid", message: cap });
+      expect(writeNotice(outcome)).toBe(cap);
+    });
+
     it("on a 404 reloads the week, and reports a refusal or lost network", async () => {
       const { store, GET, PUT, DELETE } = await loaded(plan(4));
       PUT.mockResolvedValueOnce(refused(404));
@@ -594,7 +606,7 @@ describe("the week store", () => {
         refreshed: true,
       });
       expect(store.week(MONDAY).plan?.version).toBe(5);
-      PUT.mockResolvedValueOnce(refused(422));
+      PUT.mockResolvedValueOnce(refused(500));
       expect(await store.putExtra(MONDAY, "e1", oil)).toEqual({ kind: "failed" });
       DELETE.mockRejectedValueOnce(new TypeError("offline"));
       expect(await store.removeExtra(MONDAY, "e1")).toEqual({ kind: "failed" });

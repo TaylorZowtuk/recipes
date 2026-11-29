@@ -8,7 +8,13 @@ import type {
 } from "./api/client";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";
-import { type Answer, apiError, type WriteRefusal, writeRefusal } from "./writeOutcome";
+import {
+  type Answer,
+  apiError,
+  refusalMessage,
+  type WriteRefusal,
+  writeRefusal,
+} from "./writeOutcome";
 
 export const SCALES: Factor[] = [0.5, 1, 1.5, 2, 3];
 const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½×", 2: "2×", 3: "3×" };
@@ -58,12 +64,14 @@ export function dayRowName(
 
 // `skipped`: the week has no plan, or the session ended before the answer came. `busy`: nothing was
 // sent, as another write holds the week. `gone`: a recipe or entry the write named no longer
-// exists. `refreshed` says whether the week reloaded after a conflict or `gone`, so the notice never
-// claims what isn't on screen.
+// exists. `invalid`: the API refused it with a 422 whose `message` says why, such as a full list of
+// Extras. `refreshed` says whether the week reloaded after a conflict or `gone`, so the notice
+// never claims what isn't on screen.
 export type WeekWrite =
   | { kind: "saved" | "skipped" | "busy" }
   | { kind: "conflict" | "gone"; refreshed: boolean }
-  | { kind: "not-an-editor" | "failed" };
+  | { kind: "not-an-editor" | "failed" }
+  | { kind: "invalid"; message: string };
 
 export function writeNotice(outcome: WeekWrite): string | undefined {
   switch (outcome.kind) {
@@ -77,6 +85,8 @@ export function writeNotice(outcome: WeekWrite): string | undefined {
       return UNREACHABLE;
     case "busy":
       return STILL_SAVING;
+    case "invalid":
+      return outcome.message;
     default:
       return undefined;
   }
@@ -241,6 +251,8 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
       update(monday, { plan: apply(week(monday).plan, answer.data) });
       return { kind: "saved" };
     }
+    const message = answer?.response.status === 422 && refusalMessage(answer.error);
+    if (message) return { kind: "invalid", message };
     const refusal: WriteRefusal = !answer
       ? { kind: "failed" }
       : answer.response.status === 404 && apiError(answer.error)

@@ -327,6 +327,21 @@ test("the add field keeps focus through each Extra added with Enter", async ({
   await expect(field).toBeFocused();
 });
 
+test("an Extra the API refuses says why", async ({ page }, testInfo) => {
+  const monday = await plan(page, testInfo, 11);
+  await placeElsewhere(page, monday, [OATS.id]);
+  const full = "A week's Grocery List holds at most 200 Extras: remove one first";
+  await page.route("**/api/weeks/*/extras/*", (route) =>
+    route.fulfill({ status: 422, json: { detail: full } }),
+  );
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  await field.fill("6 garlic cloves");
+  await field.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: full })).toBeVisible();
+  await expect(field).toHaveValue("6 garlic cloves");
+});
+
 test("an Extra's text stops at the API's 200 characters, and long text wraps", async ({
   page,
 }, testInfo) => {
