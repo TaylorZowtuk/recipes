@@ -1,6 +1,13 @@
-import type { CanonicalIngredient, KitchenSettings, StoreCategoryOperation } from "./api/client";
+import {
+  api,
+  type CanonicalIngredient,
+  type IngredientOperation,
+  type KitchenSettings,
+  type StoreCategoryOperation,
+} from "./api/client";
+import { reloadCollection } from "./collection";
 import { SAVED_NOT_REFRESHED, UNREACHABLE } from "./editRecipe";
-import type { BatchOutcome, WriteRefusal } from "./writeOutcome";
+import { type BatchOutcome, versionedRefusal, type WriteRefusal } from "./writeOutcome";
 
 // A Store Category in a Draft. A saved category's key is its id; an added one isn't saved yet.
 export type DraftCategory = { key: string; name: string; added?: boolean };
@@ -211,6 +218,30 @@ export function editingCategories(
     default:
       return state.draft ? { ...state, draft: edited(state.draft, action) } : state;
   }
+}
+
+// Saves one change to a Canonical Ingredient at `version`, then, once saved or refused as stale,
+// reloads the Collection so the screen shows it. `after` is the ingredient as saved.
+export async function changeIngredient(
+  id: string,
+  version: number,
+  operation: IngredientOperation,
+) {
+  let outcome: { kind: "saved" } | WriteRefusal;
+  let after: CanonicalIngredient | undefined;
+  try {
+    const answer = await api.PATCH("/api/canonical-ingredients/{canonical_id}", {
+      params: { path: { canonical_id: id } },
+      body: { version, operations: [operation] },
+    });
+    after = answer.data;
+    outcome = answer.data ? { kind: "saved" } : versionedRefusal(answer);
+  } catch {
+    outcome = { kind: "failed" };
+  }
+  const refreshed =
+    outcome.kind === "saved" || outcome.kind === "conflict" ? await reloadCollection() : true;
+  return { outcome, refreshed, after };
 }
 
 // What a Pantry Staple toggle's write has to say, if anything. It saves at once and alone, so no

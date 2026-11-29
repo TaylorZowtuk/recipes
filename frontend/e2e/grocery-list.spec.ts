@@ -390,6 +390,27 @@ test("an item with an Extra made a Pantry Staple stays on this week's list", asy
   await expect(actions(page, "berries")).toBeFocused();
 });
 
+test("an item made a Pantry Staple on another device first says so, with no Undo", async ({
+  page,
+}, testInfo) => {
+  const stub = await stubIngredients(page);
+  const monday = await plan(page, testInfo, 9);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(row(page, "berries")).toBeVisible();
+  await actions(page, "berries").click();
+  // Another device moves berries on, past the version this page read.
+  stub.changed = { [BERRIES]: { version: 5 } };
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Always have this (pantry staple)" })
+    .click();
+  await expect(page.getByRole("status").filter({ hasText: "another device" })).toBeVisible();
+  await expect(undo(page)).toHaveCount(0);
+  await expect(row(page, "berries")).toBeVisible();
+  expect(stub.edits).toHaveLength(1);
+});
+
 test("an item moved to another category from its actions moves back on Undo", async ({
   page,
 }, testInfo) => {

@@ -8,15 +8,14 @@ import {
   useState,
 } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import {
-  api,
-  type CanonicalIngredient,
-  type Card,
-  type GroceryExtra,
-  type IngredientOperation,
-  type KitchenSettings,
+import type {
+  CanonicalIngredient,
+  Card,
+  GroceryExtra,
+  IngredientOperation,
+  KitchenSettings,
 } from "./api/client";
-import { reloadCollection, useCollection, useRecipes } from "./collection";
+import { useCollection, useRecipes } from "./collection";
 import { SAVED_NOT_REFRESHED } from "./editRecipe";
 import {
   type GroceryItem,
@@ -29,7 +28,7 @@ import {
 } from "./grocery";
 import { type ExtrasChange, extrasUndo, ingredientUndo } from "./groceryActions";
 import { CheckIcon, ChevronIcon, MoreIcon } from "./icons";
-import { stapleNotice } from "./kitchenSettings";
+import { changeIngredient, stapleNotice } from "./kitchenSettings";
 import { LoadFailed } from "./LoadFailed";
 import { PAUSED, useEditBlock, useMounted } from "./RecipeFields";
 import { Screen } from "./Screen";
@@ -40,33 +39,12 @@ import { Toast } from "./Toast";
 import { dayLabel, mondayOf, weekLabel, weekSubtitle } from "./weekDates";
 import { scaleLabel, type WeekWrite } from "./weekPlan";
 import { useToday, useWeek, useWeekEdit } from "./weeks";
-import { versionedRefusal, type WriteRefusal } from "./writeOutcome";
 
 type StoreCategory = KitchenSettings["store_categories"][number];
 
 const UNDONE = "Undone.";
 const OFFLINE = "You’re offline. Change the list once you’re back online.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
-
-// Saves one change to a Canonical Ingredient at `version`, then reloads the Collection so the list
-// shows it, as the Kitchen settings' staple toggle does. `after` is the ingredient as saved.
-async function changeIngredient(id: string, version: number, operation: IngredientOperation) {
-  let outcome: { kind: "saved" } | WriteRefusal;
-  let after: CanonicalIngredient | undefined;
-  try {
-    const answer = await api.PATCH("/api/canonical-ingredients/{canonical_id}", {
-      params: { path: { canonical_id: id } },
-      body: { version, operations: [operation] },
-    });
-    after = answer.data;
-    outcome = answer.data ? { kind: "saved" } : versionedRefusal(answer);
-  } catch {
-    outcome = { kind: "failed" };
-  }
-  const refreshed =
-    outcome.kind === "saved" || outcome.kind === "conflict" ? await reloadCollection() : true;
-  return { outcome, refreshed, after };
-}
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor
 // is asked to sign in instead.
