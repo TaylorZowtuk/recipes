@@ -51,6 +51,7 @@ const card: Card = {
   recipe_version: 1,
   our_version_status: null,
   host: null,
+  fridge: null,
   schema_version: 1,
 };
 

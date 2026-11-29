@@ -9,7 +9,8 @@ a conversion, an open Enrichment Issue and a confirmed substitute for its butter
 Canonical Ingredients no recipe uses, for Kitchen settings' tests to change freely. Its Favorite
 Sites are on reserved domains, and the first is on example.com, so it counts the website recipes.
 As enrichment does, every line of a recipe past Pending has a parse fact; Overnight Oats has a
-line in cups and one in ounces, for the Adjust sheet's units. Lemon Herb Roast Chicken has an Our
+line in cups and one in ounces, for the Adjust sheet's units, and a Confirmed substitute of
+yogurt for its milk, for a swap in the Fridge. Lemon Herb Roast Chicken has an Our
 Version: less salt, garlic for the thyme, an edited step waiting for enrich, and a note.
 For a Week Plan's Grocery List, the Ready recipes' lines match GROCERY's Canonical Ingredients
 across several Store Categories: onion counts in the chicken and the soup sum, plain yogurt (a
@@ -694,8 +695,31 @@ RECIPES = [
                     ROLLED_OATS,
                     2346396,
                 ),
+                # A Confirmed substitute, so the Fridge can show a swap: yogurt for the milk.
                 "i2": _matched(
                     _parse(0.5, "cup", "volume", "milk", confirmed=True), MILK, 171265, 88314
+                ).model_copy(
+                    update={
+                        "substitutions": SubstitutionsFact(
+                            provenance="llm",
+                            confidence=0.8,
+                            estimated=False,
+                            confirmed=True,
+                            confirmed_by="editor@example.com",
+                            confirmed_at=CAPTURED_AT,
+                            items=[
+                                Substitution(
+                                    wording="yogurt",
+                                    canonical_id=YOGURT.id,
+                                    ratio=1,
+                                    note="thin it with a splash of water",
+                                    fdc_id=YOGURT_FDC_ID,
+                                    portion_id=YOGURT_CUP,
+                                    fdc=fdc.numbers(fdc.snapshot(), YOGURT_FDC_ID, YOGURT_CUP),
+                                )
+                            ],
+                        )
+                    }
                 ),
                 "i3": _matched(
                     _parse(2, "oz", "mass", "plain yogurt", confirmed=True),

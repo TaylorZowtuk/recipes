@@ -43,3 +43,21 @@ def test_every_ready_lines_match_is_a_seeded_canonical_and_its_conversion_fits(
     shared = [i for i, count in matched.items() if count > 1]
     assert {canonicals[i].name for i in shared} >= {"onion", "plain yogurt", "green onion", "salt"}
     assert any(recipe.status != "ready" for recipe in RECIPES), "for the not-Ready banner"
+
+
+def test_a_ready_cards_fridge_index_has_a_seeded_substitute_for_a_swap(
+    store: Store, images: ImageStore
+) -> None:
+    load(store, images)
+    canonicals = {canonical.id for canonical in store.canonical_ingredients()}
+
+    swaps = [
+        sub
+        for card in store.cards()
+        if card.status == "ready" and card.fridge is not None
+        for need in card.fridge.needs
+        for sub in need.subs
+    ]
+
+    assert swaps
+    assert set(swaps) <= canonicals
