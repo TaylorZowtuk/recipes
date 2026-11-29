@@ -111,6 +111,7 @@ function plan(days: Entry[][], grocery_ticks: string[] = []): WeekPlan {
     schema_version: 1,
     version: 1,
     grocery_ticks,
+    grocery_extras: {},
     days: Array.from({ length: 7 }, (_, day) =>
       (days[day] ?? []).map(([recipe_id, factor = 1]) => ({
         entry_id: `e${++n}`,

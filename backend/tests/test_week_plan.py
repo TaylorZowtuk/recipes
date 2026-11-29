@@ -891,7 +891,7 @@ def test_an_extra_lands_in_the_map_another_phone_made_just_before_it(
     planned(editor_client, place(roast))
     other_phone = Store(table)
     extra = GroceryExtra.model_validate(OLIVE_OIL)
-    update_item, calls = api_store.client.update_item, []
+    update_item, calls = api_store.client.update_item, list[str]()
 
     def second_write_races(**kwargs: Any) -> Any:
         calls.append(kwargs["UpdateExpression"])
