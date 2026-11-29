@@ -3040,7 +3040,7 @@ html:has(.cooking[open]) {
 
 .grocery-item {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 44px minmax(0, 1fr) var(--tap);
   align-items: center;
   column-gap: calc(var(--space) * 2);
   border-bottom: 1px solid var(--divider);
@@ -3130,7 +3130,7 @@ div.grocery-item-main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  width: var(--tap);
   min-height: var(--tap);
   padding: 0;
   border: none;
