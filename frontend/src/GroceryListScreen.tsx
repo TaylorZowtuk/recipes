@@ -266,7 +266,7 @@ function GroceryListBody({ monday }: { monday: string }) {
         <AddExtra
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, loaded.canonical_ingredients)}
-          off={!!blocked}
+          off={!!blocked || working}
           onAdd={addExtra}
         />
       )}
