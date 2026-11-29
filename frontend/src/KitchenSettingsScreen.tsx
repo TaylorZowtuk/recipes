@@ -23,6 +23,7 @@ import {
   canDrag,
   canMove,
   changeCount,
+  changeIngredient,
   type Draft,
   type DraftCategory,
   type DragShift,
@@ -43,7 +44,7 @@ import { Sheet } from "./Sheet";
 import { EditorOnly } from "./session";
 import { Toast, type ToastMessage } from "./Toast";
 import { alphabetical, titleMatches } from "./titleSearch";
-import { type BatchOutcome, batchOutcome, versionedRefusal } from "./writeOutcome";
+import { type BatchOutcome, batchOutcome } from "./writeOutcome";
 
 const EDIT_HEADING = "edit-categories-heading";
 const NEW_CATEGORY = "New category";
@@ -599,21 +600,10 @@ function PantryStaples({
     if (pending.has(id)) return;
     setPending((ids) => new Set(ids).add(id));
     setToast(null);
-    let outcome: Parameters<typeof stapleNotice>[0];
-    try {
-      const answer = await api.PATCH("/api/canonical-ingredients/{canonical_id}", {
-        params: { path: { canonical_id: id } },
-        body: {
-          version,
-          operations: [{ op: "set_pantry_staple", pantry_staple: !pantry_staple }],
-        },
-      });
-      outcome = answer.data ? { kind: "saved" } : versionedRefusal(answer);
-    } catch {
-      outcome = { kind: "failed" };
-    }
-    const refreshed =
-      outcome.kind === "saved" || outcome.kind === "conflict" ? await reloadCollection() : true;
+    const { outcome, refreshed } = await changeIngredient(id, version, {
+      op: "set_pantry_staple",
+      pantry_staple: !pantry_staple,
+    });
     if (!mounted.current) return;
     setPending((ids) => new Set([...ids].filter((other) => other !== id)));
     const text = stapleNotice(outcome, refreshed);

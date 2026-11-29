@@ -563,6 +563,21 @@ describe("the week store", () => {
       });
     });
 
+    it("keeps a tick and an Extra whose answers each predate the other, the Extra's last", async () => {
+      const { store, POST, PUT } = await loaded(plan(4));
+      const put = later<Answer>();
+      PUT.mockReturnValueOnce(put.promise);
+      const adding = store.putExtra(MONDAY, "e1", towels);
+      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: ["x:e1|"] }));
+      await store.tick(MONDAY, { op: "tick", tick: "x:e1|" });
+      put.settle(ok(withExtras(4, { e1: towels })));
+      await adding;
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["x:e1|"],
+        grocery_extras: { e1: towels },
+      });
+    });
+
     it("takes another device's Extras from a read", async () => {
       const { store, GET } = await loaded(withExtras(4, { e1: oil }));
       GET.mockResolvedValueOnce(ok(withExtras(4, { e2: towels })));

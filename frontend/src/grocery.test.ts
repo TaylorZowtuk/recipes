@@ -673,6 +673,23 @@ describe("Extras", () => {
     });
   });
 
+  it("say what they added where their text differs from the item's name, whatever the amount", () => {
+    const week = withExtras(plan([[["a"]]]), {
+      x1: { text: "2 L onions", canonical_id: "onion", store_category_id: "produce" },
+      x2: { text: "Onion", canonical_id: "onion", store_category_id: "produce" },
+      x3: { text: "Paper towels", canonical_id: null, store_category_id: "aisles" },
+    });
+    const got = list(week, [onion]);
+    expect(item(got, "c:onion")).toMatchObject({
+      amount: "2",
+      canonical_id: "onion",
+      added: "+ added · 2 L onions",
+    });
+    expect(item(got, "x:x3").added).toBe("+ added");
+    expect(item(got, "x:x3").canonical_id).toBeUndefined();
+    expect(item(list(plan([[["a"]]]), [onion]), "c:onion").added).toBeUndefined();
+  });
+
   it("tick like any item", () => {
     const week = withExtras(plan([], ["x:x1|"]), {
       x1: { text: "Paper towels", canonical_id: null, store_category_id: "aisles" },

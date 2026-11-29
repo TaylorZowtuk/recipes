@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 8;
+const SLOTS = 10;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -346,8 +346,10 @@ test("an item made a Pantry Staple from its actions leaves the list until Undo",
   await expect(tick(page, "berries")).toHaveCount(0);
   await expect(staples(page)).toContainText("Pantry staples (1)");
   await expect(
-    page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now" }),
+    page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now, so it’s off" }),
   ).toBeVisible();
+  // Its actions button went with it, so focus goes to the add field.
+  await expect(page.getByRole("textbox", { name: "Add to the list" })).toBeFocused();
   await undo(page).click();
   await expect(row(page, "berries")).toBeVisible();
   await expect(staples(page)).toHaveCount(0);
@@ -363,6 +365,52 @@ test("an item made a Pantry Staple from its actions leaves the list until Undo",
   ]);
 });
 
+test("an item with an Extra made a Pantry Staple stays on this week's list", async ({
+  page,
+}, testInfo) => {
+  await stubIngredients(page);
+  const monday = await plan(page, testInfo, 8);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await page.getByRole("textbox", { name: "Add to the list" }).fill("2 cups berries");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
+  await actions(page, "berries").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Always have this (pantry staple)" })
+    .click();
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "berries is a Pantry Staple now. What you added stays on this week’s list.",
+    }),
+  ).toBeVisible();
+  await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
+  await expect(staples(page)).toHaveCount(0);
+  await expect(actions(page, "berries")).toBeFocused();
+});
+
+test("an item made a Pantry Staple on another device first says so, with no Undo", async ({
+  page,
+}, testInfo) => {
+  const stub = await stubIngredients(page);
+  const monday = await plan(page, testInfo, 9);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(row(page, "berries")).toBeVisible();
+  await actions(page, "berries").click();
+  // Another device moves berries on, past the version this page read.
+  stub.changed = { [BERRIES]: { version: 5 } };
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Always have this (pantry staple)" })
+    .click();
+  await expect(page.getByRole("status").filter({ hasText: "another device" })).toBeVisible();
+  await expect(undo(page)).toHaveCount(0);
+  await expect(row(page, "berries")).toBeVisible();
+  expect(stub.edits).toHaveLength(1);
+});
+
 test("an item moved to another category from its actions moves back on Undo", async ({
   page,
 }, testInfo) => {
@@ -374,10 +422,14 @@ test("an item moved to another category from its actions moves back on Undo", as
   await actions(page, "maple syrup").click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Move to category…" }).click();
+  // The button that opened the choices is gone, so focus is on the current one.
+  await expect(sheet.getByRole("radio", { name: "Aisles" })).toBeFocused();
   await sheet.getByText("Dairy", { exact: true }).click();
   await sheet.getByRole("button", { name: "Move" }).click();
   await expect(category(page, "Dairy")).toContainText("maple syrup");
   await expect(category(page, "Aisles")).not.toContainText("maple syrup");
+  // Focus follows the item to its new category.
+  await expect(actions(page, "maple syrup")).toBeFocused();
   await expect(
     page.getByRole("status").filter({ hasText: "Moved maple syrup to Dairy." }),
   ).toBeVisible();
