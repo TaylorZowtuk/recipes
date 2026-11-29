@@ -20,6 +20,7 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
 from recipes.models import (
+    MAX_EXTRAS,
     SCHEMA_VERSION,
     CanonicalIngredient,
     Card,
@@ -80,6 +81,10 @@ BACKOFF_SECONDS = 0.05
 
 class VersionConflict(Exception):
     """The item changed since it was read: reload and show the newer state."""
+
+
+class ExtrasFull(Exception):
+    """The week already has MAX_EXTRAS Extras (the argument), and this one's id isn't among them."""
 
 
 class DuplicateSource(Exception):
@@ -796,8 +801,8 @@ class Store:
         item = _to_item(saved, key)
         write: TransactWriteItemTypeDef
         if plan.version == 0:
-            # No grocery_ticks or grocery_extras yet: DynamoDB has no empty set, the first tick's
-            # ADD makes one, and the first Extra makes the map.
+            # Leave both out: DynamoDB has no empty set, so the first tick's ADD makes the ticks,
+            # and the first Extra makes the extras map.
             created = {
                 name: value
                 for name, value in item.items()
@@ -859,14 +864,15 @@ class Store:
         """Add the Extra to the week's map, or replace the one with its id, in place: no version
         check and no version bump, like a tick. DynamoDB can't set a key in a map the item doesn't
         have, so the first Extra makes the map, and if another phone's made it first, the key is
-        set in theirs. None if the week has no plan.
+        set in theirs. None if the week has no plan. Raises ExtrasFull when a new id would pass
+        MAX_EXTRAS; replacing one at the cap works.
         """
         value = _serializer.serialize(json.loads(extra.model_dump_json()))
         into_map = (
             "SET #extras.#id = :extra",
-            "attribute_exists(#extras)",
+            "attribute_exists(#extras) AND (attribute_exists(#extras.#id) OR size(#extras) < :max)",
             {"#extras": "grocery_extras", "#id": extra_id},
-            {":extra": value},
+            {":extra": value, ":max": {"N": str(MAX_EXTRAS)}},
         )
         new_map = (
             "SET #extras = :extras",
@@ -874,7 +880,7 @@ class Store:
             {"#extras": "grocery_extras"},
             {":extras": {"M": {extra_id: value}}},
         )
-        # The map is never removed, so a third try only fails when the week has no plan.
+        # The map is never removed, so a third try only fails when the week has no plan or is full.
         for update, condition, names, values in (into_map, new_map, into_map):
             try:
                 response = self.client.update_item(
@@ -891,7 +897,16 @@ class Store:
                     continue
                 raise
             return _from_item(WeekPlan, response["Attributes"])
-        return None
+        # Told apart after the fact: a plan can't go away, so this read is safe.
+        item = self.client.get_item(
+            TableName=self.table,
+            Key=week_key(monday),
+            ConsistentRead=True,
+            ProjectionExpression="PK",
+        ).get("Item")
+        if item is None:
+            return None
+        raise ExtrasFull(MAX_EXTRAS)
 
     def remove_grocery_extra(self, monday: str, extra_id: str) -> WeekPlan | None:
         """Remove the Extra from the week's map in place, at no version. Removing one that isn't

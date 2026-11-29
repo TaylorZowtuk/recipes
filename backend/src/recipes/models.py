@@ -1092,6 +1092,8 @@ class WeekPlanEntry(Model):
 
 
 MAX_EXTRA_TEXT = 200
+# A week's Extras share its item with the plan, which DynamoDB caps at 400 KB.
+MAX_EXTRAS = 200
 # A client makes the id, so a phone can add an Extra offline and remove it again.
 ExtraId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 

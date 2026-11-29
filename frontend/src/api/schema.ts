@@ -4616,7 +4616,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a real Monday, not a valid Extra, or its Store Category or Canonical Ingredient isn't there */
+            /** @description Not a real Monday, not a valid Extra, its Store Category or Canonical Ingredient isn't there, or the week already has the most Extras */
             422: {
                 headers: {
                     [name: string]: unknown;

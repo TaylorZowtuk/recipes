@@ -129,6 +129,7 @@ from recipes.store import (
     MAX_LEARNED,
     CanonicalExists,
     DuplicateSource,
+    ExtrasFull,
     Store,
     VersionConflict,
     WordingConfirmed,
@@ -1394,8 +1395,8 @@ def tick_grocery_item(
         403: DUPLICATE[403],
         404: {"description": "Nothing has been placed in the week, so it has no Grocery List"},
         422: {
-            "description": "Not a real Monday, not a valid Extra, or its Store Category or "
-            "Canonical Ingredient isn't there"
+            "description": "Not a real Monday, not a valid Extra, its Store Category or "
+            "Canonical Ingredient isn't there, or the week already has the most Extras"
         },
     },
 )
@@ -1411,7 +1412,12 @@ def put_grocery_extra(
     _category_index(store.kitchen_settings().store_categories, body.store_category_id)
     if body.canonical_id is not None and store.canonical_ingredient(body.canonical_id) is None:
         raise HTTPException(422, f"There is no Canonical Ingredient {body.canonical_id}")
-    plan = store.set_grocery_extra(monday, extra_id, body)
+    try:
+        plan = store.set_grocery_extra(monday, extra_id, body)
+    except ExtrasFull as full:
+        raise HTTPException(
+            422, f"A week's Grocery List holds at most {full.args[0]} Extras: remove one first"
+        ) from None
     if plan is None:
         raise HTTPException(404, "The week has no plan")
     return plan

@@ -777,6 +777,27 @@ def test_a_second_extra_keeps_the_first(editor_client: TestClient, store: Store)
     assert plan["version"] == 1
 
 
+def test_a_week_holds_at_most_max_extras_but_one_at_the_cap_can_be_replaced(
+    editor_client: TestClient, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("recipes.store.MAX_EXTRAS", 2)
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+    full = added(editor_client, "extra-2", OLIVE_OIL)
+
+    over = put_extra(editor_client, "extra-3")
+    replaced = put_extra(editor_client, "extra-2", PAPER_TOWELS)
+
+    assert over.status_code == 422
+    assert "2 Extras" in over.json()["detail"]
+    assert read_week(editor_client) == {
+        **full,
+        "grocery_extras": {"extra-1": PAPER_TOWELS, "extra-2": PAPER_TOWELS},
+    }
+    assert replaced.status_code == 200
+
+
 def test_putting_an_extra_again_replaces_it_so_it_moves_category(
     editor_client: TestClient, store: Store
 ) -> None:
