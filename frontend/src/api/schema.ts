@@ -921,6 +921,7 @@ export interface components {
              * @default false
              */
             difficulty_suggested: boolean;
+            fridge: components["schemas"]["FridgeIndex"] | null;
             /** Host */
             host: string | null;
             /** Id */
@@ -1609,6 +1610,30 @@ export interface components {
             modifier: string | null;
             /** Unit */
             unit: string;
+        };
+        /**
+         * FridgeIndex
+         * @description What the Fridge matches a recipe on, from its effective lines across all Components: its
+         *     needs, its optional lines' Canonical Ingredients, and its lines with none, as written.
+         */
+        FridgeIndex: {
+            /** Needs */
+            needs: components["schemas"]["FridgeNeed"][];
+            /** Optional */
+            optional: string[];
+            /** Unresolved */
+            unresolved: string[];
+        };
+        /**
+         * FridgeNeed
+         * @description A Canonical Ingredient the recipe needs, and the substitutes of its Confirmed
+         *     substitutions.
+         */
+        FridgeNeed: {
+            /** C */
+            c: string;
+            /** Subs */
+            subs: string[];
         };
         /**
          * GroceryExtra

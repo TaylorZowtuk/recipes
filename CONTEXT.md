@@ -204,7 +204,7 @@ What enrichment has learned about which Canonical Ingredient each wording of an 
 _Avoid_: Alias table, synonym list
 
 **Pantry Staple**:
-A canonical ingredient the household always has on hand. Pantry staples are left off grocery lists, listed apart so one that has run out can come back as an Extra, and ignored in fridge matching.
+A canonical ingredient the household always has on hand. Pantry staples are left off grocery lists, listed apart so one that has run out can come back as an Extra, and ignored in fridge matching, except that a Confirmed substitute that is a pantry staple covers its need there, as a swap.
 _Avoid_: Basics, essentials
 
 **Fridge**:

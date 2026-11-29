@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { Card } from "./api/client";
 import {
@@ -139,17 +139,19 @@ function resultCount(total: number, shown: number, query: string, filtering: boo
 // A card in the grid. It shows up to four Tags, so cards stay close to one height. Under Needs
 // Review it also shows its Enrichment Status and how many items are flagged and to check. With
 // `onWeek`, an editor's button sits beside the link, since a button can't nest in one: + Week, or
-// the days the recipe is `planned` for.
+// the days the recipe is `planned` for. `children` sit under the link, as the Fridge's notes do.
 export function RecipeCard({
   card,
   review = false,
   planned,
   onWeek,
+  children,
 }: {
   card: Card;
   review?: boolean;
   planned?: string;
   onWeek?: (button: HTMLElement) => void;
+  children?: ReactNode;
 }) {
   const time = formatStatedTime(card.stated_seconds);
   const week = planned ?? "+ Week";
@@ -168,6 +170,7 @@ export function RecipeCard({
         )}
         {review && <span className="card-review">{reviewCounts(card.needs_review)}</span>}
       </Link>
+      {children}
       {onWeek && (
         <button
           type="button"

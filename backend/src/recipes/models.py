@@ -956,6 +956,25 @@ def effective_difficulty(recipe: Recipe) -> tuple[Difficulty | None, bool]:
     return difficulty, not suggestion.confirmed
 
 
+class FridgeNeed(Model):
+    """A Canonical Ingredient the recipe needs, and the substitutes of its Confirmed
+    substitutions.
+    """
+
+    c: Ulid
+    subs: list[Ulid]
+
+
+class FridgeIndex(Model):
+    """What the Fridge matches a recipe on, from its effective lines across all Components: its
+    needs, its optional lines' Canonical Ingredients, and its lines with none, as written.
+    """
+
+    needs: list[FridgeNeed]
+    optional: list[Ulid]
+    unresolved: list[Line]
+
+
 class Card(Model):
     """A recipe's small summary for the Collection grid, kept up to date on every recipe write."""
 
@@ -973,6 +992,7 @@ class Card(Model):
     recipe_version: int
     host: str | None = None  # a website recipe's; a card written before there were hosts has none
     our_version_status: EnrichmentStatus | None = None
+    fridge: FridgeIndex | None = None  # a card written before the Fridge has none
 
 
 def stated_seconds(times: StatedTimes) -> int | None:
@@ -989,6 +1009,38 @@ def site_host(dedupe_key: str) -> str:
     It names a website whose page gives no name, so it's cut to a Label's length like a page's own.
     """
     return urlsplit(dedupe_key).netloc[:MAX_LABEL]
+
+
+def fridge_index(recipe: Recipe) -> FridgeIndex:
+    """The recipe's fridge index over its effective lines. A "to taste" or optional line is
+    optional, or left out with no Canonical Ingredient; any other line with no parse or match is
+    unresolved. One need per Canonical Ingredient, its lines' Confirmed substitutes combined.
+    """
+    shown = effective(recipe)
+    needs: dict[str, list[str]] = {}
+    optional: list[str] = []
+    unresolved: list[str] = []
+    for line in shown.ingredients:
+        facts = shown.facts.ingredients.get(line.id, IngredientFacts())
+        parse, match, substitutions = facts.parse, facts.match, facts.substitutions
+        canonical = match.canonical_id if match else None
+        if parse is not None and (parse.quantity is None or parse.optional):
+            if canonical is not None:
+                optional.append(canonical)
+            continue
+        if parse is None or canonical is None:
+            unresolved.append(line.text)
+            continue
+        subs = needs.setdefault(canonical, [])
+        if substitutions is not None and substitutions.confirmed:
+            for item in substitutions.items:
+                if item.canonical_id != canonical and item.canonical_id not in subs:
+                    subs.append(item.canonical_id)
+    return FridgeIndex(
+        needs=[FridgeNeed(c=c, subs=subs) for c, subs in needs.items()],
+        optional=[c for c in dict.fromkeys(optional) if c not in needs],
+        unresolved=unresolved,
+    )
 
 
 def card_for(recipe: Recipe) -> Card:
@@ -1012,6 +1064,7 @@ def card_for(recipe: Recipe) -> Card:
         recipe_version=recipe.version,
         host=site_host(recipe.dedupe_key) if website else None,
         our_version_status=recipe.our_version_status,
+        fridge=fridge_index(recipe),
     )
 
 
