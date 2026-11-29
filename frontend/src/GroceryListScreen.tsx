@@ -1,4 +1,12 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Link, Navigate, useParams } from "react-router";
 import {
   api,
@@ -101,6 +109,23 @@ function GroceryListBody({ monday }: { monday: string }) {
   const [working, setWorking] = useState(false);
   const busy = useRef(false);
   const undo = useRef<() => void>(() => {});
+  // The item whose actions last opened, to take focus back once they close, and again when its
+  // action re-renders it (moved to another category) or takes it off the list, leaving the add field.
+  // It's kept while focus is on the item or lost, so a disabled add field gets it once it's enabled.
+  const returnTo = useRef<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const focusReturn = () =>
+    (
+      (returnTo.current && document.getElementById(actionsId(returnTo.current))) ||
+      field.current
+    )?.focus();
+  useEffect(() => {
+    const key = returnTo.current;
+    if (!key || acting) return;
+    if (document.activeElement === document.body) focusReturn();
+    const at = document.activeElement;
+    if (at !== document.body && at?.id !== actionsId(key)) returnTo.current = null;
+  });
 
   const loaded = collection.state === "ready" ? collection.value : undefined;
   const planned = new Set(plan?.days.flat().map((entry) => entry.recipe_id));
@@ -222,9 +247,8 @@ function GroceryListBody({ monday }: { monday: string }) {
   const ingredient = acting && ingredientOf(acting);
   const textExtra = acting && !acting.canonical_id ? acting.extras?.[0] : undefined;
   const closeActions = () => {
-    const opener = acting && document.getElementById(actionsId(acting.key));
     setActing(null);
-    opener?.focus();
+    focusReturn();
   };
 
   return (
@@ -267,6 +291,7 @@ function GroceryListBody({ monday }: { monday: string }) {
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, loaded.canonical_ingredients)}
           off={!!blocked || working}
+          field={field}
           onAdd={addExtra}
         />
       )}
@@ -296,7 +321,14 @@ function GroceryListBody({ monday }: { monday: string }) {
               ticked={pending.get(item.key) ?? item.ticked}
               off={!!blocked}
               onTick={() => void toggle(item, category.name)}
-              onActions={item.extras || ingredientOf(item) ? () => setActing(item) : undefined}
+              onActions={
+                item.extras || ingredientOf(item)
+                  ? () => {
+                      returnTo.current = item.key;
+                      setActing(item);
+                    }
+                  : undefined
+              }
             />
           ))}
         </Category>
@@ -379,11 +411,13 @@ function AddExtra({
   categories,
   match,
   off,
+  field,
   onAdd,
 }: {
   categories: StoreCategory[];
   match: (text: string) => CanonicalIngredient | null;
   off: boolean;
+  field: RefObject<HTMLInputElement | null>;
   onAdd: (extra: GroceryExtra) => Promise<boolean>;
 }) {
   const id = useId();
@@ -422,6 +456,7 @@ function AddExtra({
         </label>
         <div className="ingest-row">
           <input
+            ref={field}
             id={`${id}-text`}
             className="text-input"
             autoComplete="off"
@@ -522,10 +557,19 @@ function ItemActions({
   const group = useId();
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState(current);
+  const choices = useRef<HTMLFieldSetElement>(null);
+  // The button that opened this view is gone, so focus goes to the checked choice.
+  useEffect(() => {
+    if (!moving) return;
+    const inputs = choices.current;
+    (
+      inputs?.querySelector<HTMLInputElement>("input:checked") ?? inputs?.querySelector("input")
+    )?.focus();
+  }, [moving]);
   if (moving && categories)
     return (
       <>
-        <fieldset className="sheet-section">
+        <fieldset ref={choices} className="sheet-section">
           <legend>Move to</legend>
           <div className="choices">
             {categories.map((category) => (

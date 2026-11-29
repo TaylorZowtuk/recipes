@@ -348,6 +348,8 @@ test("an item made a Pantry Staple from its actions leaves the list until Undo",
   await expect(
     page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now, so it’s off" }),
   ).toBeVisible();
+  // Its actions button went with it, so focus goes to the add field.
+  await expect(page.getByRole("textbox", { name: "Add to the list" })).toBeFocused();
   await undo(page).click();
   await expect(row(page, "berries")).toBeVisible();
   await expect(staples(page)).toHaveCount(0);
@@ -385,6 +387,7 @@ test("an item with an Extra made a Pantry Staple stays on this week's list", asy
   ).toBeVisible();
   await expect(row(page, "berries")).toContainText("+ added · 2 cups berries");
   await expect(staples(page)).toHaveCount(0);
+  await expect(actions(page, "berries")).toBeFocused();
 });
 
 test("an item moved to another category from its actions moves back on Undo", async ({
@@ -398,10 +401,14 @@ test("an item moved to another category from its actions moves back on Undo", as
   await actions(page, "maple syrup").click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Move to category…" }).click();
+  // The button that opened the choices is gone, so focus is on the current one.
+  await expect(sheet.getByRole("radio", { name: "Aisles" })).toBeFocused();
   await sheet.getByText("Dairy", { exact: true }).click();
   await sheet.getByRole("button", { name: "Move" }).click();
   await expect(category(page, "Dairy")).toContainText("maple syrup");
   await expect(category(page, "Aisles")).not.toContainText("maple syrup");
+  // Focus follows the item to its new category.
+  await expect(actions(page, "maple syrup")).toBeFocused();
   await expect(
     page.getByRole("status").filter({ hasText: "Moved maple syrup to Dairy." }),
   ).toBeVisible();
