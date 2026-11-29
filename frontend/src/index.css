@@ -3284,3 +3284,57 @@ html:has(.cooking[open]) {
   padding-top: calc(var(--space) * 4);
   border-top: 1px solid var(--divider);
 }
+
+/* The Fridge: its suggestions and its chips wrap, with Clear after the chips. */
+.fridge-chips {
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.fridge-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 2) calc(var(--space) * 4);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.chip-held .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.fridge-group h2 {
+  margin: calc(var(--space) * 4) 0 calc(var(--space) * 2);
+  font-family: var(--font-display);
+  font-size: var(--text-card-title);
+  font-weight: 600;
+}
+
+.fridge-group summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-bottom: calc(var(--space) * 2);
+  color: var(--accent-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* What a card's recipe is missing, and its swaps, under its link. */
+.fridge-notes {
+  align-self: stretch;
+  padding: 0 calc(var(--space) * 3) calc(var(--space) * 4);
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.fridge-notes p {
+  margin: 0;
+}
+
+.fridge-swap {
+  color: var(--accent-soft-text);
+  font-weight: 700;
+}

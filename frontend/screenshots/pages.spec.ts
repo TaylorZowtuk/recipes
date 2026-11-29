@@ -13,7 +13,8 @@ import { expect, test } from "@playwright/test";
 // moves the page's clock on that far once everything else is done, such as to a Timer's alarm.
 // `offline` takes the page offline after the clicks, and `fill` types into a field of the open
 // sheet after them, before `shows`. `choose` then picks the open sheet's choice with that name and
-// scrolls it to the middle of the sheet.
+// scrolls it to the middle of the sheet. `fridge` fills this device's Fridge with those Canonical
+// Ingredients before the page opens.
 type Shot = {
   name: string;
   path: string;
@@ -31,6 +32,7 @@ type Shot = {
   offline?: boolean;
   fill?: { field: string; text: string };
   choose?: string;
+  fridge?: string[];
 };
 const REVIEW_RECIPE = "/recipes/01K7SEED000000000000000007/garlic-butter-green-beans";
 const planned = (entry: string, recipe_id: string, recipe_title: string, factor = 1) => ({
@@ -160,6 +162,14 @@ const pages: Shot[] = [
     editor: true,
   },
   { name: "fridge", path: "/fridge", ready: "Fridge" },
+  {
+    name: "fridge-filled",
+    path: "/fridge",
+    ready: "Fridge",
+    loaded: "Have plain yogurt for milk",
+    // Garlic, rolled oats, plain yogurt, maple syrup, whole chicken and onion from the seed.
+    fridge: ["C7", "CN", "CQ", "CR", "CA", "C8"].map((n) => `01K7SEED0000000000000000${n}`),
+  },
   { name: "sites", path: "/sites", ready: "Favorite Sites", loaded: "Example Kitchen" },
   {
     name: "sites-editor",
@@ -465,6 +475,12 @@ for (const shot of pages) {
       await page.route("**/api/weeks/*", (route) => route.fulfill({ json: week }));
     }
     if (shot.after) await page.clock.install();
+    if (shot.fridge) {
+      await page.addInitScript(
+        (ids) => localStorage.setItem("plateful.fridge", ids),
+        JSON.stringify(shot.fridge),
+      );
+    }
     if (editor) {
       const signedIn = await page.request.post("/api/session", {
         data: { credential: "fake:editor@example.com" },
