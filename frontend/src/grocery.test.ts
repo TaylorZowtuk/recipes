@@ -9,7 +9,14 @@ import type {
   Recipe,
   WeekPlan,
 } from "./api/client";
-import { type GroceryItem, type GroceryList, groceryList, matchExtra, newExtraId } from "./grocery";
+import {
+  type GroceryItem,
+  type GroceryList,
+  groceryList,
+  matchExtra,
+  newExtraId,
+  stapleExtraId,
+} from "./grocery";
 
 // Synthetic Canonical Ingredients, Store Categories, recipes and Week Plans.
 
@@ -677,6 +684,13 @@ describe("Extras", () => {
     expect(newExtraId()).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
     expect(newExtraId()).not.toBe(newExtraId());
   });
+
+  it("get one id per Pantry Staple added back, so two phones adding it set the same Extra", () => {
+    const id = stapleExtraId("01K7SEED0000000000000000CB");
+    expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(stapleExtraId("01K7SEED0000000000000000CB")).toBe(id);
+    expect(stapleExtraId("01K7SEED0000000000000000CR")).not.toBe(id);
+  });
 });
 
 describe("matching an Extra's text", () => {
@@ -709,6 +723,18 @@ describe("matching an Extra's text", () => {
   it("ignores unconfirmed wordings and missing Canonical Ingredients", () => {
     expect(match("onions")).toBeNull();
     expect(match("ghost")).toBeNull();
+  });
+
+  it("finds a Canonical Ingredient by its own name, with or without an amount", () => {
+    expect(match(" Milk ")).toBe("milk");
+    expect(match("2 L milk")).toBe("milk");
+    expect(match("1 lb butter")).toBe("butter");
+    expect(match("3 onion")).toBe("onion");
+  });
+
+  it("prefers a confirmed wording to a name", () => {
+    const named = matchExtra("butter", [wording("butter", "oil")], canonicals);
+    expect(named?.id).toBe("oil");
   });
 
   it("is null when nothing matches", () => {

@@ -1982,6 +1982,7 @@ h1:focus {
   font-family: var(--font-display);
   font-size: var(--text-screen-title);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .sheet-title:focus {
@@ -3155,6 +3156,11 @@ div.grocery-item-main {
 
 .grocery-add-category {
   margin-top: calc(var(--space) * 3);
+}
+
+/* It names the typed text, which can be one long unbroken word. */
+.grocery-add-category label {
+  overflow-wrap: anywhere;
 }
 
 /* The action sheet's choices, one to a row. */

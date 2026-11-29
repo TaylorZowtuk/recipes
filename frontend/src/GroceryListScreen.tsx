@@ -9,9 +9,16 @@ import {
   type KitchenSettings,
 } from "./api/client";
 import { reloadCollection, useCollection, useRecipes } from "./collection";
-import { OFFLINE } from "./DaySheet";
 import { SAVED_NOT_REFRESHED } from "./editRecipe";
-import { type GroceryItem, groceryList, matchExtra, newExtraId, type Staple } from "./grocery";
+import {
+  type GroceryItem,
+  groceryList,
+  MAX_EXTRA_TEXT,
+  matchExtra,
+  newExtraId,
+  type Staple,
+  stapleExtraId,
+} from "./grocery";
 import { type ExtrasChange, extrasUndo, ingredientUndo } from "./groceryActions";
 import { CheckIcon, ChevronIcon, MoreIcon } from "./icons";
 import { stapleNotice } from "./kitchenSettings";
@@ -30,6 +37,7 @@ import { versionedRefusal, type WriteRefusal } from "./writeOutcome";
 type StoreCategory = KitchenSettings["store_categories"][number];
 
 const UNDONE = "Undone.";
+const OFFLINE = "You’re offline. Change the list once you’re back online.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 
 // Saves one change to a Canonical Ingredient at `version`, then reloads the Collection so the list
@@ -203,8 +211,8 @@ function GroceryListBody({ monday }: { monday: string }) {
       });
     });
 
-  const addExtra = async (extra: GroceryExtra) => {
-    const outcome = await run(() => putExtra(newExtraId(), extra));
+  const addExtra = async (extra: GroceryExtra, id = newExtraId()) => {
+    const outcome = await run(() => putExtra(id, extra));
     const saved = outcome?.kind === "saved";
     if (saved) setAnnouncement(`Added ${extra.text}`);
     return saved;
@@ -299,7 +307,10 @@ function GroceryListBody({ monday }: { monday: string }) {
           staples={list.staples}
           off={!!blocked || working}
           onAdd={({ name, canonical_id, store_category_id }) =>
-            void addExtra({ text: name, canonical_id, store_category_id })
+            void addExtra(
+              { text: name, canonical_id, store_category_id },
+              stapleExtraId(canonical_id),
+            )
           }
         />
       )}
@@ -427,6 +438,7 @@ function AddExtra({
             id={`${id}-text`}
             className="text-input"
             autoComplete="off"
+            maxLength={MAX_EXTRA_TEXT}
             placeholder="Add to the list"
             value={text}
             onChange={(event) => {

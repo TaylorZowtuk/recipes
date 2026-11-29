@@ -404,7 +404,8 @@ const LEADING_WORD = /^\S+\s+/;
 
 // The Canonical Ingredient an Extra's text names: the text's confirmed Wording Cache entry, else
 // that of the text without a leading amount ("2 tomatoes"), else without its unit too ("2 L olive
-// oil" is olive oil). Null when none matches.
+// oil" is olive oil); failing those, the Canonical Ingredient whose own name each of them is.
+// Null when none matches.
 export function matchExtra(
   text: string,
   wordings: Collection["wordings"],
@@ -412,14 +413,26 @@ export function matchExtra(
 ): CanonicalIngredient | null {
   const bare = text.trim().replace(LEADING_AMOUNT, "");
   const tries = bare === text.trim() ? [text] : [text, bare, bare.replace(LEADING_WORD, "")];
-  for (const wording of tries.map(normalizeWording)) {
+  const forms = tries.map(normalizeWording);
+  for (const wording of forms) {
     const found = canonicalIngredients.find((c) =>
       wordings.some((w) => w.confirmed && w.wording === wording && w.canonical_id === c.id),
     );
     if (found) return found;
   }
+  for (const form of forms) {
+    const found = canonicalIngredients.find((c) => normalizeWording(c.name) === form);
+    if (found) return found;
+  }
   return null;
 }
 
+// The most an Extra's text holds, as the API's MAX_EXTRA_TEXT.
+export const MAX_EXTRA_TEXT = 200;
+
 // A new Extra's id.
 export const newExtraId = (): string => crypto.randomUUID();
+
+// The Extra that adds a Pantry Staple back: one id per Canonical Ingredient, so two phones adding
+// the same staple set the same Extra.
+export const stapleExtraId = (canonicalId: string): string => `staple-${canonicalId}`;

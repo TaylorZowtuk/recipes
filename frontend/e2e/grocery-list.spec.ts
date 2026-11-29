@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 7;
+const SLOTS = 8;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -219,7 +219,10 @@ test("a Pantry Staple waits in the footer, and Add puts it on the list as added"
   await summary.click();
   const box = await add.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(50);
+  // The staple's own Extra id, so another phone adding it too sets the same Extra.
+  const put = page.waitForRequest((r) => r.method() === "PUT" && r.url().includes("/extras/"));
   await add.click();
+  expect(new URL((await put).url()).pathname).toBe(`/api/weeks/${monday}/extras/staple-${SALT}`);
   await expect(category(page, "Spices")).toContainText("salt");
   await expect(row(page, "salt")).toContainText("+ added");
   await expect(staples(page)).toHaveCount(0);
@@ -287,9 +290,44 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
 
   // Never queued, so all of it is off offline.
   await context.setOffline(true);
+  await expect(
+    page.getByText("You’re offline. Change the list once you’re back online."),
+  ).toBeVisible();
   await expect(add).toBeDisabled();
   await expect(actions(page, "paper towels")).toBeDisabled();
   await context.setOffline(false);
+});
+
+test("an Extra's text stops at the API's 200 characters, and long text wraps", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 7);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  await expect(field).toHaveAttribute("maxlength", "200");
+
+  // One unbroken word, as long as the API takes, wraps instead of scrolling the page sideways.
+  const long = "x".repeat(200);
+  await field.fill(long);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const choose = page.getByRole("combobox", { name: `Store Category for “${long}”` });
+  await expect(choose).toBeFocused();
+  const sideways = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+  expect(await sideways()).toBe(false);
+  await choose.selectOption({ label: "Household" });
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(category(page, "Household")).toContainText(long);
+  expect(await sideways()).toBe(false);
+  // Its action sheet's title wraps too.
+  await actions(page, long).click();
+  const title = page.getByRole("dialog").getByRole("heading", { name: long });
+  await expect(title).toBeVisible();
+  expect(await title.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+  expect(await sideways()).toBe(false);
 });
 
 test("an item made a Pantry Staple from its actions leaves the list until Undo", async ({
