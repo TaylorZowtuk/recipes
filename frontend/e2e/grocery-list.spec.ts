@@ -1,10 +1,14 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { stubCollection } from "./stubCollection";
 
 // The local API's fake sign-in isn't on a deployed stack.
 test.skip(!!process.env.E2E_BASE_URL, "needs the local API's fake sign-in");
 
 // In WebKit, page.route stops seeing requests once a service worker registers.
 test.use({ serviceWorkers: "block" });
+
+// A test can end with a stubbed bundle in flight, whose response goes as the page closes.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 const CHICKEN = { id: "01K7SEED000000000000000001", title: "Lemon Herb Roast Chicken" };
 const OATS = { id: "01K7SEED000000000000000003", title: "Overnight Oats" };
@@ -14,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 3;
+const SLOTS = 7;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -58,6 +62,67 @@ const tick = (page: Page, name: string) =>
   page.getByRole("button", { name: `Bought ${name}`, exact: true });
 const row = (page: Page, name: string) =>
   page.locator(".grocery-item").filter({ has: tick(page, name) });
+const actions = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Actions for ${name}`, exact: true });
+const staples = (page: Page) => page.locator(".grocery-staples");
+const undo = (page: Page) => page.getByRole("button", { name: "Undo" });
+
+// The seeded Canonical Ingredients the planned recipes use, by name.
+const SALT = "01K7SEED0000000000000000CB";
+const BERRIES = "01K7SEED0000000000000000CS";
+const MAPLE_SYRUP = "01K7SEED0000000000000000CR";
+
+type Ingredient = {
+  id: string;
+  version: number;
+  pantry_staple: boolean;
+  store_category_id: string;
+};
+type Operation =
+  | { op: "set_pantry_staple"; pantry_staple: boolean }
+  | { op: "set_store_category"; store_category_id: string };
+type Edit = { version: number; operations: Operation[] };
+
+// Canonical Ingredients are shared by every week and every project on the run's one API, so these
+// tests change them only in their own page: the Collection bundle serves `changed` over the seeded
+// ones, and the PATCH is answered from it, with a 409 at a stale version.
+async function stubIngredients(page: Page, changed: Record<string, Partial<Ingredient>> = {}) {
+  const stub = { changed, edits: [] as { id: string; edit: Edit }[] };
+  let seeded: Ingredient[] = [];
+  const current = (id: string) => ({
+    ...(seeded.find((c) => c.id === id) as Ingredient),
+    ...stub.changed[id],
+  });
+  const { move } = await stubCollection(
+    page,
+    () => stub.changed,
+    (collection) => {
+      seeded = collection.canonical_ingredients as Ingredient[];
+      return { ...collection, canonical_ingredients: seeded.map(({ id }) => current(id)) };
+    },
+    () => false,
+  );
+  await page.route("**/api/canonical-ingredients/*", async (route) => {
+    const edit: Edit = route.request().postDataJSON();
+    const id = new URL(route.request().url()).pathname.split("/").at(-1) as string;
+    stub.edits.push({ id, edit });
+    const before = current(id);
+    if (edit.version !== before.version) {
+      move();
+      return route.fulfill({ status: 409, json: { detail: "Version conflict" } });
+    }
+    const after = edit.operations.reduce(
+      (c, operation) =>
+        operation.op === "set_pantry_staple"
+          ? { ...c, pantry_staple: operation.pantry_staple }
+          : { ...c, store_category_id: operation.store_category_id },
+      { ...before, version: before.version + 1 },
+    );
+    stub.changed = { ...stub.changed, [id]: after };
+    await route.fulfill({ json: after });
+  });
+  return stub;
+}
 
 test("a week's Grocery List: combined, ticked off, kept through a reload, expanded", async ({
   page,
@@ -134,6 +199,157 @@ test("a week's Grocery List: combined, ticked off, kept through a reload, expand
   await context.setOffline(true);
   await expect(tick(page, "berries")).toBeDisabled();
   await context.setOffline(false);
+});
+
+test("a Pantry Staple waits in the footer, and Add puts it on the list as added", async ({
+  page,
+}, testInfo) => {
+  await stubIngredients(page, { [SALT]: { pantry_staple: true } });
+  const monday = await plan(page, testInfo, 3);
+  await placeElsewhere(page, monday, [SOUP.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(row(page, "onion")).toBeVisible();
+  await expect(tick(page, "salt")).toHaveCount(0);
+
+  // Folded away until opened.
+  const summary = staples(page).getByText("Pantry staples (1)");
+  await expect(summary).toBeVisible();
+  const add = page.getByRole("button", { name: "Add salt" });
+  await expect(add).toBeHidden();
+  await summary.click();
+  const box = await add.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(50);
+  await add.click();
+  await expect(category(page, "Spices")).toContainText("salt");
+  await expect(row(page, "salt")).toContainText("+ added");
+  await expect(staples(page)).toHaveCount(0);
+
+  // Removing what was added puts it back in the footer, and Undo adds it again.
+  await actions(page, "salt").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove added" }).click();
+  await expect(tick(page, "salt")).toHaveCount(0);
+  await expect(staples(page)).toContainText("Pantry staples (1)");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Removed the added salt." }),
+  ).toBeVisible();
+  await undo(page).click();
+  await expect(row(page, "salt")).toContainText("+ added");
+  await expect(staples(page)).toHaveCount(0);
+  await page.reload();
+  await expect(row(page, "salt")).toContainText("+ added");
+});
+
+test("an Extra the Wording Cache knows joins its ingredient; another asks for its category", async ({
+  page,
+  context,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 4);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  // "garlic cloves" is a confirmed wording of garlic, so it goes under garlic's Produce.
+  await field.fill("6 garlic cloves");
+  await add.click();
+  await expect(category(page, "Produce")).toContainText("garlic");
+  await expect(row(page, "garlic")).toContainText("+ added · 6 garlic cloves");
+  await expect(field).toHaveValue("");
+
+  // Nothing knows paper towels, so it asks first.
+  await field.fill("paper towels");
+  await add.click();
+  const choose = page.getByRole("combobox", { name: "Store Category for “paper towels”" });
+  await expect(choose).toBeFocused();
+  await expect(category(page, "Household")).toHaveCount(0);
+  await choose.selectOption({ label: "Household" });
+  await add.click();
+  await expect(category(page, "Household")).toContainText("paper towels");
+  await expect(field).toHaveValue("");
+  await expect(choose).toHaveCount(0);
+
+  // A text-only Extra moves category for this week, and Undo moves it back.
+  await actions(page, "paper towels").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "Always have this (pantry staple)" })).toHaveCount(
+    0,
+  );
+  await sheet.getByRole("button", { name: "Move to category…" }).click();
+  await sheet.getByText("Aisles", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Move" }).click();
+  await expect(category(page, "Aisles")).toContainText("paper towels");
+  await expect(category(page, "Household")).toHaveCount(0);
+  await undo(page).click();
+  await expect(category(page, "Household")).toContainText("paper towels");
+  await page.reload();
+  await expect(category(page, "Household")).toContainText("paper towels");
+  await expect(tick(page, "paper towels")).toBeEnabled();
+
+  // Never queued, so all of it is off offline.
+  await context.setOffline(true);
+  await expect(add).toBeDisabled();
+  await expect(actions(page, "paper towels")).toBeDisabled();
+  await context.setOffline(false);
+});
+
+test("an item made a Pantry Staple from its actions leaves the list until Undo", async ({
+  page,
+}, testInfo) => {
+  const stub = await stubIngredients(page);
+  const monday = await plan(page, testInfo, 5);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(staples(page)).toHaveCount(0);
+  await actions(page, "berries").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Always have this (pantry staple)" })
+    .click();
+  await expect(tick(page, "berries")).toHaveCount(0);
+  await expect(staples(page)).toContainText("Pantry staples (1)");
+  await expect(
+    page.getByRole("status").filter({ hasText: "berries is a Pantry Staple now" }),
+  ).toBeVisible();
+  await undo(page).click();
+  await expect(row(page, "berries")).toBeVisible();
+  await expect(staples(page)).toHaveCount(0);
+  expect(stub.edits).toEqual([
+    {
+      id: BERRIES,
+      edit: { version: 1, operations: [{ op: "set_pantry_staple", pantry_staple: true }] },
+    },
+    {
+      id: BERRIES,
+      edit: { version: 2, operations: [{ op: "set_pantry_staple", pantry_staple: false }] },
+    },
+  ]);
+});
+
+test("an item moved to another category from its actions moves back on Undo", async ({
+  page,
+}, testInfo) => {
+  const stub = await stubIngredients(page);
+  const monday = await plan(page, testInfo, 6);
+  await placeElsewhere(page, monday, [OATS.id]);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(category(page, "Aisles")).toContainText("maple syrup");
+  await actions(page, "maple syrup").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Move to category…" }).click();
+  await sheet.getByText("Dairy", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Move" }).click();
+  await expect(category(page, "Dairy")).toContainText("maple syrup");
+  await expect(category(page, "Aisles")).not.toContainText("maple syrup");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Moved maple syrup to Dairy." }),
+  ).toBeVisible();
+  await undo(page).click();
+  await expect(category(page, "Aisles")).toContainText("maple syrup");
+  await expect(category(page, "Dairy")).not.toContainText("maple syrup");
+  expect(stub.edits.map(({ id, edit }) => [id, edit.version, edit.operations])).toEqual([
+    [MAPLE_SYRUP, 1, [{ op: "set_store_category", store_category_id: "dairy" }]],
+    [MAPLE_SYRUP, 2, [{ op: "set_store_category", store_category_id: "aisles" }]],
+  ]);
 });
 
 test("Back from next week's Grocery List returns to next week", async ({ page }, testInfo) => {

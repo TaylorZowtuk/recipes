@@ -117,3 +117,10 @@ export const GripIcon = () => (
     <path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" />
   </Icon>
 );
+
+// Three dots in a row, the button that opens an item's actions.
+export const MoreIcon = () => (
+  <Icon>
+    <path d="M6 12h.01M12 12h.01M18 12h.01" />
+  </Icon>
+);

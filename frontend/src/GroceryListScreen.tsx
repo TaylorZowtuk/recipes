@@ -1,19 +1,56 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import type { Card } from "./api/client";
-import { useCollection, useRecipes } from "./collection";
+import {
+  api,
+  type CanonicalIngredient,
+  type Card,
+  type GroceryExtra,
+  type IngredientOperation,
+  type KitchenSettings,
+} from "./api/client";
+import { reloadCollection, useCollection, useRecipes } from "./collection";
 import { OFFLINE } from "./DaySheet";
-import { type GroceryItem, groceryList } from "./grocery";
-import { CheckIcon, ChevronIcon } from "./icons";
+import { SAVED_NOT_REFRESHED } from "./editRecipe";
+import { type GroceryItem, groceryList, matchExtra, newExtraId, type Staple } from "./grocery";
+import { type ExtrasChange, extrasUndo, ingredientUndo } from "./groceryActions";
+import { CheckIcon, ChevronIcon, MoreIcon } from "./icons";
+import { stapleNotice } from "./kitchenSettings";
 import { LoadFailed } from "./LoadFailed";
-import { PAUSED, useEditBlock } from "./RecipeFields";
+import { PAUSED, useEditBlock, useMounted } from "./RecipeFields";
 import { Screen } from "./Screen";
+import { Sheet } from "./Sheet";
 import { useIsEditor } from "./session";
 import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { dayLabel, mondayOf, weekLabel, weekSubtitle } from "./weekDates";
-import { scaleLabel } from "./weekPlan";
+import { scaleLabel, type WeekWrite } from "./weekPlan";
 import { useToday, useWeek, useWeekEdit } from "./weeks";
+import { versionedRefusal, type WriteRefusal } from "./writeOutcome";
+
+type StoreCategory = KitchenSettings["store_categories"][number];
+
+const UNDONE = "Undone.";
+const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
+
+// Saves one change to a Canonical Ingredient at `version`, then reloads the Collection so the list
+// shows it, as the Kitchen settings' staple toggle does. `after` is the ingredient as saved.
+async function changeIngredient(id: string, version: number, operation: IngredientOperation) {
+  let outcome: { kind: "saved" } | WriteRefusal;
+  let after: CanonicalIngredient | undefined;
+  try {
+    const answer = await api.PATCH("/api/canonical-ingredients/{canonical_id}", {
+      params: { path: { canonical_id: id } },
+      body: { version, operations: [operation] },
+    });
+    after = answer.data;
+    outcome = answer.data ? { kind: "saved" } : versionedRefusal(answer);
+  } catch {
+    outcome = { kind: "failed" };
+  }
+  const refreshed =
+    outcome.kind === "saved" || outcome.kind === "conflict" ? await reloadCollection() : true;
+  return { outcome, refreshed, after };
+}
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor
 // is asked to sign in instead.
@@ -39,17 +76,23 @@ export function GroceryListScreen() {
 }
 
 // The list is computed here from the Week Plan, its Ready recipes and the Kitchen settings. Ticks
-// are never queued, so they're off while offline or paused; a tick shows at once and the list
-// re-sorts from the plan the API returns.
+// and Extras are never queued, so they're off while offline or paused; a tick shows at once and the
+// list re-sorts from the plan the API returns. An item's actions change its Canonical Ingredient for
+// every week, or its Extras for this one, one write at a time, each with an Undo.
 function GroceryListBody({ monday }: { monday: string }) {
   const today = useToday();
   const { plan, failed, retry } = useWeek(monday);
-  const { tick, toast, dismiss } = useWeekEdit(monday);
+  const { tick, putExtra, removeExtra, toast, notify, dismiss } = useWeekEdit(monday);
   const collection = useCollection();
   const blocked = useEditBlock();
+  const mounted = useMounted();
   const status = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<Map<string, boolean>>(new Map());
   const [announcement, setAnnouncement] = useState("");
+  const [acting, setActing] = useState<GroceryItem | null>(null);
+  const [working, setWorking] = useState(false);
+  const busy = useRef(false);
+  const undo = useRef<() => void>(() => {});
 
   const loaded = collection.state === "ready" ? collection.value : undefined;
   const planned = new Set(plan?.days.flat().map((entry) => entry.recipe_id));
@@ -66,6 +109,12 @@ function GroceryListBody({ monday }: { monday: string }) {
         )
       : undefined;
   const subtitle = weekSubtitle(monday, today);
+  const extras = plan?.grocery_extras ?? {};
+  const categories = loaded?.kitchen_settings.store_categories ?? [];
+  const ingredientOf = (item: GroceryItem) =>
+    item.key.startsWith("c:")
+      ? loaded?.canonical_ingredients.find(({ id }) => `c:${id}` === item.key)
+      : undefined;
 
   const toggle = async (item: GroceryItem, categoryName: string) => {
     if (pending.has(item.key)) return;
@@ -85,6 +134,91 @@ function GroceryListBody({ monday }: { monday: string }) {
     });
   };
 
+  // One Extra or Canonical Ingredient write at a time, so an Undo can't race what it undoes and an
+  // ingredient's second write can't go at the version its first replaced.
+  async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
+    if (busy.current) return undefined;
+    busy.current = true;
+    setWorking(true);
+    try {
+      return await work();
+    } finally {
+      busy.current = false;
+      if (mounted.current) setWorking(false);
+    }
+  }
+
+  // Shows `text` with an Undo that runs `back`, which says what became of it, or nothing when a
+  // notice of its own already shows.
+  const offer = (text: string, back: () => Promise<string | undefined>) => {
+    undo.current = () =>
+      void run(async () => {
+        notify(null);
+        const said = await back();
+        if (said && mounted.current) notify({ text: said, brief: said === UNDONE });
+      });
+    notify({ text, undo: "undo" });
+  };
+
+  const changeExtras = async ({ put, remove }: ExtrasChange): Promise<WeekWrite> => {
+    for (const [id, extra] of Object.entries(put)) {
+      const outcome = await putExtra(id, extra);
+      if (outcome.kind !== "saved") return outcome;
+    }
+    for (const id of remove) {
+      const outcome = await removeExtra(id);
+      if (outcome.kind !== "saved") return outcome;
+    }
+    return { kind: "saved" };
+  };
+
+  const extrasAction = (change: ExtrasChange, done: string) =>
+    run(async () => {
+      const before = extras;
+      if ((await changeExtras(change)).kind !== "saved" || !mounted.current) return;
+      offer(done, async () =>
+        (await changeExtras(extrasUndo(change, before))).kind === "saved" ? UNDONE : undefined,
+      );
+    });
+
+  const ingredientAction = (
+    ingredient: CanonicalIngredient,
+    operation: IngredientOperation,
+    done: string,
+  ) =>
+    run(async () => {
+      notify(null);
+      const { id, version } = ingredient;
+      const { outcome, refreshed, after } = await changeIngredient(id, version, operation);
+      if (!mounted.current) return;
+      if (!after) {
+        const text = stapleNotice(outcome, refreshed);
+        return void (text && notify({ text }));
+      }
+      offer(refreshed ? done : SAVED_NOT_REFRESHED, async () => {
+        const back = ingredientUndo(operation, ingredient);
+        const undone = await changeIngredient(id, after.version, back);
+        if (undone.after) return undone.refreshed ? UNDONE : SAVED_NOT_REFRESHED;
+        return stapleNotice(undone.outcome, undone.refreshed) ?? undefined;
+      });
+    });
+
+  const addExtra = async (extra: GroceryExtra) => {
+    const outcome = await run(() => putExtra(newExtraId(), extra));
+    const saved = outcome?.kind === "saved";
+    if (saved) setAnnouncement(`Added ${extra.text}`);
+    return saved;
+  };
+
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? "Other";
+  const ingredient = acting && ingredientOf(acting);
+  const textExtra = acting?.key.startsWith("x:") ? acting.extras?.[0] : undefined;
+  const closeActions = () => {
+    const opener = acting && document.getElementById(actionsId(acting.key));
+    setActing(null);
+    opener?.focus();
+  };
+
   return (
     <div className="grocery-list">
       <p className="week-label grocery-week">
@@ -94,7 +228,10 @@ function GroceryListBody({ monday }: { monday: string }) {
       <p ref={status} role="status" tabIndex={-1} className="screen-note">
         {!list && !failed && collection.state !== "failed" && recipes.state !== "failed"
           ? "Loading the Grocery List…"
-          : list && plan?.days.every((day) => day.length === 0) && "Nothing planned this week."}
+          : list &&
+            plan?.days.every((day) => day.length === 0) &&
+            Object.keys(extras).length === 0 &&
+            "Nothing planned this week."}
       </p>
       <p role="status" className="visually-hidden">
         {announcement}
@@ -117,6 +254,14 @@ function GroceryListBody({ monday }: { monday: string }) {
         />
       )}
       {list && blocked && <p className="screen-note">{blocked === "offline" ? OFFLINE : PAUSED}</p>}
+      {list && loaded && (planned.size > 0 || Object.keys(extras).length > 0) && (
+        <AddExtra
+          categories={categories}
+          match={(text) => matchExtra(text, loaded.wordings, loaded.canonical_ingredients)}
+          off={!!blocked}
+          onAdd={addExtra}
+        />
+      )}
       {list && list.notReady.length > 0 && (
         <div className="grocery-not-ready">
           <p>Not on the list until they’re Ready:</p>
@@ -140,14 +285,298 @@ function GroceryListBody({ monday }: { monday: string }) {
               key={item.key}
               monday={monday}
               item={item}
+              added={item.extras && addedNote(item, extras)}
               ticked={pending.get(item.key) ?? item.ticked}
               off={!!blocked}
               onTick={() => void toggle(item, category.name)}
+              onActions={item.extras || ingredientOf(item) ? () => setActing(item) : undefined}
             />
           ))}
         </Category>
       ))}
-      <Toast toast={toast} onDone={dismiss} />
+      {list && (
+        <Staples
+          staples={list.staples}
+          off={!!blocked || working}
+          onAdd={({ name, canonical_id, store_category_id }) =>
+            void addExtra({ text: name, canonical_id, store_category_id })
+          }
+        />
+      )}
+      <Sheet open={!!acting} title={acting?.name ?? ""} onClose={closeActions}>
+        {acting && (
+          <ItemActions
+            staple={!!ingredient && !ingredient.pantry_staple}
+            categories={ingredient || textExtra ? categories : undefined}
+            current={
+              ingredient?.store_category_id ?? (textExtra && extras[textExtra]?.store_category_id)
+            }
+            removable={!!acting.extras}
+            off={!!blocked || working}
+            onStaple={() => {
+              setActing(null);
+              if (ingredient)
+                void ingredientAction(
+                  ingredient,
+                  { op: "set_pantry_staple", pantry_staple: true },
+                  `${ingredient.name} is a Pantry Staple now, so it’s off the list.`,
+                );
+            }}
+            onMove={(to) => {
+              setActing(null);
+              const done = `Moved ${acting.name} to ${categoryName(to)}.`;
+              const extra = textExtra && extras[textExtra];
+              if (ingredient)
+                void ingredientAction(
+                  ingredient,
+                  { op: "set_store_category", store_category_id: to },
+                  done,
+                );
+              else if (textExtra && extra)
+                void extrasAction(
+                  { put: { [textExtra]: { ...extra, store_category_id: to } }, remove: [] },
+                  done,
+                );
+            }}
+            onRemove={() => {
+              setActing(null);
+              void extrasAction(
+                { put: {}, remove: acting.extras ?? [] },
+                `Removed the added ${acting.name}.`,
+              );
+            }}
+          />
+        )}
+      </Sheet>
+      <Toast
+        toast={toast}
+        disabled={working || !!blocked}
+        why={blocked ? (blocked === "offline" ? UNDO_OFFLINE : PAUSED) : undefined}
+        onUndo={() => undo.current()}
+        onDone={dismiss}
+      />
+    </div>
+  );
+}
+
+const actionsId = (key: string) => `grocery-actions-${key}`;
+
+// What marks an item's Extras: "+ added", and the Extras' own text where it says more than the
+// item's name, as "2 L olive oil" does on an olive oil with no amount from the week's recipes.
+function addedNote(item: GroceryItem, extras: Record<string, GroceryExtra>): string {
+  const texts =
+    item.amount === null
+      ? (item.extras ?? [])
+          .map((id) => extras[id]?.text)
+          .filter(
+            (text): text is string => !!text && text.toLowerCase() !== item.name.toLowerCase(),
+          )
+      : [];
+  return ["+ added", ...texts].join(" · ");
+}
+
+// Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
+// Ingredient's item; anything else asks which Store Category it goes under first.
+function AddExtra({
+  categories,
+  match,
+  off,
+  onAdd,
+}: {
+  categories: StoreCategory[];
+  match: (text: string) => CanonicalIngredient | null;
+  off: boolean;
+  onAdd: (extra: GroceryExtra) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [category, setCategory] = useState("");
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (asking) select.current?.focus();
+  }, [asking]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const found = match(trimmed);
+    if (!found && !category) {
+      setAsking(true);
+      select.current?.focus();
+      return;
+    }
+    const extra = found
+      ? { text: trimmed, canonical_id: found.id, store_category_id: found.store_category_id }
+      : { text: trimmed, canonical_id: null, store_category_id: category };
+    if (!(await onAdd(extra))) return;
+    setText("");
+    setAsking(false);
+    setCategory("");
+  };
+
+  return (
+    <form className="ingest-form grocery-add" noValidate onSubmit={submit}>
+      <fieldset disabled={off}>
+        <label htmlFor={`${id}-text`} className="visually-hidden">
+          Add to the list
+        </label>
+        <div className="ingest-row">
+          <input
+            id={`${id}-text`}
+            className="text-input"
+            autoComplete="off"
+            placeholder="Add to the list"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setAsking(false);
+              setCategory("");
+            }}
+          />
+          <button type="submit" className="button">
+            Add
+          </button>
+        </div>
+        {asking && (
+          <div className="grocery-add-category">
+            <label htmlFor={`${id}-category`}>Store Category for “{text.trim()}”</label>
+            <select
+              ref={select}
+              id={`${id}-category`}
+              className="text-input"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+            >
+              <option value="" disabled>
+                Choose one
+              </option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </fieldset>
+    </form>
+  );
+}
+
+// The Pantry Staples the week's recipes use, left off the list, each a tap from coming back on it.
+function Staples({
+  staples,
+  off,
+  onAdd,
+}: {
+  staples: Staple[];
+  off: boolean;
+  onAdd: (staple: Staple) => void;
+}) {
+  if (staples.length === 0) return null;
+  return (
+    <details className="grocery-staples">
+      <summary>Pantry staples ({staples.length})</summary>
+      <ul>
+        {staples.map((staple) => (
+          <li key={staple.canonical_id}>
+            <span>{staple.name}</span>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-label={`Add ${staple.name}`}
+              disabled={off}
+              onClick={() => onAdd(staple)}
+            >
+              Add
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+// An item's action sheet: what applies to it of making its Canonical Ingredient a Pantry Staple,
+// moving it (or a text-only Extra) to another Store Category, and removing its Extras.
+function ItemActions({
+  staple,
+  categories,
+  current,
+  removable,
+  off,
+  onStaple,
+  onMove,
+  onRemove,
+}: {
+  staple: boolean;
+  categories?: StoreCategory[];
+  current?: string;
+  removable: boolean;
+  off: boolean;
+  onStaple: () => void;
+  onMove: (to: string) => void;
+  onRemove: () => void;
+}) {
+  const group = useId();
+  const [moving, setMoving] = useState(false);
+  const [target, setTarget] = useState(current);
+  if (moving && categories)
+    return (
+      <>
+        <fieldset className="sheet-section">
+          <legend>Move to</legend>
+          <div className="choices">
+            {categories.map((category) => (
+              <label key={category.id} className="choice">
+                <input
+                  type="radio"
+                  className="visually-hidden"
+                  name={group}
+                  checked={target === category.id}
+                  onChange={() => setTarget(category.id)}
+                />
+                <span className="choice-text">{category.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="sheet-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={off || !target || target === current}
+            onClick={() => target && onMove(target)}
+          >
+            Move
+          </button>
+        </div>
+      </>
+    );
+  return (
+    <div className="sheet-actions grocery-actions">
+      {staple && (
+        <button type="button" className="button button-secondary" disabled={off} onClick={onStaple}>
+          Always have this (pantry staple)
+        </button>
+      )}
+      {categories && (
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={off}
+          onClick={() => setMoving(true)}
+        >
+          Move to category…
+        </button>
+      )}
+      {removable && (
+        <button type="button" className="button button-secondary" disabled={off} onClick={onRemove}>
+          Remove added
+        </button>
+      )}
     </div>
   );
 }
@@ -162,22 +591,54 @@ function Category({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-// A Grocery Item: its tick, and a tap anywhere else opens each recipe's own amount and day.
+// A Grocery Item: its tick, a tap anywhere else opens each recipe's own amount and day, and its
+// actions, when it has any. `added` marks what Extras put on it.
 function Item({
   monday,
   item,
+  added,
   ticked,
   off,
   onTick,
+  onActions,
 }: {
   monday: string;
   item: GroceryItem;
+  added?: string;
   ticked: boolean;
   off: boolean;
   onTick: () => void;
+  onActions?: () => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const expands = item.breakdown.length > 0;
+  const content = (
+    <>
+      <span className="grocery-item-name">
+        {item.name}
+        {item.recipe && " "}
+        {item.recipe && (
+          <span className="grocery-item-note">
+            {item.recipe}
+            {item.factor && ` · ${scaleLabel(item.factor)}`}
+          </span>
+        )}
+        {added && " "}
+        {added && <span className="grocery-item-note">{added}</span>}
+        {!ticked && item.tickedEarlier && " "}
+        {!ticked && item.tickedEarlier && (
+          <span className="grocery-item-note">{item.tickedEarlier} ticked earlier</span>
+        )}
+      </span>
+      {item.amount && (
+        <>
+          {" "}
+          <span className="grocery-item-amount">{item.amount}</span>
+        </>
+      )}
+    </>
+  );
   return (
     <li className={ticked ? "grocery-item grocery-item-ticked" : "grocery-item"}>
       <button
@@ -190,38 +651,37 @@ function Item({
       >
         <CheckIcon />
       </button>
-      <button
-        type="button"
-        className="grocery-item-main"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="grocery-item-name">
-          {item.name}
-          {item.recipe && " "}
-          {item.recipe && (
-            <span className="grocery-item-note">
-              {item.recipe}
-              {item.factor && ` · ${scaleLabel(item.factor)}`}
-            </span>
-          )}
-          {!ticked && item.tickedEarlier && " "}
-          {!ticked && item.tickedEarlier && (
-            <span className="grocery-item-note">{item.tickedEarlier} ticked earlier</span>
-          )}
-        </span>
-        {item.amount && (
-          <>
-            {" "}
-            <span className="grocery-item-amount">{item.amount}</span>
-          </>
-        )}
-        <span className="grocery-chevron">
-          <ChevronIcon />
-        </span>
-      </button>
-      {open && (
+      {expands ? (
+        <button
+          type="button"
+          className="grocery-item-main"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          {content}
+          <span className="grocery-chevron">
+            <ChevronIcon />
+          </span>
+        </button>
+      ) : (
+        <div className="grocery-item-main">{content}</div>
+      )}
+      {onActions ? (
+        <button
+          type="button"
+          id={actionsId(item.key)}
+          className="grocery-more"
+          aria-label={`Actions for ${item.name}`}
+          disabled={off}
+          onClick={onActions}
+        >
+          <MoreIcon />
+        </button>
+      ) : (
+        <span />
+      )}
+      {open && expands && (
         <ul id={id} className="grocery-breakdown">
           {item.breakdown.map((row) => (
             <li key={row.entry_id}>
