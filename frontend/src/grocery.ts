@@ -13,6 +13,7 @@ import {
 import { formatAmount, formatQuantity } from "./amount";
 import type {
   CanonicalIngredient,
+  Collection,
   Factor,
   IngredientFacts,
   KitchenSettings,
@@ -21,6 +22,7 @@ import type {
   WeekPlan,
   WeekPlanEntry,
 } from "./api/client";
+import { normalizeWording } from "./factEdits";
 import { effective } from "./ourVersion";
 import { addDays } from "./weekDates";
 import { scaleLabel } from "./weekPlan";
@@ -37,7 +39,8 @@ export type BreakdownRow = {
 
 // One row of the Grocery List. `amount` is the summed amount for display ("2 cups + 300 g",
 // "≈ 450 g", "to taste"), null for an Other line, which shows only its text (`name`) and its
-// recipe and, when its entry isn't at 1×, that entry's `factor`, since its text isn't scaled.
+// recipe and, when its entry isn't at 1×, that entry's `factor`, since its text isn't scaled,
+// and null for an item only Extras ask for. `extras` are the ids of the Extras on the item.
 // `tick` is what `grocery_ticks` holds when it's ticked at this amount; `tickedEarlier`
 // is the amount an older tick of the same item was made at, when only that one matches.
 export type GroceryItem = {
@@ -51,6 +54,7 @@ export type GroceryItem = {
   ticked: boolean;
   tickedEarlier?: string;
   breakdown: BreakdownRow[];
+  extras?: string[];
 };
 
 // A Store Category with its items, or Other (id null).
@@ -58,9 +62,12 @@ export type GroceryCategory = {
   category: { id: string | null; name: string };
   items: GroceryItem[];
 };
+// A Pantry Staple the week's recipes use, left off the list: what adding it back as an Extra takes.
+export type Staple = { canonical_id: string; name: string; store_category_id: string };
 export type GroceryList = {
   categories: GroceryCategory[];
   notReady: { recipe_id: string; title: string }[];
+  staples: Staple[];
 };
 
 type Kind = "volume" | "mass" | "count" | "package";
@@ -256,7 +263,9 @@ type Contribution = { entry: WeekPlanEntry; day: number; facts: IngredientFacts 
 
 // The Week Plan's Grocery List: every entry of a Ready recipe, its effective lines × the entry's
 // factor, one Grocery Item per Canonical Ingredient in its Store Category, and each line without
-// one under Other. Recipes not Ready (or not loaded) are named in `notReady` instead.
+// one under Other. Recipes not Ready (or not loaded) are named in `notReady` instead. Pantry
+// Staples are left out and listed in `staples`, unless an Extra brings one back. An Extra joins
+// its Canonical Ingredient's item, adding no amount, or else is its own item in its category.
 export function groceryList(
   plan: WeekPlan,
   recipes: Map<string, Recipe | undefined>,
@@ -312,8 +321,35 @@ export function groceryList(
     }
   });
 
+  const extrasOf = new Map<string, string[]>();
+  for (const [id, extra] of Object.entries(plan.grocery_extras)) {
+    if (extra.canonical_id && canonicalById.has(extra.canonical_id)) {
+      extrasOf.set(extra.canonical_id, [...(extrasOf.get(extra.canonical_id) ?? []), id]);
+      if (!byCanonical.has(extra.canonical_id)) byCanonical.set(extra.canonical_id, []);
+      continue;
+    }
+    const key = `x:${id}`;
+    const categoryId = categoryIds.has(extra.store_category_id) ? extra.store_category_id : null;
+    place(categoryId, {
+      key,
+      name: extra.text,
+      amount: null,
+      fingerprint: "",
+      ...ticks(key, "", readAmounts([]), tickSet),
+      breakdown: [],
+      extras: [id],
+    });
+  }
+  const staples: Staple[] = [];
+
   for (const [canonicalId, contributions] of byCanonical) {
     const canonical = canonicalById.get(canonicalId) as CanonicalIngredient;
+    const extras = extrasOf.get(canonicalId);
+    if (canonical.pantry_staple && !extras) {
+      const { id, name, store_category_id } = canonical;
+      staples.push({ canonical_id: id, name, store_category_id });
+      continue;
+    }
     const amounts = sum(
       contributions.map(({ entry, facts }) => ({ facts, factor: entry.amount.factor })),
     );
@@ -341,10 +377,11 @@ export function groceryList(
     place(categoryId, {
       key,
       name: canonical.name,
-      amount: amountText(amounts),
+      amount: contributions.length ? amountText(amounts) : null,
       fingerprint,
       ...ticks(key, fingerprint, readAmounts(amounts), tickSet),
       breakdown: [...rows.values()],
+      ...(extras && { extras }),
     });
   }
 
@@ -357,5 +394,32 @@ export function groceryList(
   return {
     categories,
     notReady: [...notReady].map(([recipe_id, title]) => ({ recipe_id, title })),
+    staples: staples.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
+
+// A leading amount, "2", "1½", "1 1/2" or "2-3", and then, apart from it, one word, its unit.
+const LEADING_AMOUNT = /^(?:[\d¼-¾⅐-⅞./–-]+\s*)+/;
+const LEADING_WORD = /^\S+\s+/;
+
+// The Canonical Ingredient an Extra's text names: the text's confirmed Wording Cache entry, else
+// that of the text without a leading amount ("2 tomatoes"), else without its unit too ("2 L olive
+// oil" is olive oil). Null when none matches.
+export function matchExtra(
+  text: string,
+  wordings: Collection["wordings"],
+  canonicalIngredients: CanonicalIngredient[],
+): CanonicalIngredient | null {
+  const bare = text.trim().replace(LEADING_AMOUNT, "");
+  const tries = bare === text.trim() ? [text] : [text, bare, bare.replace(LEADING_WORD, "")];
+  for (const wording of tries.map(normalizeWording)) {
+    const found = canonicalIngredients.find((c) =>
+      wordings.some((w) => w.confirmed && w.wording === wording && w.canonical_id === c.id),
+    );
+    if (found) return found;
+  }
+  return null;
+}
+
+// A new Extra's id.
+export const newExtraId = (): string => crypto.randomUUID();
