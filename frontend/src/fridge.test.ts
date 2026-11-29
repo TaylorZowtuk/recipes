@@ -98,6 +98,42 @@ describe("fridgeMatches", () => {
     expect(only(pilaf, ["rice"], onionStaple)?.missing).toEqual([]);
   });
 
+  const spreads = [...canonicals, canonical("butter", "butter"), canonical("margarine", "butter")];
+
+  it("has a need through a Pantry Staple substitute, shown as a swap but not a match", () => {
+    const toast = card("toast", index({ needs: [need("rice"), need("butter", "olive-oil")] }));
+    const had = { missing: [], matches: 1, swaps: [{ have: "olive oil", for: "butter" }] };
+    // The staple is had whether or not it's in the Fridge.
+    expect(only(toast, ["rice"], spreads)).toMatchObject(had);
+    expect(only(toast, ["rice", "olive-oil"], spreads)).toMatchObject(had);
+  });
+
+  it("never lists a recipe whose only had needs come through Pantry Staple substitutes", () => {
+    const toast = card("toast", index({ needs: [need("butter", "olive-oil")] }));
+    expect(titles([toast], [], spreads)).toEqual([]);
+    expect(titles([toast], ["olive-oil"], spreads)).toEqual([]);
+  });
+
+  it("prefers a held substitute over a Pantry Staple one, and the exact one over both", () => {
+    const toast = card(
+      "toast",
+      index({ needs: [need("rice"), need("butter", "olive-oil", "margarine")] }),
+    );
+    expect(only(toast, ["rice", "margarine", "olive-oil"], spreads)).toMatchObject({
+      matches: 2,
+      swaps: [{ have: "margarine", for: "butter" }],
+    });
+    expect(only(toast, ["rice", "butter"], spreads)).toMatchObject({ matches: 2, swaps: [] });
+  });
+
+  it("counts a Pantry Staple swap among the swaps it ranks by", () => {
+    const cards = [
+      card("a-oil", index({ needs: [need("rice"), need("butter", "olive-oil")] })),
+      card("b-plain", index({ needs: [need("rice")] })),
+    ];
+    expect(titles(cards, ["rice"], spreads)).toEqual([["Nothing missing", ["b-plain", "a-oil"]]]);
+  });
+
   it("never misses an optional line, and matches it only when it's held", () => {
     const rice = card("rice", index({ needs: [need("rice")], optional: ["parsley", "salt"] }));
     expect(only(rice, ["rice"])).toMatchObject({ matches: 1, missing: [] });

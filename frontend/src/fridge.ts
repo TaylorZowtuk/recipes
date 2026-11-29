@@ -22,7 +22,7 @@ export type Swap = { have: string; for: string };
 
 export type FridgeMatch<C extends FridgeCard = FridgeCard> = {
   card: C;
-  /** Needs had (exactly or by a swap) plus optional lines in the Fridge. */
+  /** Needs had exactly or by a held swap, plus optional lines in the Fridge. A Pantry Staple swap is no match. */
   matches: number;
   /** The names of needs not had, in the card's order, then unresolved lines as written. */
   missing: string[];
@@ -39,7 +39,8 @@ const LABELS = ["Nothing missing", "Missing 1", "Missing 2", "Missing 3+"] as co
 /**
  * The Ready cards that use at least one Fridge ingredient, ranked by fewest missing, most matches,
  * fewest swaps and title, under the groups that have any. Pantry Staples are neither missing nor
- * matches; a need is had by its exact Canonical Ingredient or else a Confirmed substitute, never its family.
+ * matches; a need is had by its exact Canonical Ingredient, else a held Confirmed substitute, else a
+ * Confirmed substitute that is a Pantry Staple (a swap, not a match), never its family.
  */
 export function fridgeMatches<C extends FridgeCard>(
   cards: readonly C[],
@@ -59,12 +60,16 @@ export function fridgeMatches<C extends FridgeCard>(
     const swaps: Swap[] = [];
     for (const { c, subs } of card.fridge.needs) {
       if (staple(c)) continue;
-      const have = held.has(c) ? c : subs.find((s) => held.has(s));
-      if (have === undefined) missing.push(name(c));
-      else {
+      if (held.has(c)) {
         matches++;
-        if (have !== c) swaps.push({ have: name(have), for: name(c) });
+        continue;
       }
+      // A held non-staple substitute is a match; a staple one is always had but matches nothing.
+      const sub = subs.find((s) => held.has(s) && !staple(s));
+      const have = sub ?? subs.find(staple);
+      if (have === undefined) missing.push(name(c));
+      else swaps.push({ have: name(have), for: name(c) });
+      if (sub !== undefined) matches++;
     }
     matches += card.fridge.optional.filter((id) => !staple(id) && held.has(id)).length;
     missing.push(...card.fridge.unresolved);

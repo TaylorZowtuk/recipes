@@ -1,5 +1,7 @@
 # Fridge matching runs on the phone over an index on each card, matching exact Canonical Ingredients and Confirmed substitutions, with no LLM
 
+Superseded in part by [A Confirmed substitute that is a Pantry Staple covers its need](2026-11-29-a-pantry-staple-substitute-covers-its-need.md): such a need is had, as a swap but not a match, whether or not the staple is in the Fridge. Everything else here stands.
+
 The Fridge tab ranks recipes by what someone has on hand. The frontend computes the ranking with one pure TypeScript function over the card items it already loads for the Recipes grid, the Canonical Ingredients and the device's **Fridge**. It works offline and while the kill switch has made the API read-only. We rejected matching in the API, because it wouldn't work offline and every search would query every card. We rejected matching over full recipe items, because the phone would have to download all of them first.
 
 ## The fridge index on each card
