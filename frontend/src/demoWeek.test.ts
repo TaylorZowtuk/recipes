@@ -198,17 +198,26 @@ describe("the Demo store", () => {
       op: "set_pantry_staple",
       pantry_staple: true,
     });
-    expect(staple).toEqual({ ...onion, pantry_staple: true, version: 4 });
+    expect(staple).toEqual({ ...onion, pantry_staple: true });
     const moved = store.changeIngredient(onion, {
       op: "set_store_category",
       store_category_id: "aisles",
     });
-    expect(moved).toEqual({
-      ...onion,
-      pantry_staple: true,
-      store_category_id: "aisles",
-      version: 5,
-    });
+    expect(moved).toEqual({ ...onion, pantry_staple: true, store_category_id: "aisles" });
     expect(withDemoChanges([garlic, onion], store.ingredients())).toEqual([garlic, moved]);
+  });
+
+  it("keeps only the changed fields, so the Collection's later changes show through", () => {
+    const store = createDemoStore();
+    store.changeIngredient(onion, { op: "set_pantry_staple", pantry_staple: true });
+    const renamed = { ...onion, name: "red onion", store_category_id: "aisles", version: 4 };
+    expect(withDemoChanges([renamed], store.ingredients())).toEqual([
+      { ...renamed, pantry_staple: true },
+    ]);
+    const moved = store.changeIngredient(renamed, {
+      op: "set_store_category",
+      store_category_id: "produce",
+    });
+    expect(moved).toEqual({ ...renamed, pantry_staple: true, store_category_id: "produce" });
   });
 });

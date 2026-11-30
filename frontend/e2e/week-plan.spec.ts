@@ -703,9 +703,12 @@ const groceryItems = (page: Page) =>
   groceryTicks(page).evaluateAll((ticks) =>
     ticks.map((tick) => [tick.getAttribute("aria-label"), tick.getAttribute("aria-pressed")]),
   );
+// Each item's name, amount and notes, which follow the week's recipes and their scales.
+const groceryRows = (page: Page) => page.locator(".grocery-item").allTextContents();
 
 test("a visitor's Demo week leads to its Grocery List, which a reload resets, and sends nothing", async ({
   page,
+  context,
 }) => {
   const sent = weekRequests(page);
   await pinCollection(page);
@@ -765,17 +768,73 @@ test("a visitor's Demo week leads to its Grocery List, which a reload resets, an
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(stapledTick).toBeVisible();
 
+  // A move left in place is the ingredient's own, so its actions start from the new category.
+  const produce = page.getByRole("region", { name: "Produce", exact: true });
+  const aisles = page.getByRole("region", { name: "Aisles", exact: true });
+  const moving = produce.getByRole("button", { name: /^Actions for / }).first();
+  const moved = ((await moving.getAttribute("aria-label")) ?? "").replace(/^Actions for /, "");
+  const movedTick = (region: Locator) =>
+    region.getByRole("button", { name: `Bought ${moved}`, exact: true });
+  await moving.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to category…" }).click();
+  await page.getByRole("dialog").getByText("Aisles", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move" }).click();
+  await expect(movedTick(aisles)).toBeVisible();
+  await page.getByRole("button", { name: `Actions for ${moved}`, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to category…" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: "Aisles" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The Demo lives on this device, so its list still changes while offline.
+  await context.setOffline(true);
+  await expect(movedTick(aisles)).toBeEnabled();
+  await movedTick(aisles).click();
+  await expect(movedTick(aisles)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/You’re offline/)).toHaveCount(0);
+  await context.setOffline(false);
+
   // The Demo's changes outlive going back to the week, but not a reload.
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Week Plan" })).toBeVisible();
   await page.getByRole("link", { name: "Grocery List" }).click();
   await expect(ticked).toHaveAttribute("aria-pressed", "true");
   await expect(household).toContainText("paper towels");
+  await expect(movedTick(aisles)).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(page.getByText(DEMO)).toBeVisible();
   await expect(groceryTicks(page).first()).toBeVisible();
   expect(await groceryItems(page)).toEqual(generated);
   await expect(household).toHaveCount(0);
+  await expect(movedTick(produce)).toBeVisible();
+  await expect(movedTick(aisles)).toHaveCount(0);
+
+  // The list follows the Demo Week Plan as changed: one recipe fewer changes what's on it.
+  const unedited = await groceryRows(page);
+  await page.getByRole("button", { name: "Back" }).click();
+  const removes = page.getByRole("button", { name: /^Remove / });
+  const entries = await removes.count();
+  await removes.first().click();
+  await expect(removes).toHaveCount(entries - 1);
+  await page.getByRole("link", { name: "Grocery List" }).click();
+  await expect(groceryTicks(page).first()).toBeVisible();
+  expect(await groceryRows(page)).not.toEqual(unedited);
 
   expect(sent).toEqual([]);
+});
+
+test("a visitor's Demo week says when the Collection couldn't be loaded", async ({ page }) => {
+  let failed = false;
+  await page.route("**/api/v/collection/*", (route) => {
+    if (failed) return route.continue();
+    failed = true;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/week");
+  await expect(page.getByText(DEMO)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("The Collection couldn’t be loaded.");
+  await expect(page.getByText("Loading the week…")).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: /^Remove / }).first()).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

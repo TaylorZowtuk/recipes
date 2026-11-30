@@ -29,9 +29,9 @@ import {
 } from "./grocery";
 import { type ExtrasChange, extrasUndo, ingredientUndo } from "./groceryActions";
 import { CheckIcon, ChevronIcon, MoreIcon } from "./icons";
-import { changeIngredient, stapleNotice } from "./kitchenSettings";
+import { stapleNotice } from "./kitchenSettings";
 import { LoadFailed } from "./LoadFailed";
-import { PAUSED, useEditBlock, useMounted } from "./RecipeFields";
+import { PAUSED, useMounted } from "./RecipeFields";
 import { Screen } from "./Screen";
 import { Sheet } from "./Sheet";
 import { useIsEditor } from "./session";
@@ -39,7 +39,7 @@ import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { dayLabel, mondayOf, weekLabel, weekSubtitle } from "./weekDates";
 import { scaleLabel, type WeekWrite } from "./weekPlan";
-import { useDemoWeek, useToday, useWeek, useWeekEdit } from "./weeks";
+import { useToday, useWeekSource } from "./weeks";
 
 type StoreCategory = KitchenSettings["store_categories"][number];
 
@@ -76,19 +76,20 @@ export function GroceryListScreen() {
 function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
   const today = useToday();
   const collection = useCollection();
-  const household = {
-    ...useWeek(demo ? null : monday),
-    ...useWeekEdit(monday),
-    ingredients: collection.state === "ready" ? collection.value.canonical_ingredients : undefined,
-    changeIngredient,
-  };
-  const demoWeek = useDemoWeek(monday, collection);
-  const { plan, failed, retry, tick, putExtra, removeExtra, toast, notify, dismiss } = demo
-    ? demoWeek
-    : household;
-  const { ingredients = [], changeIngredient: change } = demo ? demoWeek : household;
-  const editBlock = useEditBlock();
-  const blocked = demo ? null : editBlock;
+  const {
+    plan,
+    failed,
+    retry,
+    tick,
+    putExtra,
+    removeExtra,
+    toast,
+    notify,
+    dismiss,
+    ingredients = [],
+    changeIngredient: change,
+    blocked,
+  } = useWeekSource(monday, demo);
   const mounted = useMounted();
   const status = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<Map<string, boolean>>(new Map());
@@ -254,9 +255,7 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
       <p role="status" className="visually-hidden">
         {announcement}
       </p>
-      {!plan && failed && !demo && (
-        <LoadFailed what="The Week Plan" retry={retry} status={status} />
-      )}
+      {!plan && failed && <LoadFailed what="The Week Plan" retry={retry} status={status} />}
       {collection.state === "failed" && (
         <LoadFailed
           what="The Collection"

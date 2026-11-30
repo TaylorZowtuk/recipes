@@ -105,12 +105,15 @@ export function applyDemoOperations(
   return { ...plan, version, days };
 }
 
+// A Canonical Ingredient's fields as a visitor changed them in the Demo.
+type IngredientChanges = Partial<Pick<CanonicalIngredient, "pantry_staple" | "store_category_id">>;
+
 // A visitor's changes to the Demo, in memory only, so a reload brings back each week as generated
 // and the Collection's Canonical Ingredients as they are. Each change applies to the week as last
 // changed, or else to `from`, the week as generated.
 export function createDemoStore() {
   const weeks = new Map<string, WeekPlan>();
-  let ingredients: ReadonlyMap<string, CanonicalIngredient> = new Map();
+  let ingredients: ReadonlyMap<string, IngredientChanges> = new Map();
   const listeners = new Set<() => void>();
   const change = (from: WeekPlan, apply: (plan: WeekPlan) => WeekPlan) => {
     weeks.set(from.week_start, apply(weeks.get(from.week_start) ?? from));
@@ -129,14 +132,14 @@ export function createDemoStore() {
     putExtra: (from: WeekPlan, id: string, extra: GroceryExtra) =>
       change(from, (plan) => withExtra(plan, id, extra)),
     removeExtra: (from: WeekPlan, id: string) => change(from, (plan) => withExtra(plan, id, null)),
-    // Changes a Canonical Ingredient as the API would, and returns it as changed.
+    // Keeps only the fields `operation` changes, over the Collection's `ingredient`, and returns it
+    // as changed. The rest of it keeps following the Collection.
     changeIngredient(ingredient: CanonicalIngredient, operation: IngredientOperation) {
-      const before = ingredients.get(ingredient.id) ?? ingredient;
       const { op: _, ...fields } = operation;
-      const after = { ...before, ...fields, version: before.version + 1 };
-      ingredients = new Map(ingredients).set(after.id, after);
+      const changed = { ...ingredients.get(ingredient.id), ...fields };
+      ingredients = new Map(ingredients).set(ingredient.id, changed);
       for (const listener of listeners) listener();
-      return after;
+      return { ...ingredient, ...changed };
     },
   };
 }
@@ -144,5 +147,5 @@ export function createDemoStore() {
 // The Collection's Canonical Ingredients with the Demo's changes over them.
 export const withDemoChanges = (
   canonical: CanonicalIngredient[],
-  changes: ReadonlyMap<string, CanonicalIngredient>,
-) => canonical.map((ingredient) => changes.get(ingredient.id) ?? ingredient);
+  changes: ReadonlyMap<string, IngredientChanges>,
+) => canonical.map((ingredient) => ({ ...ingredient, ...changes.get(ingredient.id) }));
