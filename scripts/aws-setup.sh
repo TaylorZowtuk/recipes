@@ -974,7 +974,7 @@ for s in "${STACKS[@]}"; do
 done
 printf '\n'
 say "The spend alarm topic and each stack's kill switch:"
-check_kill_switches 16
+check_kill_switches 18
 step "Open both URLs on a phone too. Staging's is for checks before a release."
 pause
 

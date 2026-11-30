@@ -65,6 +65,7 @@ def _request(text: str, categories: Sequence[StoreCategory]) -> dict[str, object
     listed = "\n".join(f"- {category.id}: {category.name}" for category in categories)
     return {
         "model": GROQ_MODEL,
+        "reasoning_effort": "low",
         "messages": [
             {
                 "role": "system",

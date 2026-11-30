@@ -221,6 +221,7 @@ def test_groq_is_asked_for_one_of_the_ids_with_a_strict_schema() -> None:
     assert request.body is not None
     sent = json.loads(request.body)
     assert sent["model"] == GROQ_MODEL
+    assert sent["reasoning_effort"] == "low"
     response_format = sent["response_format"]
     assert response_format["type"] == "json_schema"
     assert response_format["json_schema"]["strict"] is True
