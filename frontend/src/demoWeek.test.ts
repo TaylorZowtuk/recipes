@@ -220,4 +220,17 @@ describe("the Demo store", () => {
     });
     expect(moved).toEqual({ ...renamed, pantry_staple: true, store_category_id: "produce" });
   });
+
+  it("forgets a change that its Undo puts back, so the Collection's later changes show through", () => {
+    const store = createDemoStore();
+    store.changeIngredient(onion, { op: "set_pantry_staple", pantry_staple: !onion.pantry_staple });
+    const undone = store.changeIngredient(onion, {
+      op: "set_pantry_staple",
+      pantry_staple: onion.pantry_staple,
+    });
+    expect(undone).toEqual(onion);
+    expect(store.ingredients().size).toBe(0);
+    const synced = { ...onion, pantry_staple: !onion.pantry_staple, version: 5 };
+    expect(withDemoChanges([synced], store.ingredients())).toEqual([synced]);
+  });
 });

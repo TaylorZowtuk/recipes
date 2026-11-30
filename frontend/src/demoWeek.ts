@@ -132,12 +132,18 @@ export function createDemoStore() {
     putExtra: (from: WeekPlan, id: string, extra: GroceryExtra) =>
       change(from, (plan) => withExtra(plan, id, extra)),
     removeExtra: (from: WeekPlan, id: string) => change(from, (plan) => withExtra(plan, id, null)),
-    // Keeps only the fields `operation` changes, over the Collection's `ingredient`, and returns it
-    // as changed. The rest of it keeps following the Collection.
+    // Keeps only the fields `operation` changes to something other than the Collection's `ingredient`
+    // has, and returns it as changed. The rest of it, an Undo's fields too, keeps following the Collection.
     changeIngredient(ingredient: CanonicalIngredient, operation: IngredientOperation) {
       const { op: _, ...fields } = operation;
-      const changed = { ...ingredients.get(ingredient.id), ...fields };
-      ingredients = new Map(ingredients).set(ingredient.id, changed);
+      const changed: IngredientChanges = { ...ingredients.get(ingredient.id), ...fields };
+      for (const key of Object.keys(changed) as (keyof IngredientChanges)[]) {
+        if (changed[key] === ingredient[key]) delete changed[key];
+      }
+      const next = new Map(ingredients);
+      if (Object.keys(changed).length > 0) next.set(ingredient.id, changed);
+      else next.delete(ingredient.id);
+      ingredients = next;
       for (const listener of listeners) listener();
       return { ...ingredient, ...changed };
     },
