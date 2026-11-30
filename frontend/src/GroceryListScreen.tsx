@@ -8,12 +8,13 @@ import {
   useState,
 } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import type {
-  CanonicalIngredient,
-  Card,
-  GroceryExtra,
-  IngredientOperation,
-  KitchenSettings,
+import {
+  api,
+  type CanonicalIngredient,
+  type Card,
+  type GroceryExtra,
+  type IngredientOperation,
+  type KitchenSettings,
 } from "./api/client";
 import { useCollection, useRecipes } from "./collection";
 import { SAVED_NOT_REFRESHED } from "./editRecipe";
@@ -387,10 +388,15 @@ function GroceryListBody({ monday }: { monday: string }) {
 
 const actionsId = (key: string) => `grocery-actions-${key}`;
 
+// How long typing pauses before unmatched text asks the API which Store Category it goes under.
+export const SUGGEST_PAUSE_MS = 450;
+
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
-// Ingredient's item; anything else asks which Store Category it goes under first. While a write
-// runs only Add and the category are off, so the field keeps focus and a phone's keyboard stays up.
-function AddExtra({
+// Ingredient's item; anything else asks which Store Category it goes under first, with the one
+// the API suggests once typing pauses already chosen. A category the editor picks wins over it,
+// and changing the text drops both. While a write runs only Add and the category are off, so the
+// field keeps focus and a phone's keyboard stays up.
+export function AddExtra({
   categories,
   match,
   off,
@@ -410,7 +416,10 @@ function AddExtra({
   const id = useId();
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
-  const [category, setCategory] = useState("");
+  const [picked, setPicked] = useState("");
+  const trimmed = text.trim();
+  const suggested = useSuggestedCategory(trimmed, !off && !!trimmed && !match(trimmed));
+  const category = picked || (categories.some((c) => c.id === suggested) && suggested) || "";
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (asking) select.current?.focus();
@@ -418,7 +427,6 @@ function AddExtra({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = text.trim();
     if (!trimmed) return;
     const found = match(trimmed);
     if (!found && !category) {
@@ -433,7 +441,7 @@ function AddExtra({
     // Anything typed while it saved stays.
     setText((now) => (now === text ? "" : now));
     setAsking(false);
-    setCategory("");
+    setPicked("");
   };
 
   return (
@@ -455,23 +463,23 @@ function AddExtra({
             onChange={(event) => {
               setText(event.target.value);
               setAsking(false);
-              setCategory("");
+              setPicked("");
             }}
           />
           <button type="submit" className="button" disabled={working}>
             Add
           </button>
         </div>
-        {asking && (
+        {(asking || category) && (
           <div className="grocery-add-category">
-            <label htmlFor={`${id}-category`}>Store Category for “{text.trim()}”</label>
+            <label htmlFor={`${id}-category`}>Store Category for “{trimmed}”</label>
             <select
               ref={select}
               id={`${id}-category`}
               className="text-input"
               disabled={working}
               value={category}
-              onChange={(event) => setCategory(event.target.value)}
+              onChange={(event) => setPicked(event.target.value)}
             >
               <option value="" disabled>
                 Choose one
@@ -487,6 +495,30 @@ function AddExtra({
       </fieldset>
     </form>
   );
+}
+
+// The Store Category id the API suggests for `text`, asked once typing pauses while `ask` holds,
+// or null until it answers, when it has none or when the call fails.
+function useSuggestedCategory(text: string, ask: boolean) {
+  const [suggested, setSuggested] = useState<{ text: string; id: string | null }>();
+  useEffect(() => {
+    if (!ask) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.POST("/api/extras/store-category", {
+          body: { text },
+          signal: controller.signal,
+        });
+        if (data && !controller.signal.aborted) setSuggested({ text, id: data.store_category_id });
+      } catch {}
+    }, SUGGEST_PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [text, ask]);
+  return ask && suggested?.text === text ? suggested.id : null;
 }
 
 // The Pantry Staples the week's recipes use, left off the list, each a tap from coming back on it.
