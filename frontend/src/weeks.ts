@@ -8,11 +8,12 @@ import {
   type WeekPlan,
 } from "./api/client";
 import { forgetCollection, type Loaded } from "./collection";
-import { applyDemoOperations, demoWeek } from "./demoWeek";
+import { createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
+import type { changeIngredient as changeHouseholdIngredient } from "./kitchenSettings";
 import { session } from "./session";
 import type { ToastMessage } from "./Toast";
 import { isoDate } from "./weekDates";
-import { createWeekStore, noticedWrite, writeToast } from "./weekPlan";
+import { createWeekStore, noticedWrite, type WeekWrite, writeToast } from "./weekPlan";
 
 // The app's one week store. Week Plans are private to the household's editors, so nothing read
 // here outlives the session. A write that names a missing recipe means this device's Collection is
@@ -67,34 +68,51 @@ export function useWeekEdit(monday: string) {
 }
 
 // A visitor's changes to the Demo, in memory only, so a reload brings back each week as generated.
-const demos = new Map<string, WeekPlan>();
-const demoListeners = new Set<() => void>();
-const subscribeDemos = (listener: () => void) => {
-  demoListeners.add(listener);
-  return () => void demoListeners.delete(listener);
-};
+const demos = createDemoStore();
 const noop = () => {};
 
-// The Demo Week Plan, with the same shape as useWeek and useWeekEdit together. It's built on this
-// device from the Collection, so nothing is ever sent to the API.
+// The Demo Week Plan, with the same shape as useWeek and useWeekEdit together, and its Canonical
+// Ingredients as changed from its Grocery Lists. It's built on this device from the Collection, and
+// every change applies at once, as if saved, so nothing is ever sent to the API.
 export function useDemoWeek(monday: string, collection: Loaded<Collection>) {
-  const edited = useSyncExternalStore(subscribeDemos, () => demos.get(monday));
-  const cards = collection.state === "ready" ? collection.value.cards : undefined;
+  const edited = useSyncExternalStore(demos.subscribe, () => demos.week(monday));
+  const changes = useSyncExternalStore(demos.subscribe, demos.ingredients);
+  const loaded = collection.state === "ready" ? collection.value : undefined;
+  const cards = loaded?.cards;
+  const canonical = loaded?.canonical_ingredients;
   const generated = useMemo(() => cards && demoWeek(monday, cards), [monday, cards]);
-  const plan = edited ?? generated;
-  const edit = async (operations: WeekOperation[]) => {
-    if (!plan || !cards) return;
-    demos.set(monday, applyDemoOperations(plan, operations, cards));
-    for (const listener of demoListeners) listener();
+  const ingredients = useMemo(
+    () => canonical && withDemoChanges(canonical, changes),
+    [canonical, changes],
+  );
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const dismiss = useCallback(() => setToast(null), []);
+  const write = async (change: (from: WeekPlan) => void): Promise<WeekWrite> => {
+    if (!generated) return { kind: "skipped" };
+    change(generated);
+    return { kind: "saved" };
+  };
+  const changeIngredient: typeof changeHouseholdIngredient = async (id, _version, operation) => {
+    const ingredient = canonical?.find((c) => c.id === id);
+    if (!ingredient) return { outcome: { kind: "failed" }, refreshed: true, after: undefined };
+    const after = demos.changeIngredient(ingredient, operation);
+    return { outcome: { kind: "saved" }, refreshed: true, after };
   };
   return {
-    plan,
+    plan: edited ?? generated,
     failed: collection.state === "failed",
     writing: false,
     retry: collection.state === "failed" ? collection.retry : noop,
-    edit,
+    edit: (operations: WeekOperation[]) =>
+      write((from) => demos.edit(from, operations, cards ?? [])),
+    tick: (change: GroceryTick) => write((from) => demos.tick(from, change)),
+    putExtra: (id: string, extra: GroceryExtra) => write((from) => demos.putExtra(from, id, extra)),
+    removeExtra: (id: string) => write((from) => demos.removeExtra(from, id)),
+    ingredients,
+    changeIngredient,
     busy: noop,
-    toast: null,
-    dismiss: noop,
+    toast,
+    notify: setToast,
+    dismiss,
   };
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyDemoOperations, demoWeek } from "./demoWeek";
+import type { CanonicalIngredient } from "./api/client";
+import { applyDemoOperations, createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
 import { addDays } from "./weekDates";
 
 const MONDAY = "2026-11-02";
@@ -7,6 +8,7 @@ const MONDAY = "2026-11-02";
 const cards = ["A", "B", "C", "D", "E", "F", "G", "H"].map((letter) => ({
   id: `01K7TEST00000000000000000${letter}`,
   title: `Synthetic Dish ${letter}`,
+  status: "ready" as const,
 }));
 
 const entries = (plan: ReturnType<typeof demoWeek>) => plan.days.flat();
@@ -42,7 +44,11 @@ describe("demoWeek", () => {
     expect(plan.days.some((day) => day.length === 0)).toBe(true);
     expect(entries(plan).length).toBeGreaterThan(0);
     for (const entry of entries(plan)) {
-      expect(cards).toContainEqual({ id: entry.recipe_id, title: entry.recipe_title });
+      expect(cards).toContainEqual({
+        id: entry.recipe_id,
+        title: entry.recipe_title,
+        status: "ready",
+      });
       expect(entry.entry_id).toMatch(/^demo-2026-11-02-/);
     }
     expect(new Set(entries(plan).map((e) => e.entry_id)).size).toBe(entries(plan).length);
@@ -54,6 +60,22 @@ describe("demoWeek", () => {
       expect(planned.length).toBeGreaterThanOrEqual(4);
       expect(planned.length).toBeLessThanOrEqual(6);
     }
+  });
+
+  it("plans only Ready recipes", () => {
+    const waiting = [
+      { id: "01K7TEST0000000000000000P1", title: "Pending Dish", status: "pending" as const },
+      {
+        id: "01K7TEST0000000000000000P2",
+        title: "Review Dish",
+        status: "awaiting_review" as const,
+      },
+    ];
+    for (let week = 0; week < 8; week++) {
+      const monday = addDays(MONDAY, week * 7);
+      expect(demoWeek(monday, [...cards, ...waiting])).toEqual(demoWeek(monday, cards));
+    }
+    expect(entries(demoWeek(MONDAY, waiting))).toEqual([]);
   });
 
   it("is an empty week for an empty Collection", () => {
@@ -104,5 +126,89 @@ describe("applyDemoOperations", () => {
   it("places nothing for a recipe not in the Collection", () => {
     const plan = applyDemoOperations(empty, [{ op: "place", day: 1, recipe_id: "gone" }], cards);
     expect(plan.days).toEqual(empty.days);
+  });
+});
+
+describe("the Demo store", () => {
+  const generated = demoWeek(MONDAY, cards);
+  const tick = { op: "tick", tick: "c:onion|count:3" } as const;
+  const oil = { text: "2 L olive oil", canonical_id: "olive", store_category_id: "aisles" };
+  const towels = { text: "paper towels", canonical_id: null, store_category_id: "household" };
+  const onion: CanonicalIngredient = {
+    id: "onion",
+    name: "onion",
+    family: "onion",
+    store_category_id: "produce",
+    pantry_staple: false,
+    confirmed: true,
+    confirm_batch: null,
+    version: 3,
+    schema_version: 1,
+  };
+  const garlic = { ...onion, id: "garlic", name: "garlic", family: "garlic" };
+
+  it("holds nothing until changed, so a reload brings back the generated week", () => {
+    const store = createDemoStore();
+    expect(store.week(MONDAY)).toBeUndefined();
+    expect(store.ingredients().size).toBe(0);
+  });
+
+  it("ticks and unticks a Grocery Item on the generated week, at the same version", () => {
+    const store = createDemoStore();
+    store.tick(generated, tick);
+    store.tick(generated, { op: "tick", tick: "o:x|" });
+    expect(store.week(MONDAY)?.grocery_ticks).toEqual([tick.tick, "o:x|"]);
+    expect(store.week(MONDAY)?.version).toBe(generated.version);
+    store.tick(generated, { op: "untick", tick: tick.tick });
+    expect(store.week(MONDAY)?.grocery_ticks).toEqual(["o:x|"]);
+    expect(store.week(MONDAY)?.days).toEqual(generated.days);
+  });
+
+  it("puts, replaces and removes Extras, keeping the week's ticks and plan", () => {
+    const store = createDemoStore();
+    store.tick(generated, tick);
+    store.edit(generated, [{ op: "place", day: 0, recipe_id: cards[0]?.id ?? "" }], cards);
+    store.putExtra(generated, "e1", oil);
+    store.putExtra(generated, "e2", towels);
+    store.putExtra(generated, "e2", { ...towels, store_category_id: "aisles" });
+    store.removeExtra(generated, "e1");
+    const week = store.week(MONDAY);
+    expect(week?.grocery_extras).toEqual({ e2: { ...towels, store_category_id: "aisles" } });
+    expect(week?.grocery_ticks).toEqual([tick.tick]);
+    expect(week?.version).toBe(generated.version + 1);
+    expect(week?.days[0]?.at(-1)?.recipe_id).toBe(cards[0]?.id);
+  });
+
+  it("keeps each week apart and tells its listeners of every change", () => {
+    const store = createDemoStore();
+    const heard = vi.fn();
+    const stop = store.subscribe(heard);
+    store.tick(generated, tick);
+    store.changeIngredient(onion, { op: "set_pantry_staple", pantry_staple: true });
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(store.week("2026-11-09")).toBeUndefined();
+    stop();
+    store.tick(generated, { op: "untick", tick: tick.tick });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("changes Canonical Ingredients over the Collection's, each change on the last", () => {
+    const store = createDemoStore();
+    const staple = store.changeIngredient(onion, {
+      op: "set_pantry_staple",
+      pantry_staple: true,
+    });
+    expect(staple).toEqual({ ...onion, pantry_staple: true, version: 4 });
+    const moved = store.changeIngredient(onion, {
+      op: "set_store_category",
+      store_category_id: "aisles",
+    });
+    expect(moved).toEqual({
+      ...onion,
+      pantry_staple: true,
+      store_category_id: "aisles",
+      version: 5,
+    });
+    expect(withDemoChanges([garlic, onion], store.ingredients())).toEqual([garlic, moved]);
   });
 });

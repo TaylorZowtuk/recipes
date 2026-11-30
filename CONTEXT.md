@@ -27,7 +27,7 @@ Anyone viewing the collection without signing in. A visitor can read but cannot 
 _Avoid_: Guest, anonymous user
 
 **Demo**:
-A made-up Week Plan and Grocery List that a visitor sees in place of the household's own, built from recipes in the collection. A visitor can change it, but the changes are never saved.
+A made-up Week Plan and its Grocery List that a visitor sees in place of the household's own, built on their device from the Ready recipes in the collection. A visitor can change both, but the changes are never saved.
 _Avoid_: Guest mode, preview (that word belongs to the Preview Photo), sample data
 
 ### Recipes and where they come from

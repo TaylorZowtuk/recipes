@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { Factor, WeekPlanEntry } from "./api/client";
 import { useCollection } from "./collection";
 import { OFFLINE, WeekNav } from "./DaySheet";
+import { DemoBanner } from "./DemoBanner";
 import { SearchIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
 import { Plate } from "./Plate";
@@ -30,17 +31,7 @@ export function WeekPlanScreen() {
         <WeekPlanner key="household" demo={false} {...week} />
       ) : (
         <>
-          <div className="demo-banner">
-            <div>
-              <p>
-                <strong>Demo — changes aren’t saved</strong>
-              </p>
-              <p>Sign in to plan the household’s week.</p>
-            </div>
-            <Link to="/sign-in" className="button">
-              Sign in
-            </Link>
-          </div>
+          <DemoBanner>Sign in to plan the household’s week.</DemoBanner>
           <WeekPlanner key="demo" demo {...week} />
         </>
       )}
@@ -92,7 +83,7 @@ function WeekPlanner({
       </p>
       {!plan && failed && <LoadFailed what="The Week Plan" retry={retry} status={status} />}
       {blocked && <p className="screen-note">{blocked === "offline" ? OFFLINE : PAUSED}</p>}
-      {plan && !demo && (
+      {plan && (
         <Link
           to={`/week/${monday}/grocery`}
           className="button button-secondary week-grocery"
