@@ -299,13 +299,28 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
 });
 
 // The API's Store Category suggestion is stubbed: with no Groq key the local API never has one.
+// What it was asked is every request the page made, including those offline, which never reach
+// the route.
 async function stubSuggestion(page: Page, answer: () => Parameters<Route["fulfill"]>[0]) {
   const asked: string[] = [];
-  await page.route("**/api/extras/store-category", (route) => {
-    asked.push(route.request().postDataJSON().text);
-    return route.fulfill(answer());
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/extras/store-category"))
+      asked.push(request.postDataJSON().text);
   });
+  await page.route("**/api/extras/store-category", (route) => route.fulfill(answer()));
   return asked;
+}
+
+// Stops the page's timers, so a test decides when typing has paused.
+async function pauseTimers(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+}
+
+// Runs the paused timers well past the pause typing takes before it asks (SUGGEST_PAUSE_MS),
+// then gives any request that started a moment to reach `asked`.
+async function pastThePause(page: Page) {
+  await page.clock.runFor(1000);
+  await page.waitForTimeout(500);
 }
 
 test("an unmatched Extra has the suggested Store Category chosen, so one Add saves it", async ({
@@ -320,7 +335,12 @@ test("an unmatched Extra has the suggested Store Category chosen, so one Add sav
   const add = page.getByRole("button", { name: "Add", exact: true });
 
   // Text the Wording Cache knows doesn't ask.
+  await expect(field).toBeEnabled();
+  await pauseTimers(page);
   await field.fill("6 garlic cloves");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await page.clock.resume();
   await add.click();
   await expect(row(page, "garlic")).toContainText("+ added · 6 garlic cloves");
 
@@ -359,15 +379,18 @@ test("offline, an Extra's text asks for no Store Category", async ({ page, conte
   const field = page.getByRole("textbox", { name: "Add to the list" });
   const add = page.getByRole("button", { name: "Add", exact: true });
 
+  await expect(field).toBeEnabled();
+  await pauseTimers(page);
   await field.fill("dish soap");
   await context.setOffline(true);
   await expect(add).toBeDisabled();
-  await page.waitForTimeout(1000);
+  await pastThePause(page);
   expect(asked).toEqual([]);
   await expect(page.getByRole("combobox")).toHaveCount(0);
 
   // Back online it asks, and adds as before.
   await context.setOffline(false);
+  await page.clock.resume();
   const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
   await expect(choose).toHaveValue("household");
   await add.click();

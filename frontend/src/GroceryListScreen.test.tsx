@@ -72,6 +72,7 @@ describe("adding an Extra, as an editor types it", () => {
     });
   const add = () => act(async () => host.querySelector("button")?.click());
   const dropdown = () => host.querySelector("select");
+  const said = () => host.querySelector('[role="status"]')?.textContent;
   // Lets the pause pass and the suggestion arrive.
   const settle = () => act(() => new Promise((done) => setTimeout(done, SUGGEST_PAUSE_MS + 100)));
 
@@ -91,6 +92,28 @@ describe("adding an Extra, as an editor types it", () => {
     ]);
   });
 
+  it("says which Store Category it suggested, while the field keeps focus", async () => {
+    open();
+    host.querySelector("input")?.focus();
+    type("dish soap");
+    expect(said()).toBe("");
+    await settle();
+    expect(said()).toBe("Suggested Store Category for “dish soap”: Household");
+    expect(document.activeElement).toBe(host.querySelector("input"));
+    pick("produce");
+    expect(said()).toBe("");
+  });
+
+  it("says nothing without a suggestion", async () => {
+    answer(null);
+    open();
+    type("dish soap");
+    await settle();
+    expect(said()).toBe("");
+    await add();
+    expect(said()).toBe("");
+  });
+
   it("asks only for the text typing paused on", async () => {
     open();
     type("dish");
@@ -108,6 +131,35 @@ describe("adding an Extra, as an editor types it", () => {
     expect(dropdown()).toBeNull();
     await settle();
     expect(dropdown()).toBeNull();
+  });
+
+  it("doesn't keep an earlier suggestion when asking again fails", async () => {
+    open();
+    type("dish soap");
+    await settle();
+    expect(dropdown()?.value).toBe("household");
+    suggest.mockRejectedValue(new TypeError("offline"));
+    type("dish sponge");
+    await settle();
+    type("dish soap");
+    expect(dropdown()).toBeNull();
+    await settle();
+    expect(dropdown()).toBeNull();
+  });
+
+  it("drops the Store Category the editor picked once the text changes", async () => {
+    answer(null);
+    open();
+    type("dish soap");
+    await settle();
+    await add();
+    pick("produce");
+    type("dish soap refill");
+    await settle();
+    expect(dropdown()).toBeNull();
+    await add();
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(dropdown()?.value).toBe("");
   });
 
   it.each([

@@ -393,9 +393,9 @@ export const SUGGEST_PAUSE_MS = 450;
 
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
 // Ingredient's item; anything else asks which Store Category it goes under first, with the one
-// the API suggests once typing pauses already chosen. A category the editor picks wins over it,
-// and changing the text drops both. While a write runs only Add and the category are off, so the
-// field keeps focus and a phone's keyboard stays up.
+// the API suggests once typing pauses already chosen, and said to a screen reader. A category the
+// editor picks wins over it, and changing the text drops both. While a write runs only Add and the
+// category are off, so the field keeps focus and a phone's keyboard stays up.
 export function AddExtra({
   categories,
   match,
@@ -418,8 +418,9 @@ export function AddExtra({
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState("");
   const trimmed = text.trim();
-  const suggested = useSuggestedCategory(trimmed, !off && !!trimmed && !match(trimmed));
-  const category = picked || (categories.some((c) => c.id === suggested) && suggested) || "";
+  const suggestedId = useSuggestedCategory(trimmed, !off && !!trimmed && !match(trimmed));
+  const suggested = picked ? undefined : categories.find((c) => c.id === suggestedId);
+  const category = picked || suggested?.id || "";
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (asking) select.current?.focus();
@@ -493,12 +494,16 @@ export function AddExtra({
           </div>
         )}
       </fieldset>
+      <p role="status" className="visually-hidden">
+        {suggested && `Suggested Store Category for “${trimmed}”: ${suggested.name}`}
+      </p>
     </form>
   );
 }
 
 // The Store Category id the API suggests for `text`, asked once typing pauses while `ask` holds,
-// or null until it answers, when it has none or when the call fails.
+// or null until it answers, when it has none or when the call fails. Asking again about the same
+// text keeps the last answer until the new one, which replaces it even when it fails.
 function useSuggestedCategory(text: string, ask: boolean) {
   const [suggested, setSuggested] = useState<{ text: string; id: string | null }>();
   useEffect(() => {
@@ -510,8 +515,10 @@ function useSuggestedCategory(text: string, ask: boolean) {
           body: { text },
           signal: controller.signal,
         });
-        if (data && !controller.signal.aborted) setSuggested({ text, id: data.store_category_id });
-      } catch {}
+        if (!controller.signal.aborted) setSuggested({ text, id: data?.store_category_id ?? null });
+      } catch {
+        if (!controller.signal.aborted) setSuggested({ text, id: null });
+      }
     }, SUGGEST_PAUSE_MS);
     return () => {
       clearTimeout(timer);
