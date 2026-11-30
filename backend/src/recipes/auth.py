@@ -43,7 +43,15 @@ REISSUE_AFTER = timedelta(days=1)
 CLOCK_SKEW = timedelta(minutes=5)
 MIN_KEY_BYTES = 32
 # The SSM parameters under the stack's SSM_PREFIX, and the value Terraform first writes to them.
-PARAMETERS = ("editor-allowlist", "session-hmac-key", "service-token-hash", "google-client-id")
+# groq-api-key isn't sign-in's, but rides along in the same read; a stack without it yet signs
+# in as before, since GetParameters lists a missing name as invalid rather than failing.
+PARAMETERS = (
+    "editor-allowlist",
+    "session-hmac-key",
+    "service-token-hash",
+    "google-client-id",
+    "groq-api-key",
+)
 PLACEHOLDER = "placeholder"
 UNCONFIGURED = "Sign-in isn't configured"
 # How long the API keeps the SSM settings before reading them again.
@@ -105,12 +113,15 @@ class IdTokenVerifier(Protocol):
 
 @dataclass(frozen=True)
 class AuthSettings:
-    """A stack's sign-in settings. Anything unset or still a placeholder signs no one in."""
+    """A stack's sign-in settings, and its Groq key. Anything unset or still a placeholder signs
+    no one in, or asks Groq nothing.
+    """
 
     editors: frozenset[str]
     session_key: bytes | None
     service_token_hash: str | None
     google_client_id: str | None
+    groq_api_key: str | None = None
 
     @classmethod
     def parse(cls, values: Mapping[str, str]) -> AuthSettings:
@@ -122,6 +133,7 @@ class AuthSettings:
         )
         token_hash = values.get("service-token-hash", "").strip().lower()
         client_id = values.get("google-client-id", "").strip()
+        groq_key = values.get("groq-api-key", "").strip()
         return cls(
             editors=editors,
             session_key=_session_key(values.get("session-hmac-key", "")),
@@ -129,6 +141,7 @@ class AuthSettings:
             google_client_id=None
             if not client_id or client_id.startswith(PLACEHOLDER)
             else client_id,
+            groq_api_key=None if not groq_key or groq_key.startswith(PLACEHOLDER) else groq_key,
         )
 
 

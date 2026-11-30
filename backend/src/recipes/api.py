@@ -1,5 +1,6 @@
 """The HTTP API that CloudFront routes `/api/*` to."""
 
+import logging
 import re
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -21,7 +22,14 @@ from pydantic import (
 )
 
 from recipes import fdc, our_version
-from recipes.auth import SERVICE_TOKEN_EDITOR, Auth, CurrentEditor, EditorDep, require_editor
+from recipes.auth import (
+    SERVICE_TOKEN_EDITOR,
+    Auth,
+    AuthDep,
+    CurrentEditor,
+    EditorDep,
+    require_editor,
+)
 from recipes.auth import router as auth_router
 from recipes.backup import BackupBucket, BackupLinks
 from recipes.edits import (
@@ -36,6 +44,7 @@ from recipes.edits import (
     share_all,
     substitute_numbers,
 )
+from recipes.groq import Groq, StoreCategoryChooser
 from recipes.images import IMMUTABLE, ImageStore, NotAnImage, TooManyPixels
 from recipes.ingest import (
     LLM_EXTRACTOR,
@@ -52,6 +61,7 @@ from recipes.ingest import (
     website_dedupe_key,
 )
 from recipes.models import (
+    MAX_EXTRA_TEXT,
     MAX_FAVORITE_SITES,
     MAX_LABEL,
     MAX_LINES,
@@ -584,14 +594,20 @@ def _snapshot(request: Request) -> Callable[[], fdc.Snapshot]:
     return request.app.state.snapshot
 
 
+def _groq(request: Request) -> StoreCategoryChooser:
+    return request.app.state.groq
+
+
 StoreDep = Annotated[Store, Depends(_store)]
 FetcherDep = Annotated[Fetcher, Depends(_fetcher)]
 ImagesDep = Annotated[ImageStore, Depends(_images)]
 BackupsDep = Annotated[BackupBucket, Depends(_backups)]
+GroqDep = Annotated[StoreCategoryChooser, Depends(_groq)]
 # How a route loads the FDC Snapshot: only when it looks a food up, so reads never load it.
 SnapshotDep = Annotated["Callable[[], fdc.Snapshot]", Depends(_snapshot)]
 EDITORS_ONLY = [Depends(require_editor)]
 router = APIRouter(prefix="/api")
+logger = logging.getLogger(__name__)
 
 
 # More than the phones watch, which is the current and next weeks.
@@ -1421,6 +1437,45 @@ def put_grocery_extra(
     if plan is None:
         raise HTTPException(404, "The week has no plan")
     return plan
+
+
+class ExtraText(BaseModel):
+    """What an editor has typed for an Extra that no wording or Canonical Ingredient matched."""
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_EXTRA_TEXT)
+    ]
+
+
+class StoreCategorySuggestion(BaseModel):
+    """The Store Category to preselect for the Extra, or None to leave the dropdown as it is."""
+
+    store_category_id: str | None
+
+
+@router.post(
+    "/extras/store-category",
+    dependencies=EDITORS_ONLY,
+    responses={403: DUPLICATE[403], 422: {"description": "Not an Extra's text"}},
+)
+def suggest_extra_store_category(
+    body: ExtraText, store: StoreDep, auth: AuthDep, groq: GroqDep
+) -> StoreCategorySuggestion:
+    """Ask Groq which of the household's Store Categories the Extra belongs in. Without a key,
+    with no Store Categories, or when Groq fails or answers anything else, there's no suggestion.
+    Nothing is stored, so the same text asks again next time.
+    """
+    key = auth.settings().groq_api_key
+    categories = store.kitchen_settings().store_categories
+    if key is None or not categories:
+        return StoreCategorySuggestion(store_category_id=None)
+    chosen = groq(key, body.text, categories)
+    # Checked against the categories as they are now, not as they were offered.
+    current = {category.id for category in store.kitchen_settings().store_categories}
+    if chosen is not None and chosen not in current:
+        logger.warning("Groq answered a Store Category that isn't one: %r", chosen)
+        chosen = None
+    return StoreCategorySuggestion(store_category_id=chosen)
 
 
 @router.delete(
@@ -2359,11 +2414,13 @@ def create_app(
     images: Callable[[], ImageStore] = ImageStore.from_env,
     backups: Callable[[], BackupBucket] = BackupBucket.from_env,
     snapshot: Callable[[], fdc.Snapshot] = fdc.snapshot,
+    groq: Callable[[], StoreCategoryChooser] = Groq,
 ) -> FastAPI:
     """The API on the table `store` opens, signing editors in with `auth`, fetching websites
     with `fetcher`, keeping photos in the bucket `images` opens and linking to the Backup
-    Snapshots in the bucket `backups` opens. On startup it bootstraps the
-    table, or refuses to start on another schema. Sign-in reads its settings on first need.
+    Snapshots in the bucket `backups` opens, and asking `groq` for Extras' Store Categories. On
+    startup it bootstraps the table, or refuses to start on another schema. Sign-in reads its
+    settings on first need.
     """
 
     @asynccontextmanager
@@ -2375,6 +2432,7 @@ def create_app(
         app.state.fetcher = fetcher()
         app.state.images = images()
         app.state.backups = backups()
+        app.state.groq = groq()
         # Called only by the routes that look a food up, so reads never load the FDC Snapshot.
         app.state.snapshot = snapshot
         yield
