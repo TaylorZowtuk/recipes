@@ -9,7 +9,14 @@ import type {
   Recipe,
   WeekPlan,
 } from "./api/client";
-import { type GroceryItem, type GroceryList, groceryList } from "./grocery";
+import {
+  type GroceryItem,
+  type GroceryList,
+  groceryList,
+  matchExtra,
+  newExtraId,
+  stapleExtraId,
+} from "./grocery";
 
 // Synthetic Canonical Ingredients, Store Categories, recipes and Week Plans.
 
@@ -23,8 +30,8 @@ const settings = {
   ],
 } as KitchenSettings;
 
-const canonical = (id: string, store_category_id: string): CanonicalIngredient =>
-  ({ id, name: id, family: id, store_category_id, pantry_staple: false }) as CanonicalIngredient;
+const canonical = (id: string, store_category_id: string, pantry_staple = false) =>
+  ({ id, name: id, family: id, store_category_id, pantry_staple }) as CanonicalIngredient;
 const canonicals = [
   canonical("onion", "produce"),
   canonical("garlic", "produce"),
@@ -35,6 +42,8 @@ const canonicals = [
   canonical("milk", "dairy"),
   canonical("butter", "dairy"),
   canonical("mystery", "gone-category"),
+  canonical("pepper", "aisles", true),
+  canonical("oil", "aisles", true),
 ];
 
 const conversion = (fact: Partial<ConversionFact>): ConversionFact =>
@@ -111,6 +120,7 @@ function plan(days: Entry[][], grocery_ticks: string[] = []): WeekPlan {
     schema_version: 1,
     version: 1,
     grocery_ticks,
+    grocery_extras: {},
     days: Array.from({ length: 7 }, (_, day) =>
       (days[day] ?? []).map(([recipe_id, factor = 1]) => ({
         entry_id: `e${++n}`,
@@ -578,3 +588,178 @@ describe("ticks", () => {
     expect(item(result, "c:flour").tickedEarlier).toBe("≈ 200 g");
   });
 });
+
+describe("Pantry Staples", () => {
+  const pepper = (id: string) =>
+    recipe(id, [
+      line("i1", "pepper", { amount: 1, unit: "tsp", kind: "volume", canon: "pepper" }),
+      line("i2", "onion", { canon: "onion" }),
+    ]);
+  const oil = recipe("c", [line("i1", "oil", { amount: 2, unit: "tbsp", canon: "oil" })]);
+
+  it("are left out of the list, and listed once in the footer, by name", () => {
+    const got = list(plan([[["a"], ["b"], ["c"]]]), [pepper("a"), pepper("b"), oil]);
+    expect(items(got).map((i) => i.key)).toEqual(["c:onion"]);
+    expect(got.staples).toEqual([
+      { canonical_id: "oil", name: "oil", store_category_id: "aisles" },
+      { canonical_id: "pepper", name: "pepper", store_category_id: "aisles" },
+    ]);
+  });
+
+  it("are the only ingredients in the footer", () => {
+    expect(list(plan([[["b"]]]), [recipe("b", [milk("b", 1, "cup")])]).staples).toEqual([]);
+  });
+
+  it("come back with the recipes' amount once they have an Extra, and leave the footer", () => {
+    const week = withExtras(plan([[["a"]]]), {
+      x1: { text: "pepper", canonical_id: "pepper", store_category_id: "aisles" },
+    });
+    const got = list(week, [pepper("a")]);
+    expect(item(got, "c:pepper")).toMatchObject({ amount: "1 tsp", extras: ["x1"] });
+    expect(got.staples).toEqual([]);
+  });
+});
+
+describe("Extras", () => {
+  const onion = recipe("a", [line("i1", "onion", { amount: 2, canon: "onion" })]);
+
+  it("merge into their Canonical Ingredient's item, marked, without changing its fingerprint", () => {
+    const before = item(list(plan([[["a"]]]), [onion]), "c:onion");
+    const week = withExtras(plan([[["a"]]], [before.tick]), {
+      x1: { text: "onions", canonical_id: "onion", store_category_id: "dairy" },
+    });
+    const got = list(week, [onion]);
+    expect(got.categories.map((c) => c.category.id)).toEqual(["produce"]);
+    expect(item(got, "c:onion")).toMatchObject({
+      amount: "2",
+      fingerprint: before.fingerprint,
+      ticked: true,
+      extras: ["x1"],
+    });
+  });
+
+  it("make their own item for a Canonical Ingredient no recipe uses", () => {
+    const week = withExtras(plan([]), {
+      x1: { text: "milk", canonical_id: "milk", store_category_id: "dairy" },
+    });
+    const got = list(week, []);
+    expect(got.categories.map((c) => c.category.id)).toEqual(["dairy"]);
+    expect(item(got, "c:milk")).toMatchObject({
+      name: "milk",
+      amount: null,
+      fingerprint: "",
+      extras: ["x1"],
+      breakdown: [],
+    });
+  });
+
+  it("without a Canonical Ingredient are their own item in their category, else Other", () => {
+    const week = withExtras(plan([]), {
+      x1: { text: "Paper towels", canonical_id: null, store_category_id: "aisles" },
+      x2: { text: "Candles", canonical_id: null, store_category_id: "gone-category" },
+    });
+    const got = list(week, []);
+    expect(got.categories.map((c) => [c.category.id, c.items.map((i) => i.key)])).toEqual([
+      ["aisles", ["x:x1"]],
+      [null, ["x:x2"]],
+    ]);
+    expect(item(got, "x:x1")).toMatchObject({
+      name: "Paper towels",
+      amount: null,
+      fingerprint: "",
+      tick: "x:x1|",
+      ticked: false,
+      extras: ["x1"],
+    });
+  });
+
+  it("say what they added where their text differs from the item's name, whatever the amount", () => {
+    const week = withExtras(plan([[["a"]]]), {
+      x1: { text: "2 L onions", canonical_id: "onion", store_category_id: "produce" },
+      x2: { text: "Onion", canonical_id: "onion", store_category_id: "produce" },
+      x3: { text: "Paper towels", canonical_id: null, store_category_id: "aisles" },
+    });
+    const got = list(week, [onion]);
+    expect(item(got, "c:onion")).toMatchObject({
+      amount: "2",
+      canonical_id: "onion",
+      added: "+ added · 2 L onions",
+    });
+    expect(item(got, "x:x3").added).toBe("+ added");
+    expect(item(got, "x:x3").canonical_id).toBeUndefined();
+    expect(item(list(plan([[["a"]]]), [onion]), "c:onion").added).toBeUndefined();
+  });
+
+  it("tick like any item", () => {
+    const week = withExtras(plan([], ["x:x1|"]), {
+      x1: { text: "Paper towels", canonical_id: null, store_category_id: "aisles" },
+    });
+    expect(item(list(week, []), "x:x1").ticked).toBe(true);
+  });
+
+  it("get ids the API takes", () => {
+    expect(newExtraId()).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(newExtraId()).not.toBe(newExtraId());
+  });
+
+  it("get one id per Pantry Staple added back, so two phones adding it set the same Extra", () => {
+    const id = stapleExtraId("01K7SEED0000000000000000CB");
+    expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(stapleExtraId("01K7SEED0000000000000000CB")).toBe(id);
+    expect(stapleExtraId("01K7SEED0000000000000000CR")).not.toBe(id);
+  });
+});
+
+describe("matching an Extra's text", () => {
+  const wording = (w: string, canonical_id: string, confirmed = true) => ({
+    wording: w,
+    canonical_id,
+    confirmed,
+    schema_version: 1,
+  });
+  const wordings = [
+    wording("olive oil", "oil"),
+    wording("eggs", "milk"),
+    wording("tomatoes", "tomato"),
+    wording("onions", "onion", false),
+    wording("ghost", "not-a-canonical"),
+  ];
+  const match = (text: string) => matchExtra(text, wordings, canonicals)?.id ?? null;
+
+  it("finds a confirmed wording, however it's typed", () => {
+    expect(match("  Olive  Oil. ")).toBe("oil");
+  });
+
+  it("finds it without a leading amount and unit", () => {
+    expect(match("2 L olive oil")).toBe("oil");
+    expect(match("1 dozen eggs")).toBe("milk");
+    expect(match("3 cans tomatoes")).toBe("tomato");
+    expect(match("1½ tomatoes")).toBe("tomato");
+  });
+
+  it("ignores unconfirmed wordings and missing Canonical Ingredients", () => {
+    expect(match("onions")).toBeNull();
+    expect(match("ghost")).toBeNull();
+  });
+
+  it("finds a Canonical Ingredient by its own name, with or without an amount", () => {
+    expect(match(" Milk ")).toBe("milk");
+    expect(match("2 L milk")).toBe("milk");
+    expect(match("1 lb butter")).toBe("butter");
+    expect(match("3 onion")).toBe("onion");
+  });
+
+  it("prefers a confirmed wording to a name", () => {
+    const named = matchExtra("butter", [wording("butter", "oil")], canonicals);
+    expect(named?.id).toBe("oil");
+  });
+
+  it("is null when nothing matches", () => {
+    expect(match("paper towels")).toBeNull();
+    expect(match("2")).toBeNull();
+  });
+});
+
+function withExtras(week: WeekPlan, grocery_extras: WeekPlan["grocery_extras"]): WeekPlan {
+  return { ...week, grocery_extras };
+}

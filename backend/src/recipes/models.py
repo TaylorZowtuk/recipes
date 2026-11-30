@@ -1144,15 +1144,36 @@ class WeekPlanEntry(Model):
     amount: EntryAmount
 
 
+MAX_EXTRA_TEXT = 200
+# A week's Extras share its item with the plan, which DynamoDB caps at 400 KB.
+MAX_EXTRAS = 200
+# A client makes the id, so a phone can add an Extra offline and remove it again.
+ExtraId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+class GroceryExtra(Model):
+    """Something added to the week's Grocery List by hand. It has no amount: the text says it if
+    it matters ("2 L olive oil"). `canonical_id` is the Canonical Ingredient its wording matched.
+    """
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_EXTRA_TEXT)
+    ]
+    canonical_id: Ulid | None
+    store_category_id: Annotated[str, StringConstraints(min_length=1, max_length=MAX_LABEL)]
+
+
 class WeekPlan(Model):
     """A Monday-to-Sunday week, one list of entries per day. `version` counts plan writes, from 0
-    for a week with no item. Grocery ticks change without moving it.
+    for a week with no item. Grocery ticks and Extras change without moving it.
     """
 
     schema_version: int
     week_start: Monday
     days: Annotated[list[list[WeekPlanEntry]], Field(min_length=7, max_length=7)]
     grocery_ticks: list[str] = []  # the item has no such attribute until something is ticked
+    # Keyed by Extra id. The item has no such attribute until the first Extra is added.
+    grocery_extras: dict[ExtraId, GroceryExtra] = {}
     version: Annotated[int, Field(ge=0)]
 
 

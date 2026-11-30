@@ -20,11 +20,13 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
 from recipes.models import (
+    MAX_EXTRAS,
     SCHEMA_VERSION,
     CanonicalIngredient,
     Card,
     CollectionMeta,
     FavoriteSites,
+    GroceryExtra,
     KitchenSettings,
     QueuedIngest,
     QueuedIngestReason,
@@ -79,6 +81,10 @@ BACKOFF_SECONDS = 0.05
 
 class VersionConflict(Exception):
     """The item changed since it was read: reload and show the newer state."""
+
+
+class ExtrasFull(Exception):
+    """The week already has MAX_EXTRAS Extras (the argument), and this one's id isn't among them."""
 
 
 class DuplicateSource(Exception):
@@ -795,8 +801,13 @@ class Store:
         item = _to_item(saved, key)
         write: TransactWriteItemTypeDef
         if plan.version == 0:
-            # No grocery_ticks yet: DynamoDB has no empty set, and the first tick's ADD makes one.
-            created = {name: value for name, value in item.items() if name != "grocery_ticks"}
+            # Leave both out: DynamoDB has no empty set, so the first tick's ADD makes the ticks,
+            # and the first Extra makes the extras map.
+            created = {
+                name: value
+                for name, value in item.items()
+                if name not in {"grocery_ticks", "grocery_extras"}
+            }
             write = {
                 "Put": {
                     "TableName": self.table,
@@ -847,6 +858,76 @@ class Store:
             if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
                 return None
             raise
+        return _from_item(WeekPlan, response["Attributes"])
+
+    def set_grocery_extra(self, monday: str, extra_id: str, extra: GroceryExtra) -> WeekPlan | None:
+        """Add the Extra to the week's map, or replace the one with its id, in place: no version
+        check and no version bump, like a tick. DynamoDB can't set a key in a map the item doesn't
+        have, so the first Extra makes the map, and if another phone's made it first, the key is
+        set in theirs. None if the week has no plan. Raises ExtrasFull when a new id would pass
+        MAX_EXTRAS; replacing one at the cap works.
+        """
+        value = _serializer.serialize(json.loads(extra.model_dump_json()))
+        into_map = (
+            "SET #extras.#id = :extra",
+            "attribute_exists(#extras) AND (attribute_exists(#extras.#id) OR size(#extras) < :max)",
+            {"#extras": "grocery_extras", "#id": extra_id},
+            {":extra": value, ":max": {"N": str(MAX_EXTRAS)}},
+        )
+        new_map = (
+            "SET #extras = :extras",
+            "attribute_not_exists(#extras)",
+            {"#extras": "grocery_extras"},
+            {":extras": {"M": {extra_id: value}}},
+        )
+        # The map is never removed, so a third try only fails when the week has no plan or is full.
+        for update, condition, names, values in (into_map, new_map, into_map):
+            try:
+                response = self.client.update_item(
+                    TableName=self.table,
+                    Key=week_key(monday),
+                    UpdateExpression=update,
+                    ConditionExpression=f"attribute_exists(PK) AND {condition}",
+                    ExpressionAttributeNames=names,
+                    ExpressionAttributeValues=values,
+                    ReturnValues="ALL_NEW",
+                )
+            except ClientError as error:
+                if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                    continue
+                raise
+            return _from_item(WeekPlan, response["Attributes"])
+        # Told apart after the fact: a plan can't go away, so this read is safe.
+        item = self.client.get_item(
+            TableName=self.table,
+            Key=week_key(monday),
+            ConsistentRead=True,
+            ProjectionExpression="PK",
+        ).get("Item")
+        if item is None:
+            return None
+        raise ExtrasFull(MAX_EXTRAS)
+
+    def remove_grocery_extra(self, monday: str, extra_id: str) -> WeekPlan | None:
+        """Remove the Extra from the week's map in place, at no version. Removing one that isn't
+        there changes nothing. None if the week has no plan.
+        """
+        key = week_key(monday)
+        try:
+            response = self.client.update_item(
+                TableName=self.table,
+                Key=key,
+                UpdateExpression="REMOVE #extras.#id",
+                ConditionExpression="attribute_exists(PK) AND attribute_exists(#extras)",
+                ExpressionAttributeNames={"#extras": "grocery_extras", "#id": extra_id},
+                ReturnValues="ALL_NEW",
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            # No plan, or a plan with no Extras yet, so nothing to remove.
+            item = self._get(key, consistent=True)
+            return None if item is None else _from_item(WeekPlan, item)
         return _from_item(WeekPlan, response["Attributes"])
 
     # Building blocks

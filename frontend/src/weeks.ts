@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   api,
   type Collection,
+  type GroceryExtra,
   type GroceryTick,
   type WeekOperation,
   type WeekPlan,
@@ -49,16 +50,20 @@ export function useWeek(monday: string | null) {
   return { ...week, retry };
 }
 
-// Writes to a week, and its Grocery Item ticks, with the toast saying what went wrong, if anything.
-// `busy` says so for a tap that never got as far as a write.
+// Writes to a week, its Grocery Item ticks and its Extras, with the toast saying what went wrong, if
+// anything. `busy` says so for a tap that never got as far as a write; `notify` shows a toast of
+// the caller's own.
 export function useWeekEdit(monday: string) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const edit = (operations: WeekOperation[]) =>
     noticedWrite(() => weeks.write(monday, operations), setToast);
   const tick = (change: GroceryTick) => noticedWrite(() => weeks.tick(monday, change), setToast);
+  const putExtra = (id: string, extra: GroceryExtra) =>
+    noticedWrite(() => weeks.putExtra(monday, id, extra), setToast);
+  const removeExtra = (id: string) => noticedWrite(() => weeks.removeExtra(monday, id), setToast);
   const busy = useCallback(() => setToast(writeToast({ kind: "busy" })), []);
   const dismiss = useCallback(() => setToast(null), []);
-  return { edit, tick, busy, toast, dismiss };
+  return { edit, tick, putExtra, removeExtra, busy, toast, notify: setToast, dismiss };
 }
 
 // A visitor's changes to the Demo, in memory only, so a reload brings back each week as generated.

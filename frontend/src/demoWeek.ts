@@ -49,7 +49,14 @@ export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
     if (order.length === 0 || free.has(day)) return [];
     return next() < 0.15 ? [entry(), entry()] : [entry()];
   });
-  return { schema_version: 1, week_start: monday, version: 0, grocery_ticks: [], days };
+  return {
+    schema_version: 1,
+    week_start: monday,
+    version: 0,
+    grocery_ticks: [],
+    grocery_extras: {},
+    days,
+  };
 }
 
 // A write to a Demo, as the API would apply it: a placement goes at the end of its day as a new

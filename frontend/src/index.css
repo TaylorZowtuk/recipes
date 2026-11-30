@@ -1982,6 +1982,7 @@ h1:focus {
   font-family: var(--font-display);
   font-size: var(--text-screen-title);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .sheet-title:focus {
@@ -3039,7 +3040,7 @@ html:has(.cooking[open]) {
 
 .grocery-item {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) var(--tap);
   align-items: center;
   column-gap: calc(var(--space) * 2);
   border-bottom: 1px solid var(--divider);
@@ -3058,6 +3059,11 @@ html:has(.cooking[open]) {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* An item with no recipe amounts to show has nothing to open. */
+div.grocery-item-main {
+  cursor: auto;
 }
 
 .grocery-item-name {
@@ -3117,6 +3123,79 @@ html:has(.cooking[open]) {
   grid-column: 2;
   padding-bottom: calc(var(--space) * 2);
   font-size: var(--text-small);
+}
+
+/* The item's actions, at the row's end. */
+.grocery-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.grocery-more:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.grocery-more:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.grocery-add {
+  margin-bottom: calc(var(--space) * 4);
+}
+
+.grocery-add-category {
+  margin-top: calc(var(--space) * 3);
+}
+
+/* It names the typed text, which can be one long unbroken word. */
+.grocery-add-category label {
+  overflow-wrap: anywhere;
+}
+
+/* The action sheet's choices, one to a row. */
+.grocery-actions {
+  flex-direction: column;
+}
+
+/* The Pantry Staples left off the list, folded away under their count. */
+.grocery-staples {
+  margin-top: calc(var(--space) * 6);
+  border-top: 1px solid var(--divider);
+}
+
+.grocery-staples summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--text-secondary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.grocery-staples ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grocery-staples li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--space) * 3);
+  padding: var(--space) 0;
+  border-bottom: 1px solid var(--divider);
 }
 
 .grocery-breakdown li {

@@ -103,8 +103,10 @@ test("reopened offline, the app shows cached recipes and their photos", async ({
     .getAttribute("src");
   await cached(page, OATS, card ?? "no card image");
 
-  // Opening a recipe keeps its full-size photo in the sync engine's cache.
+  // Opening a recipe keeps it, and its full-size photo, in the sync engine's cache. The photo can
+  // land first, so the recipe showing is what says it's kept before the page goes offline.
   await page.goto(pathOf(SOUP));
+  await expect(ingredients(page)).toBeVisible();
   const fullSize = (await page.locator(".plate-hero img").getAttribute("src")) ?? "";
   expect(fullSize).toMatch(/^\/images\/[^/]+(?<!-card)\.webp$/);
   await expect

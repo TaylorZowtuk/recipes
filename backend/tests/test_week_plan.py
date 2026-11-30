@@ -3,10 +3,12 @@
 from typing import TYPE_CHECKING, Any, Never
 
 import pytest
+from boto3.dynamodb.types import TypeSerializer
 from conftest import EDITOR
 
+from recipes.models import SCHEMA_VERSION, CanonicalIngredient, GroceryExtra
 from recipes.seed import RECIPES
-from recipes.store import Store, VersionConflict, week_key
+from recipes.store import Store, VersionConflict, canonical_key, week_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -92,6 +94,7 @@ def test_a_week_with_no_plan_reads_as_empty_at_version_0_and_stays_unwritten(
         "week_start": MONDAY,
         "days": [[], [], [], [], [], [], []],
         "grocery_ticks": [],
+        "grocery_extras": {},
         "version": 0,
     }
     assert stored_item(store) is None
@@ -390,7 +393,17 @@ def test_a_plan_write_keeps_grocery_ticks_and_extras(
         UpdateExpression="ADD grocery_ticks :ticks SET grocery_extras = :extras",
         ExpressionAttributeValues={
             ":ticks": {"SS": ["c:synthetic|1", "o:synthetic|2"]},
-            ":extras": {"M": {"extra": {"M": {"text": {"S": "Paper towels"}}}}},
+            ":extras": {
+                "M": {
+                    "extra": {
+                        "M": {
+                            "text": {"S": "Paper towels"},
+                            "canonical_id": {"NULL": True},
+                            "store_category_id": {"S": "household"},
+                        }
+                    }
+                }
+            },
         },
     )
 
@@ -403,6 +416,7 @@ def test_a_plan_write_keeps_grocery_ticks_and_extras(
     assert sorted(removed.json()["grocery_ticks"]) == ["c:synthetic|1", "o:synthetic|2"]
     read = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
     assert sorted(read["grocery_ticks"]) == ["c:synthetic|1", "o:synthetic|2"]
+    assert read["grocery_extras"] == {"extra": PAPER_TOWELS}
     item = stored_item(store)
     assert item is not None
     assert set(item["grocery_ticks"]["SS"]) == {"c:synthetic|1", "o:synthetic|2"}
@@ -696,3 +710,293 @@ def test_visitors_cant_tick(
 
     assert response.status_code == 403
     assert response.headers["cache-control"] == "no-store"
+
+
+# Extras
+
+PAPER_TOWELS = {"text": "Paper towels", "canonical_id": None, "store_category_id": "household"}
+OLIVE_OIL = {"text": "2 L olive oil", "canonical_id": None, "store_category_id": "aisles"}
+SYNTHETIC_CANONICAL = CanonicalIngredient(
+    id="01K7EXTRA00000000000000001",
+    name="synthetic oil",
+    family="oil",
+    store_category_id="aisles",
+    version=1,
+    schema_version=SCHEMA_VERSION,
+)
+
+
+def put_extra(
+    editor_client: TestClient,
+    extra_id: str = "extra-1",
+    body: object = PAPER_TOWELS,
+    monday: str = MONDAY,
+    headers: dict[str, str] = EDITOR,
+) -> Response:
+    path = f"/api/weeks/{monday}/extras/{extra_id}"
+    return editor_client.put(path, json=body, headers=headers)
+
+
+def delete_extra(
+    editor_client: TestClient,
+    extra_id: str = "extra-1",
+    monday: str = MONDAY,
+    headers: dict[str, str] = EDITOR,
+) -> Response:
+    return editor_client.delete(f"/api/weeks/{monday}/extras/{extra_id}", headers=headers)
+
+
+def added(editor_client: TestClient, extra_id: str = "extra-1", body: object = PAPER_TOWELS) -> Any:
+    response = put_extra(editor_client, extra_id, body)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_an_extra_is_added_to_a_plan_without_moving_its_version(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    plan = planned(editor_client, place(roast))
+
+    response = put_extra(editor_client)
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {**plan, "grocery_extras": {"extra-1": PAPER_TOWELS}}
+    assert read_week(editor_client) == response.json()
+
+
+def test_a_second_extra_keeps_the_first(editor_client: TestClient, store: Store) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+
+    plan = added(editor_client, "extra-2", OLIVE_OIL)
+
+    assert plan["grocery_extras"] == {"extra-1": PAPER_TOWELS, "extra-2": OLIVE_OIL}
+    assert plan["version"] == 1
+
+
+def test_a_week_holds_at_most_max_extras_but_one_at_the_cap_can_be_replaced(
+    editor_client: TestClient, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("recipes.store.MAX_EXTRAS", 2)
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+    full = added(editor_client, "extra-2", OLIVE_OIL)
+
+    over = put_extra(editor_client, "extra-3")
+    replaced = put_extra(editor_client, "extra-2", PAPER_TOWELS)
+
+    assert over.status_code == 422
+    assert "2 Extras" in over.json()["detail"]
+    assert read_week(editor_client) == {
+        **full,
+        "grocery_extras": {"extra-1": PAPER_TOWELS, "extra-2": PAPER_TOWELS},
+    }
+    assert replaced.status_code == 200
+
+
+def test_putting_an_extra_again_replaces_it_so_it_moves_category(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+    added(editor_client, "extra-2", OLIVE_OIL)
+    moved = {**PAPER_TOWELS, "store_category_id": "aisles"}
+
+    plan = added(editor_client, "extra-1", moved)
+
+    assert plan["grocery_extras"] == {"extra-1": moved, "extra-2": OLIVE_OIL}
+    assert plan["version"] == 1
+
+
+def test_an_extra_can_name_its_canonical_ingredient(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    attributes = SYNTHETIC_CANONICAL.model_dump().items()
+    serialize = TypeSerializer().serialize
+    item = {**canonical_key(SYNTHETIC_CANONICAL.id), **{k: serialize(v) for k, v in attributes}}
+    store.client.put_item(TableName=store.table, Item=item)
+    matched = {**OLIVE_OIL, "canonical_id": SYNTHETIC_CANONICAL.id}
+
+    assert added(editor_client, "extra-2", matched)["grocery_extras"] == {"extra-2": matched}
+
+
+def test_the_text_is_trimmed(editor_client: TestClient, store: Store) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+
+    plan = added(editor_client, body={**PAPER_TOWELS, "text": "  Paper towels \n"})
+
+    assert plan["grocery_extras"]["extra-1"]["text"] == "Paper towels"
+
+
+def test_removing_an_extra_keeps_the_others_and_the_version(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+    added(editor_client, "extra-2", OLIVE_OIL)
+
+    response = delete_extra(editor_client)
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["grocery_extras"] == {"extra-2": OLIVE_OIL}
+    assert response.json()["version"] == 1
+    last = delete_extra(editor_client, "extra-2").json()
+    assert last["grocery_extras"] == {}
+    assert read_week(editor_client) == last
+
+
+@pytest.mark.parametrize("first", [False, True])
+def test_removing_an_extra_that_isnt_there_changes_nothing(
+    editor_client: TestClient, store: Store, *, first: bool
+) -> None:
+    roast = store.add_recipe(ROAST)
+    plan = planned(editor_client, place(roast))
+    if first:
+        plan = added(editor_client)
+
+    response = delete_extra(editor_client, "extra-9")
+
+    assert response.status_code == 200
+    assert response.json() == plan
+
+
+def test_a_plan_write_after_extras_keeps_them_at_the_same_version(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    added(editor_client)
+    added(editor_client, "extra-2", OLIVE_OIL)
+    delete_extra(editor_client, "extra-2")
+
+    response = patch(editor_client, place(roast, day=1), version=1)
+
+    assert response.status_code == 200
+    assert response.json()["version"] == 2
+    assert response.json()["grocery_extras"] == {"extra-1": PAPER_TOWELS}
+    assert read_week(editor_client)["grocery_extras"] == {"extra-1": PAPER_TOWELS}
+
+
+def test_two_phones_adding_extras_at_once_both_keep_theirs(
+    editor_client: TestClient, api_store: Store, table: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roast = api_store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    other_phone = Store(table)
+    extra = GroceryExtra.model_validate(OLIVE_OIL)
+    race(api_store, monkeypatch, lambda: other_phone.set_grocery_extra(MONDAY, "extra-2", extra))
+
+    added(editor_client)
+
+    monkeypatch.undo()
+    assert read_week(editor_client)["grocery_extras"] == {
+        "extra-1": PAPER_TOWELS,
+        "extra-2": OLIVE_OIL,
+    }
+
+
+def test_an_extra_lands_in_the_map_another_phone_made_just_before_it(
+    editor_client: TestClient, api_store: Store, table: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roast = api_store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    other_phone = Store(table)
+    extra = GroceryExtra.model_validate(OLIVE_OIL)
+    update_item, calls = api_store.client.update_item, list[str]()
+
+    def second_write_races(**kwargs: Any) -> Any:
+        calls.append(kwargs["UpdateExpression"])
+        if len(calls) == 2:  # the first found no map, so this one makes it: another phone wins
+            other_phone.set_grocery_extra(MONDAY, "extra-2", extra)
+        return update_item(**kwargs)
+
+    monkeypatch.setattr(api_store.client, "update_item", second_write_races)
+
+    added(editor_client)
+
+    monkeypatch.undo()
+    assert len(calls) == 3
+    assert read_week(editor_client)["grocery_extras"] == {
+        "extra-1": PAPER_TOWELS,
+        "extra-2": OLIVE_OIL,
+    }
+
+
+def test_a_week_with_no_plan_cant_take_an_extra(editor_client: TestClient, store: Store) -> None:
+    put = put_extra(editor_client)
+    removed = delete_extra(editor_client)
+
+    assert put.status_code == 404
+    assert put.headers["cache-control"] == "no-store"
+    assert removed.status_code == 404
+    assert stored_item(store) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {**PAPER_TOWELS, "store_category_id": "garden"},
+        {**PAPER_TOWELS, "canonical_id": MISSING_ID},
+        {**PAPER_TOWELS, "canonical_id": "not-a-ulid"},
+        {**PAPER_TOWELS, "text": ""},
+        {**PAPER_TOWELS, "text": "   "},
+        {**PAPER_TOWELS, "text": "x" * 201},
+        {**PAPER_TOWELS, "text": 1},
+        {"text": "Paper towels", "canonical_id": None},
+        {"canonical_id": None, "store_category_id": "household"},
+        {**PAPER_TOWELS, "store_category_id": ""},
+    ],
+)
+def test_a_malformed_extra_is_refused(
+    editor_client: TestClient, store: Store, body: dict[str, Any]
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+
+    response = put_extra(editor_client, body=body)
+
+    assert response.status_code == 422
+    assert read_week(editor_client)["grocery_extras"] == {}
+
+
+@pytest.mark.parametrize("extra_id", ["has space", "a.b", "x" * 65, "é"])
+def test_an_extra_id_off_the_pattern_is_refused(
+    editor_client: TestClient, store: Store, extra_id: str
+) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+
+    assert put_extra(editor_client, extra_id).status_code == 422
+    assert delete_extra(editor_client, extra_id).status_code == 422
+    assert read_week(editor_client)["grocery_extras"] == {}
+
+
+def test_an_extra_on_a_path_that_isnt_a_real_monday_is_refused(
+    editor_client: TestClient,
+) -> None:
+    assert put_extra(editor_client, monday="2026-11-03").status_code == 422
+    assert delete_extra(editor_client, monday="2026-11-03").status_code == 422
+
+
+def test_visitors_cant_add_or_remove_extras(
+    editor_client: TestClient, api_store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_store.client, "update_item", fail)
+
+    put = put_extra(editor_client, headers={})
+    removed = delete_extra(editor_client, headers={})
+
+    assert put.status_code == 403
+    assert put.headers["cache-control"] == "no-store"
+    assert removed.status_code == 403
+    assert removed.headers["cache-control"] == "no-store"

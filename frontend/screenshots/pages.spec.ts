@@ -9,7 +9,9 @@ import { expect, test } from "@playwright/test";
 // shows once it has. `stubConfirm` answers a review confirm as if it made the recipe Ready, writing
 // nothing, since every project shares the seeded recipe. `stubWeek` answers every week with a
 // fixed plan (WEEK_PLAN, or the one given) and stops the clock on a Wednesday, since every project
-// shares the weeks too. `after`
+// shares the weeks too. `staples` marks those Canonical Ingredients Pantry Staples in the
+// Collection the page loads, writing nothing, and `expand` opens the disclosure with that summary
+// before any clicks. `after`
 // moves the page's clock on that far once everything else is done, such as to a Timer's alarm.
 // `offline` takes the page offline after the clicks, and `fill` types into a field of the open
 // sheet after them, before `shows`. `choose` then picks the open sheet's choice with that name and
@@ -28,6 +30,8 @@ type Shot = {
   shows?: string;
   stubConfirm?: boolean;
   stubWeek?: boolean | typeof WEEK_PLAN;
+  staples?: string[];
+  expand?: string;
   after?: string;
   offline?: boolean;
   fill?: { field: string; text: string };
@@ -46,6 +50,10 @@ const WEEK_PLAN = {
   schema_version: 1,
   week_start: "2026-11-02",
   grocery_ticks: [] as string[],
+  grocery_extras: {} as Record<
+    string,
+    { text: string; canonical_id: string | null; store_category_id: string }
+  >,
   version: 3,
   days: [
     [planned("E1", "01K7SEED000000000000000002", NOODLES)],
@@ -60,11 +68,18 @@ const WEEK_PLAN = {
     [],
   ],
 };
-// Recipes Ready and not, an Other line at 2×, a tick, and a tick made before the onions grew.
+// Recipes Ready and not, an Other line at 2×, a tick, a tick made before the onions grew, an
+// Extra on the lemons and one of its own.
 const CHICKEN = "01K7SEED000000000000000001";
+const LEMON = "01K7SEED0000000000000000C9";
+const SALT = "01K7SEED0000000000000000CB";
 const GROCERY_WEEK = {
   ...WEEK_PLAN,
-  grocery_ticks: ["c:01K7SEED0000000000000000C9|count:4", "c:01K7SEED0000000000000000C8|count:3"],
+  grocery_ticks: [`c:${LEMON}|count:4`, "c:01K7SEED0000000000000000C8|count:3"],
+  grocery_extras: {
+    x1: { text: "2 bags of lemons", canonical_id: LEMON, store_category_id: "produce" },
+    x2: { text: "paper towels", canonical_id: null, store_category_id: "household" },
+  },
   days: [
     [planned("G1", CHICKEN, "Lemon Herb Roast Chicken", 2)],
     [planned("G2", "01K7SEED000000000000000004", "Tomato Lentil Soup")],
@@ -106,6 +121,26 @@ const pages: Shot[] = [
     loaded: "Produce",
     editor: true,
     stubWeek: GROCERY_WEEK,
+  },
+  {
+    name: "grocery-list-staples",
+    path: "/week/2026-11-02/grocery",
+    ready: "Grocery List",
+    loaded: "Produce",
+    editor: true,
+    stubWeek: GROCERY_WEEK,
+    staples: [SALT],
+    expand: "Pantry staples (1)",
+  },
+  {
+    name: "grocery-list-actions",
+    path: "/week/2026-11-02/grocery",
+    ready: "Grocery List",
+    loaded: "Produce",
+    editor: true,
+    stubWeek: GROCERY_WEEK,
+    click: "Actions for lemon",
+    shows: "Remove added",
   },
   {
     name: "week-empty-editor",
@@ -474,6 +509,17 @@ for (const shot of pages) {
       const week = shot.stubWeek === true ? WEEK_PLAN : shot.stubWeek;
       await page.route("**/api/weeks/*", (route) => route.fulfill({ json: week }));
     }
+    if (shot.staples) {
+      const staples = shot.staples;
+      await page.route("**/api/v/collection/*", async (route) => {
+        const response = await route.fetch();
+        const collection = await response.json();
+        const canonical_ingredients = collection.canonical_ingredients.map((c: { id: string }) =>
+          staples.includes(c.id) ? { ...c, pantry_staple: true } : c,
+        );
+        await route.fulfill({ response, json: { ...collection, canonical_ingredients } });
+      });
+    }
     if (shot.after) await page.clock.install();
     if (shot.fridge) {
       await page.addInitScript(
@@ -540,6 +586,18 @@ for (const shot of pages) {
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
       if (editor) await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
     }
+    if (shot.expand) {
+      const summary = page.locator("summary", { hasText: shot.expand });
+      if (mayBeMissing) {
+        const shown = await summary.waitFor({ timeout: 3000 }).then(
+          () => true,
+          () => false,
+        );
+        test.skip(!shown, `no ${shot.expand} on this branch`);
+      }
+      await summary.click();
+      await expect(page.locator("details", { has: summary })).toHaveAttribute("open", "");
+    }
     if (click) {
       // After the first press a sheet is open, which makes the page behind it inert.
       for (const [step, name] of [click].flat().entries()) {
@@ -582,7 +640,10 @@ for (const shot of pages) {
         await expect(radio).toBeChecked();
         await choice.evaluate((label) => label.scrollIntoView({ block: "center" }));
       }
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      // A press can cancel an animation a reload started, which then never finishes.
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+      );
     }
     if (shot.after) {
       await page.clock.fastForward(shot.after);

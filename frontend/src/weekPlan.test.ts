@@ -31,6 +31,7 @@ const plan = (version: number, days: Record<number, WeekPlanEntry[]> = {}): Week
   week_start: MONDAY,
   days: [0, 1, 2, 3, 4, 5, 6].map((day) => days[day] ?? []),
   grocery_ticks: [],
+  grocery_extras: {},
   version,
 });
 
@@ -55,11 +56,16 @@ function fakeApi() {
   const GET = vi.fn<() => Promise<Answer>>();
   const PATCH = vi.fn<(path: string, init: { body: unknown }) => Promise<Answer>>();
   const POST = vi.fn<(path: string, init: { body: unknown }) => Promise<Answer>>();
+  type Init = { params: { path: { extra_id: string } }; body?: unknown };
+  const PUT = vi.fn<(path: string, init: Init) => Promise<Answer>>();
+  const DELETE = vi.fn<(path: string, init: Init) => Promise<Answer>>();
   return {
     GET,
     PATCH,
     POST,
-    api: { GET, PATCH, POST } as unknown as ReturnType<typeof createApi>,
+    PUT,
+    DELETE,
+    api: { GET, PATCH, POST, PUT, DELETE } as unknown as ReturnType<typeof createApi>,
   };
 }
 
@@ -491,6 +497,119 @@ describe("the week store", () => {
       expect(store.week(MONDAY).plan?.version).toBe(5);
       POST.mockRejectedValueOnce(new TypeError("offline"));
       expect(await store.tick(MONDAY, tick)).toEqual({ kind: "failed" });
+    });
+  });
+
+  describe("Extras", () => {
+    const oil = { text: "2 L olive oil", canonical_id: "olive", store_category_id: "aisles" };
+    const towels = { text: "paper towels", canonical_id: null, store_category_id: "household" };
+    const withExtras = (version: number, grocery_extras: WeekPlan["grocery_extras"]) => ({
+      ...plan(version),
+      grocery_extras,
+    });
+
+    it("puts an Extra at no version and adopts the plan the API returns", async () => {
+      const { store, PUT } = await loaded(plan(4));
+      PUT.mockResolvedValueOnce(ok(withExtras(4, { e1: oil })));
+      expect(await store.putExtra(MONDAY, "e1", oil)).toEqual({ kind: "saved" });
+      expect(PUT.mock.calls[0]?.[1]).toMatchObject({ params: { path: { extra_id: "e1" } } });
+      expect(PUT.mock.calls[0]?.[1].body).toEqual(oil);
+      expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e1: oil });
+    });
+
+    it("removes an Extra from the held map, keeping the others", async () => {
+      const { store, DELETE } = await loaded(withExtras(4, { e1: oil, e2: towels }));
+      DELETE.mockResolvedValueOnce(ok(withExtras(4, {})));
+      expect(await store.removeExtra(MONDAY, "e1")).toEqual({ kind: "saved" });
+      expect(DELETE.mock.calls[0]?.[1]).toMatchObject({ params: { path: { extra_id: "e1" } } });
+      expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e2: towels });
+    });
+
+    it("keeps both of two Extras whose answers arrive in reverse order", async () => {
+      const { store, PUT } = await loaded(plan(4));
+      const [first, second] = [later<Answer>(), later<Answer>()];
+      PUT.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const adding = [store.putExtra(MONDAY, "e1", oil), store.putExtra(MONDAY, "e2", towels)];
+      second.settle(ok(withExtras(4, { e2: towels })));
+      first.settle(ok(withExtras(4, { e1: oil })));
+      await Promise.all(adding);
+      expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e1: oil, e2: towels });
+    });
+
+    it("keeps an Extra when a plan write's answer, read before it, lands after", async () => {
+      const { store, PATCH, PUT } = await loaded(plan(4));
+      const answer = later<Answer>();
+      PATCH.mockReturnValueOnce(answer.promise);
+      const writing = store.write(MONDAY, [place]);
+      PUT.mockResolvedValueOnce(ok(withExtras(4, { e1: oil })));
+      await store.putExtra(MONDAY, "e1", oil);
+      answer.settle(ok(plan(5)));
+      await writing;
+      expect(store.week(MONDAY).plan).toMatchObject({ version: 5, grocery_extras: { e1: oil } });
+    });
+
+    it("keeps an Extra and a tick whose answers each predate the other", async () => {
+      const { store, POST, PUT } = await loaded(plan(4));
+      const ticked = later<Answer>();
+      POST.mockReturnValueOnce(ticked.promise);
+      const ticking = store.tick(MONDAY, { op: "tick", tick: "x:e1|" });
+      PUT.mockResolvedValueOnce(ok(withExtras(4, { e1: towels })));
+      await store.putExtra(MONDAY, "e1", towels);
+      ticked.settle(ok({ ...plan(4), grocery_ticks: ["x:e1|"] }));
+      await ticking;
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["x:e1|"],
+        grocery_extras: { e1: towels },
+      });
+    });
+
+    it("keeps a tick and an Extra whose answers each predate the other, the Extra's last", async () => {
+      const { store, POST, PUT } = await loaded(plan(4));
+      const put = later<Answer>();
+      PUT.mockReturnValueOnce(put.promise);
+      const adding = store.putExtra(MONDAY, "e1", towels);
+      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: ["x:e1|"] }));
+      await store.tick(MONDAY, { op: "tick", tick: "x:e1|" });
+      put.settle(ok(withExtras(4, { e1: towels })));
+      await adding;
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["x:e1|"],
+        grocery_extras: { e1: towels },
+      });
+    });
+
+    it("takes another device's Extras from a read", async () => {
+      const { store, GET } = await loaded(withExtras(4, { e1: oil }));
+      GET.mockResolvedValueOnce(ok(withExtras(4, { e2: towels })));
+      await store.load(MONDAY);
+      expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e2: towels });
+    });
+
+    it("says what the API refused an Extra for", async () => {
+      const { store, PUT } = await loaded(plan(4));
+      const cap = "A week's Grocery List holds at most 200 Extras: remove one first";
+      PUT.mockResolvedValueOnce({
+        error: { detail: cap },
+        response: new Response(null, { status: 422 }),
+      });
+      const outcome = await store.putExtra(MONDAY, "e1", oil);
+      expect(outcome).toEqual({ kind: "invalid", message: cap });
+      expect(writeNotice(outcome)).toBe(cap);
+    });
+
+    it("on a 404 reloads the week, and reports a refusal or lost network", async () => {
+      const { store, GET, PUT, DELETE } = await loaded(plan(4));
+      PUT.mockResolvedValueOnce(refused(404));
+      GET.mockResolvedValueOnce(ok(plan(5)));
+      expect(await store.putExtra(MONDAY, "e1", oil)).toEqual({
+        kind: "conflict",
+        refreshed: true,
+      });
+      expect(store.week(MONDAY).plan?.version).toBe(5);
+      PUT.mockResolvedValueOnce(refused(500));
+      expect(await store.putExtra(MONDAY, "e1", oil)).toEqual({ kind: "failed" });
+      DELETE.mockRejectedValueOnce(new TypeError("offline"));
+      expect(await store.removeExtra(MONDAY, "e1")).toEqual({ kind: "failed" });
     });
   });
 

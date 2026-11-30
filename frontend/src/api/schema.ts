@@ -663,6 +663,32 @@ export interface paths {
         patch: operations["patch_week_plan_api_weeks__monday__patch"];
         trace?: never;
     };
+    "/api/weeks/{monday}/extras/{extra_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Grocery Extra
+         * @description Add an Extra to the week's Grocery List, or replace the one with its id (which is how it
+         *     moves category), in place at no version, like a tick.
+         */
+        put: operations["put_grocery_extra_api_weeks__monday__extras__extra_id__put"];
+        post?: never;
+        /**
+         * Delete Grocery Extra
+         * @description Remove an Extra from the week's Grocery List in place, at no version. Removing one that
+         *     isn't there changes nothing.
+         */
+        delete: operations["delete_grocery_extra_api_weeks__monday__extras__extra_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/weeks/{monday}/ticks": {
         parameters: {
             query?: never;
@@ -1608,6 +1634,19 @@ export interface components {
             c: string;
             /** Subs */
             subs: string[];
+        };
+        /**
+         * GroceryExtra
+         * @description Something added to the week's Grocery List by hand. It has no amount: the text says it if
+         *     it matters ("2 L olive oil"). `canonical_id` is the Canonical Ingredient its wording matched.
+         */
+        GroceryExtra: {
+            /** Canonical Id */
+            canonical_id: string | null;
+            /** Store Category Id */
+            store_category_id: string;
+            /** Text */
+            text: string;
         };
         /**
          * GroceryTick
@@ -3075,11 +3114,18 @@ export interface components {
         /**
          * WeekPlan
          * @description A Monday-to-Sunday week, one list of entries per day. `version` counts plan writes, from 0
-         *     for a week with no item. Grocery ticks change without moving it.
+         *     for a week with no item. Grocery ticks and Extras change without moving it.
          */
         WeekPlan: {
             /** Days */
             days: components["schemas"]["WeekPlanEntry"][][];
+            /**
+             * Grocery Extras
+             * @default {}
+             */
+            grocery_extras: {
+                [key: string]: components["schemas"]["GroceryExtra"];
+            };
             /**
              * Grocery Ticks
              * @default []
@@ -4548,6 +4594,98 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a real Monday, or not a valid edit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_grocery_extra_api_weeks__monday__extras__extra_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monday: string;
+                extra_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryExtra"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekPlan"];
+                };
+            };
+            /** @description Only an editor can do that */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing has been placed in the week, so it has no Grocery List */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a real Monday, not a valid Extra, its Store Category or Canonical Ingredient isn't there, or the week already has the most Extras */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_grocery_extra_api_weeks__monday__extras__extra_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monday: string;
+                extra_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekPlan"];
+                };
+            };
+            /** @description Only an editor can do that */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing has been placed in the week, so it has no Grocery List */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a real Monday, or not a valid Extra id */
             422: {
                 headers: {
                     [name: string]: unknown;
