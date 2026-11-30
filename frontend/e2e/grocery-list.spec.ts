@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import { stubCollection } from "./stubCollection";
 
 // The local API's fake sign-in isn't on a deployed stack.
@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 12;
+const SLOTS = 14;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -296,6 +296,83 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await expect(add).toBeDisabled();
   await expect(actions(page, "paper towels")).toBeDisabled();
   await context.setOffline(false);
+});
+
+// The API's Store Category suggestion is stubbed: with no Groq key the local API never has one.
+async function stubSuggestion(page: Page, answer: () => Parameters<Route["fulfill"]>[0]) {
+  const asked: string[] = [];
+  await page.route("**/api/extras/store-category", (route) => {
+    asked.push(route.request().postDataJSON().text);
+    return route.fulfill(answer());
+  });
+  return asked;
+}
+
+test("an unmatched Extra has the suggested Store Category chosen, so one Add saves it", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 12);
+  await placeElsewhere(page, monday, [OATS.id]);
+  let answer: Parameters<Route["fulfill"]>[0] = { json: { store_category_id: "household" } };
+  const asked = await stubSuggestion(page, () => answer);
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  // Text the Wording Cache knows doesn't ask.
+  await field.fill("6 garlic cloves");
+  await add.click();
+  await expect(row(page, "garlic")).toContainText("+ added · 6 garlic cloves");
+
+  await field.fill("dish soap");
+  const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
+  await expect(choose).toHaveValue("household");
+  await expect(field).toBeFocused();
+  await add.click();
+  await expect(category(page, "Household")).toContainText("dish soap");
+  await expect(choose).toHaveCount(0);
+  expect(asked).toEqual(["dish soap"]);
+
+  // With no suggestion, or a failed call, it asks on Add as before.
+  for (const without of [
+    { json: { store_category_id: null } },
+    { status: 500, json: { detail: "x" } },
+  ]) {
+    answer = without;
+    const before = asked.length;
+    await field.fill("sponges");
+    await expect.poll(() => asked.length).toBe(before + 1);
+    const empty = page.getByRole("combobox", { name: "Store Category for “sponges”" });
+    await expect(empty).toHaveCount(0);
+    await add.click();
+    await expect(empty).toBeFocused();
+    await expect(empty).toHaveValue("");
+    await field.fill("");
+  }
+});
+
+test("offline, an Extra's text asks for no Store Category", async ({ page, context }, testInfo) => {
+  const monday = await plan(page, testInfo, 13);
+  await placeElsewhere(page, monday, [OATS.id]);
+  const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  await field.fill("dish soap");
+  await context.setOffline(true);
+  await expect(add).toBeDisabled();
+  await page.waitForTimeout(1000);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+
+  // Back online it asks, and adds as before.
+  await context.setOffline(false);
+  const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
+  await expect(choose).toHaveValue("household");
+  await add.click();
+  await expect(category(page, "Household")).toContainText("dish soap");
+  expect(asked).toEqual(["dish soap"]);
 });
 
 test("the add field keeps focus through each Extra added with Enter", async ({
