@@ -321,7 +321,7 @@ put_param() {
 }
 
 # google_client_id STACK EMAILS: walk the human through the stack's Google OAuth client, then store
-# its ID. Not secret, but kept beside the others so the API reads all four at once.
+# its ID. Not secret, but kept beside the others so the API reads all five at once.
 google_client_id() {
   local s=$1 emails=$2 p=/plateful/$1 id origins
   if ! load_outputs "$s"; then
@@ -357,10 +357,10 @@ google_client_id() {
   note "Origins can take a few minutes to take effect in Google."
 }
 
-# stack_secrets STACK: the four SSM parameters the sign-in ADR names, under /plateful/<stack>/.
+# stack_secrets STACK: the four sign-in SSM parameters the sign-in ADR names, under /plateful/<stack>/.
 stack_secrets() {
   local s=$1 p=/plateful/$1 emails="" token
-  say "The API reads four parameters from SSM Parameter Store. Terraform made them with a placeholder"
+  say "The API reads five parameters from SSM Parameter Store (the Groq key has its own stages). Terraform made them with a placeholder"
   say "and never stores or reverts their values (value_wo)."
   printf '\n'
   if should_set "$p/editor-allowlist"; then
@@ -387,6 +387,28 @@ stack_secrets() {
   fi
   google_client_id "$s" "$emails"
   note "A running Lambda reads them again every 5 minutes, so a change applies within 5 minutes."
+}
+
+# groq_key STACK: the optional Groq API key the API uses to suggest an Extra's Store Category.
+groq_key() {
+  local s=$1 p=/plateful/$1 key
+  say "This key is optional. With it, the API asks Groq's free model to suggest a Store Category for an"
+  say "Extra it doesn't recognise. Without it the Grocery List works the same, and an Extra's Store"
+  say "Category is picked by hand."
+  printf '\n'
+  should_set "$p/groq-api-key" || return 0
+  open_url "https://console.groq.com"
+  step "Create a free Groq account (no card needed), or sign in to yours."
+  step "API Keys → Create API Key, named \"Plateful $s\". Copy it: Groq shows it once."
+  printf '\n'
+  ask_secret key "Paste the API key (hidden), or press Enter to skip:"
+  if [[ -z $key ]]; then
+    note "Skipped. Re-run this stage any time to add it."
+    SKIPPED+=("$s's Groq API key (stage 14/15, optional)")
+    return 0
+  fi
+  printf '%s' "$key" | put_param "$p/groq-api-key"
+  unset key
 }
 
 # bootstrap_step1: apply infra/bootstrap with local state, until step 2 moves that state into the
@@ -442,7 +464,7 @@ verify_dev_profile() {
   if [[ -n ${TABLE_prod:-} && -n ${IMAGES_prod:-} ]]; then expected=6
   else
     warn "prod isn't deployed, so this can't check the key is denied prod's stores."
-    SKIPPED+=("check [$p] is denied prod's stores: re-run stage 15 once prod is deployed")
+    SKIPPED+=("check [$p] is denied prod's stores: re-run stage 17 once prod is deployed")
   fi
   while IFS=$'\t' read -r label want got; do
     n=$((n + 1))
@@ -480,7 +502,7 @@ verify_dev_profile() {
 
 run_wizard() {
 
-TOTAL_STAGES=17
+TOTAL_STAGES=19
 ENV_FILE=.aws-setup.env
 
 cd "$(git rev-parse --show-toplevel)"
@@ -510,7 +532,7 @@ printf '\n'
 say "${BOLD}Either${RESET} IAM Identity Center: open your AWS access portal, pick the account and"
 step "your admin role → Access keys, and copy AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN."
 say "${BOLD}Or${RESET}, without Identity Center: IAM → Users → your admin user → Security credentials"
-step "→ Create access key → Command Line Interface. Stage 17 has you delete it again."
+step "→ Create access key → Command Line Interface. Stage 19 has you delete it again."
 open_url "https://console.aws.amazon.com/iam/home?region=$REGION#/security_credentials"
 printf '\n'
 ask_secret AWS_ACCESS_KEY_ID "AWS_ACCESS_KEY_ID (hidden):"
@@ -820,6 +842,16 @@ stack_secrets prod
 pause
 
 # ── 14 ────────────────────────────────────────────────────────────────────
+stage "Staging Groq key"
+groq_key staging
+pause
+
+# ── 15 ────────────────────────────────────────────────────────────────────
+stage "Prod Groq key"
+groq_key prod
+pause
+
+# ── 16 ────────────────────────────────────────────────────────────────────
 stage "Test account for the watched browser"
 say "Agents drive a headed Chromium (make browser) on staging while you watch over noVNC. Google is"
 say "the only sign-in, so that browser needs a Google account of its own to sign in with."
@@ -829,7 +861,7 @@ say "on prod's editor allowlist. This step checks prod's list, then adds it to s
 printf '\n'
 if ! load_outputs staging; then
   warn "staging isn't deployed yet: re-run after stage 10."
-  SKIPPED+=("test account for the watched browser (stage 14)")
+  SKIPPED+=("test account for the watched browser (stage 16)")
 else
   domain_var=DOMAIN_staging
   write_env STAGING_URL "https://${!domain_var}"
@@ -839,39 +871,39 @@ else
   ask TEST_EMAIL "Test account's email (Enter to skip):" || TEST_EMAIL=""
   TEST_EMAIL=${TEST_EMAIL//[[:space:]]/}
   if [[ -z $TEST_EMAIL ]]; then
-    SKIPPED+=("test account for the watched browser (stage 14)")
+    SKIPPED+=("test account for the watched browser (stage 16)")
   elif [[ $TEST_EMAIL != ?*@?*.?* || $TEST_EMAIL == *,* ]]; then
     warn "That doesn't look like a single email address: skipped."
-    SKIPPED+=("test account for the watched browser (stage 14)")
+    SKIPPED+=("test account for the watched browser (stage 16)")
   elif PROD_VERSION=$(param_version /plateful/prod/editor-allowlist 2>/dev/null || true) &&
     [[ -z $PROD_VERSION || $PROD_VERSION == 1 ]]; then
     # Fail closed: Terraform's placeholder says nothing about which addresses are the household's.
     warn "prod's allowlist is unset or unreadable: set prod's allowlist (stage 13) first, then re-run."
-    SKIPPED+=("test account for the watched browser (stage 14)")
+    SKIPPED+=("test account for the watched browser (stage 16)")
   elif ! PROD_ALLOW=$(in_aws "aws ssm get-parameter --name /plateful/prod/editor-allowlist --with-decryption --query Parameter.Value --output text" 2>/dev/null) ||
     [[ -z $PROD_ALLOW || $PROD_ALLOW == placeholder-set-by-hand ]]; then
     # Fail closed: without prod's allowlist there's no telling whether this is a household account.
     warn "can't read /plateful/prod/editor-allowlist to check the address isn't on it: skipped."
-    SKIPPED+=("test account for the watched browser (stage 14)")
+    SKIPPED+=("test account for the watched browser (stage 16)")
   elif PROD_ALLOW=${PROD_ALLOW//[[:space:]]/} && [[ ,${PROD_ALLOW,,}, == *",${TEST_EMAIL,,},"* ]]; then
     warn "that address is on prod's allowlist: use a fresh account."
-    SKIPPED+=("test account for the watched browser (stage 14)")
+    SKIPPED+=("test account for the watched browser (stage 16)")
   else
     ALLOW=/plateful/staging/editor-allowlist
     ALLOW_VERSION=$(param_version "$ALLOW" 2>/dev/null || true)
     if [[ -z $ALLOW_VERSION || $ALLOW_VERSION == 1 ]]; then
       warn "$ALLOW isn't set yet: finish stage 12 first, then re-run."
-      SKIPPED+=("test account for the watched browser (stage 14)")
+      SKIPPED+=("test account for the watched browser (stage 16)")
     else
       ALLOW_VALUE=$(in_aws "aws ssm get-parameter --name $ALLOW --with-decryption --query Parameter.Value --output text" 2>/dev/null || true)
       if [[ -z $ALLOW_VALUE ]]; then
         warn "can't read $ALLOW: skipped."
-        SKIPPED+=("test account for the watched browser (stage 14)")
+        SKIPPED+=("test account for the watched browser (stage 16)")
       elif [[ ,${ALLOW_VALUE,,}, == *",${TEST_EMAIL,,},"* ]]; then
         say "${GREEN}✓${RESET} $TEST_EMAIL is already on staging's editor allowlist."
       else
         printf '%s,%s' "$ALLOW_VALUE" "$TEST_EMAIL" | put_param "$ALLOW" ||
-          SKIPPED+=("add the test account to $ALLOW (stage 14)")
+          SKIPPED+=("add the test account to $ALLOW (stage 16)")
         note "A running Lambda reads it again every 5 minutes, so a change applies within 5 minutes."
       fi
       printf '\n'
@@ -888,11 +920,11 @@ else
 fi
 pause
 
-# ── 15 ────────────────────────────────────────────────────────────────────
+# ── 17 ────────────────────────────────────────────────────────────────────
 stage "Staging dev profile for make dev"
 if ! load_outputs staging || [[ -z ${DEV_USER:-} ]]; then
   warn "staging isn't deployed with its dev user yet: re-run after stage 10."
-  SKIPPED+=("staging dev profile (stage 15)")
+  SKIPPED+=("staging dev profile (stage 17)")
 else
   load_outputs prod || true
   say "$DEV_USER (made by Terraform, staging's data only) gets an access key, saved as a profile"
@@ -930,7 +962,7 @@ else
   pause "Press Enter once make dev works against staging"
 fi
 
-# ── 16 ────────────────────────────────────────────────────────────────────
+# ── 18 ────────────────────────────────────────────────────────────────────
 stage "Check both URLs"
 for s in "${STACKS[@]}"; do
   if ! load_outputs "$s"; then warn "$s isn't deployed yet."; SKIPPED+=("deploy $s"); continue; fi
@@ -946,7 +978,7 @@ check_kill_switches 16
 step "Open both URLs on a phone too. Staging's is for checks before a release."
 pause
 
-# ── 17 ────────────────────────────────────────────────────────────────────
+# ── 19 ────────────────────────────────────────────────────────────────────
 stage "Put the admin credentials away"
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN TF_STATE_BUCKET
 if [[ $USED_ACCESS_KEY == yes ]]; then
