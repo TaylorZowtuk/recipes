@@ -68,6 +68,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/extras/store-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Extra Store Category
+         * @description Ask Groq which of the household's Store Categories the Extra belongs in. Without a key,
+         *     with no Store Categories, or when Groq fails or answers anything else, there's no suggestion.
+         *     Nothing is stored, so the same text asks again next time.
+         */
+        post: operations["suggest_extra_store_category_api_extras_store_category_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/favorite-sites": {
         parameters: {
             query?: never;
@@ -1514,6 +1536,14 @@ export interface components {
              */
             kind: "existing";
         };
+        /**
+         * ExtraText
+         * @description What an editor has typed for an Extra that no wording or Canonical Ingredient matched.
+         */
+        ExtraText: {
+            /** Text */
+            text: string;
+        };
         /** FailedAttempt */
         FailedAttempt: {
             /**
@@ -2869,6 +2899,14 @@ export interface components {
             name: string;
         };
         /**
+         * StoreCategorySuggestion
+         * @description The Store Category to preselect for the Extra, or None to leave the dropdown as it is.
+         */
+        StoreCategorySuggestion: {
+            /** Store Category Id */
+            store_category_id: string | null;
+        };
+        /**
          * SubstituteDraft
          * @description A household substitute for a line: its Canonical Ingredient, existing or new, its wording
          *     (none for the Canonical Ingredient's name), how much of it to use, a note, and its FDC food
@@ -3305,6 +3343,44 @@ export interface operations {
         responses: {
             /** @description Redirects to the current version */
             307: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    suggest_extra_store_category_api_extras_store_category_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtraText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreCategorySuggestion"];
+                };
+            };
+            /** @description Only an editor can do that */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an Extra's text */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
