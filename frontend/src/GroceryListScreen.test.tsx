@@ -133,12 +133,23 @@ describe("adding an Extra, as an editor types it", () => {
     expect(dropdown()).toBeNull();
   });
 
-  it("doesn't keep an earlier suggestion when asking again fails", async () => {
+  it.each([
+    ["rejects", () => suggest.mockRejectedValue(new TypeError("offline"))],
+    [
+      "answers an error",
+      () =>
+        suggest.mockImplementation((async () => ({
+          data: undefined,
+          error: { detail: "throttled" },
+          response: new Response(null, { status: 503 }),
+        })) as never),
+    ],
+  ])("doesn't keep an earlier suggestion when asking again %s", async (_, fail) => {
     open();
     type("dish soap");
     await settle();
     expect(dropdown()?.value).toBe("household");
-    suggest.mockRejectedValue(new TypeError("offline"));
+    fail();
     type("dish sponge");
     await settle();
     type("dish soap");
