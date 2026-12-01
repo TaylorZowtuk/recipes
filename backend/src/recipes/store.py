@@ -35,6 +35,7 @@ from recipes.models import (
     SourceGuard,
     StoreCategory,
     WeekPlan,
+    WeekVersions,
     Wording,
     card_for,
 )
@@ -764,16 +765,18 @@ class Store:
             schema_version=SCHEMA_VERSION, week_start=monday, days=[[] for _ in range(7)], version=0
         )
 
-    def week_versions(self, mondays: Sequence[str]) -> dict[str, int]:
-        """Each week's plan version, 0 for a week with no item, in one read of them all."""
-        versions = dict.fromkeys(mondays, 0)
+    def week_versions(self, mondays: Sequence[str]) -> dict[str, WeekVersions]:
+        """Each week's plan and grocery versions, 0 for a week with no item, in one read of them
+        all.
+        """
+        versions = dict.fromkeys(mondays, WeekVersions(version=0, grocery_version=0))
         if not versions:
             return versions
         wanted: dict[str, KeysAndAttributesUnionTypeDef] = {
             self.table: {
                 "Keys": [week_key(monday) for monday in versions],
-                "ProjectionExpression": "PK, #version",
-                "ExpressionAttributeNames": {"#version": "version"},
+                "ProjectionExpression": "PK, #version, #grocery",
+                "ExpressionAttributeNames": {"#version": "version", "#grocery": "grocery_version"},
                 "ConsistentRead": True,
             }
         }
@@ -781,7 +784,11 @@ class Store:
             response = self.client.batch_get_item(RequestItems=wanted)
             for item in response.get("Responses", {}).get(self.table, []):
                 monday = str(_deserializer.deserialize(item["PK"])).removeprefix("WEEK#")
-                versions[monday] = int(_deserializer.deserialize(item["version"]))
+                grocery = item.get("grocery_version", {"N": "0"})
+                versions[monday] = WeekVersions(
+                    version=int(_deserializer.deserialize(item["version"])),
+                    grocery_version=int(_deserializer.deserialize(grocery)),
+                )
             wanted = dict(response.get("UnprocessedKeys", {}))
             if not wanted:
                 return versions
@@ -792,7 +799,8 @@ class Store:
     def save_week_plan(self, plan: WeekPlan) -> WeekPlan:
         """Write the plan's days at its next version if the stored plan is still at `plan.version`,
         creating the item from version 0. Only the days and the version are written, because
-        grocery ticks and Extras change on the same item without moving its version.
+        grocery ticks and Extras change on the same item, and its grocery version, without moving
+        its version.
 
         Raises VersionConflict otherwise.
         """
@@ -801,12 +809,12 @@ class Store:
         item = _to_item(saved, key)
         write: TransactWriteItemTypeDef
         if plan.version == 0:
-            # Leave both out: DynamoDB has no empty set, so the first tick's ADD makes the ticks,
-            # and the first Extra makes the extras map.
+            # Leave these out: DynamoDB has no empty set, so the first tick's ADD makes the ticks,
+            # the first Extra makes the extras map, and either's ADD makes the grocery version.
             created = {
                 name: value
                 for name, value in item.items()
-                if name not in {"grocery_ticks", "grocery_extras"}
+                if name not in {"grocery_ticks", "grocery_extras", "grocery_version"}
             }
             write = {
                 "Put": {
@@ -840,18 +848,22 @@ class Store:
 
     def set_grocery_tick(self, monday: str, tick: str, *, ticked: bool) -> WeekPlan | None:
         """Add the tick to the week's set, or remove it, in place: no version check and no version
-        bump, so ticks from two phones and a plan write all survive. DynamoDB drops the attribute
-        when its last tick goes. None if the week has no plan.
+        bump, so ticks from two phones and a plan write all survive. It adds 1 to the grocery
+        version, even when the tick was already there or wasn't. DynamoDB drops the attribute when
+        its last tick goes. None if the week has no plan.
         """
-        action = "ADD" if ticked else "DELETE"
+        if ticked:
+            update = "ADD #ticks :tick, #grocery :one"
+        else:
+            update = "DELETE #ticks :tick ADD #grocery :one"
         try:
             response = self.client.update_item(
                 TableName=self.table,
                 Key=week_key(monday),
-                UpdateExpression=f"{action} #ticks :tick",
+                UpdateExpression=update,
                 ConditionExpression="attribute_exists(PK)",
-                ExpressionAttributeNames={"#ticks": "grocery_ticks"},
-                ExpressionAttributeValues={":tick": {"SS": [tick]}},
+                ExpressionAttributeNames={"#ticks": "grocery_ticks", "#grocery": "grocery_version"},
+                ExpressionAttributeValues={":tick": {"SS": [tick]}, ":one": {"N": "1"}},
                 ReturnValues="ALL_NEW",
             )
         except ClientError as error:
@@ -862,23 +874,25 @@ class Store:
 
     def set_grocery_extra(self, monday: str, extra_id: str, extra: GroceryExtra) -> WeekPlan | None:
         """Add the Extra to the week's map, or replace the one with its id, in place: no version
-        check and no version bump, like a tick. DynamoDB can't set a key in a map the item doesn't
+        check and no version bump, but a grocery version bump, like a tick. DynamoDB can't set a
+        key in a map the item doesn't
         have, so the first Extra makes the map, and if another phone's made it first, the key is
         set in theirs. None if the week has no plan. Raises ExtrasFull when a new id would pass
         MAX_EXTRAS; replacing one at the cap works.
         """
         value = _serializer.serialize(json.loads(extra.model_dump_json()))
+        grocery, one = {"#grocery": "grocery_version"}, {":one": {"N": "1"}}
         into_map = (
-            "SET #extras.#id = :extra",
+            "SET #extras.#id = :extra ADD #grocery :one",
             "attribute_exists(#extras) AND (attribute_exists(#extras.#id) OR size(#extras) < :max)",
-            {"#extras": "grocery_extras", "#id": extra_id},
-            {":extra": value, ":max": {"N": str(MAX_EXTRAS)}},
+            {"#extras": "grocery_extras", "#id": extra_id, **grocery},
+            {":extra": value, ":max": {"N": str(MAX_EXTRAS)}, **one},
         )
         new_map = (
-            "SET #extras = :extras",
+            "SET #extras = :extras ADD #grocery :one",
             "attribute_not_exists(#extras)",
-            {"#extras": "grocery_extras"},
-            {":extras": {"M": {extra_id: value}}},
+            {"#extras": "grocery_extras", **grocery},
+            {":extras": {"M": {extra_id: value}}, **one},
         )
         # The map is never removed, so a third try only fails when the week has no plan or is full.
         for update, condition, names, values in (into_map, new_map, into_map):
@@ -909,23 +923,29 @@ class Store:
         raise ExtrasFull(MAX_EXTRAS)
 
     def remove_grocery_extra(self, monday: str, extra_id: str) -> WeekPlan | None:
-        """Remove the Extra from the week's map in place, at no version. Removing one that isn't
-        there changes nothing. None if the week has no plan.
+        """Remove the Extra from the week's map in place, at no version, adding 1 to the grocery
+        version. Removing one that isn't there changes nothing, not even that. None if the week
+        has no plan.
         """
         key = week_key(monday)
         try:
             response = self.client.update_item(
                 TableName=self.table,
                 Key=key,
-                UpdateExpression="REMOVE #extras.#id",
-                ConditionExpression="attribute_exists(PK) AND attribute_exists(#extras)",
-                ExpressionAttributeNames={"#extras": "grocery_extras", "#id": extra_id},
+                UpdateExpression="REMOVE #extras.#id ADD #grocery :one",
+                ConditionExpression="attribute_exists(PK) AND attribute_exists(#extras.#id)",
+                ExpressionAttributeNames={
+                    "#extras": "grocery_extras",
+                    "#id": extra_id,
+                    "#grocery": "grocery_version",
+                },
+                ExpressionAttributeValues={":one": {"N": "1"}},
                 ReturnValues="ALL_NEW",
             )
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                 raise
-            # No plan, or a plan with no Extras yet, so nothing to remove.
+            # No plan, or no such Extra, so nothing to remove.
             item = self._get(key, consistent=True)
             return None if item is None else _from_item(WeekPlan, item)
         return _from_item(WeekPlan, response["Attributes"])

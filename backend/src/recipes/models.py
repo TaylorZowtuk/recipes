@@ -1165,7 +1165,8 @@ class GroceryExtra(Model):
 
 class WeekPlan(Model):
     """A Monday-to-Sunday week, one list of entries per day. `version` counts plan writes, from 0
-    for a week with no item. Grocery ticks and Extras change without moving it.
+    for a week with no item. Grocery ticks and Extras change without moving it, and move
+    `grocery_version` instead, so a phone notices them without a plan write ever conflicting.
     """
 
     schema_version: int
@@ -1174,7 +1175,18 @@ class WeekPlan(Model):
     grocery_ticks: list[str] = []  # the item has no such attribute until something is ticked
     # Keyed by Extra id. The item has no such attribute until the first Extra is added.
     grocery_extras: dict[ExtraId, GroceryExtra] = {}
+    # Counts tick and Extra writes. The item has no such attribute until the first of them.
+    grocery_version: Annotated[int, Field(ge=0)] = 0
     version: Annotated[int, Field(ge=0)]
+
+
+class WeekVersions(Model):
+    """What sync reports of a watched week: its plan's `version` and its `grocery_version`, both 0
+    for a week with no item.
+    """
+
+    version: int
+    grocery_version: int
 
 
 class CollectionMeta(Model):

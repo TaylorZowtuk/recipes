@@ -104,6 +104,7 @@ from recipes.models import (
     WebUrl,
     WeekPlan,
     WeekPlanEntry,
+    WeekVersions,
     Wording,
     confirm_settles,
     effective,
@@ -178,7 +179,7 @@ class Sync(BaseModel):
     collection_version: int
     schema_version: int
     read_only: Literal["updating"] | None
-    weeks: dict[str, int] | None
+    weeks: dict[str, WeekVersions] | None
 
 
 class CountedSite(FavoriteSite):
