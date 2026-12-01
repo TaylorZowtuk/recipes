@@ -17,6 +17,7 @@ import {
   type KitchenSettings,
 } from "./api/client";
 import { useCollection, useRecipes } from "./collection";
+import { DemoBanner } from "./DemoBanner";
 import { SAVED_NOT_REFRESHED } from "./editRecipe";
 import {
   type GroceryItem,
@@ -29,9 +30,9 @@ import {
 } from "./grocery";
 import { type ExtrasChange, extrasUndo, ingredientUndo } from "./groceryActions";
 import { CheckIcon, ChevronIcon, MoreIcon } from "./icons";
-import { changeIngredient, stapleNotice } from "./kitchenSettings";
+import { stapleNotice } from "./kitchenSettings";
 import { LoadFailed } from "./LoadFailed";
-import { PAUSED, useEditBlock, useMounted } from "./RecipeFields";
+import { PAUSED, useMounted } from "./RecipeFields";
 import { Screen } from "./Screen";
 import { Sheet } from "./Sheet";
 import { useIsEditor } from "./session";
@@ -39,7 +40,7 @@ import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { dayLabel, mondayOf, weekLabel, weekSubtitle } from "./weekDates";
 import { scaleLabel, type WeekWrite } from "./weekPlan";
-import { useToday, useWeek, useWeekEdit } from "./weeks";
+import { useToday, useWeekSource } from "./weeks";
 
 type StoreCategory = KitchenSettings["store_categories"][number];
 
@@ -48,7 +49,7 @@ const OFFLINE = "You’re offline. Change the list once you’re back online.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor
-// is asked to sign in instead.
+// gets the Demo Week Plan's list instead.
 export function GroceryListScreen() {
   const { monday = "" } = useParams();
   const editor = useIsEditor();
@@ -57,14 +58,12 @@ export function GroceryListScreen() {
   return (
     <Screen title="Grocery List" pushed>
       {editor ? (
-        <GroceryListBody monday={monday} />
+        <GroceryListBody key="household" monday={monday} demo={false} />
       ) : (
-        <div className="screen-note">
-          <p>Sign in to see the household’s Grocery List.</p>
-          <Link to="/sign-in" className="button">
-            Sign in
-          </Link>
-        </div>
+        <>
+          <DemoBanner>Sign in to see the household’s Grocery List.</DemoBanner>
+          <GroceryListBody key="demo" monday={monday} demo />
+        </>
       )}
     </Screen>
   );
@@ -73,13 +72,25 @@ export function GroceryListScreen() {
 // The list is computed here from the Week Plan, its Ready recipes and the Kitchen settings. Ticks
 // and Extras are never queued, so they're off while offline or paused; a tick shows at once and the
 // list re-sorts from the plan the API returns. An item's actions change its Canonical Ingredient for
-// every week, or its Extras for this one, one write at a time, each with an Undo.
-function GroceryListBody({ monday }: { monday: string }) {
+// every week, or its Extras for this one, one write at a time, each with an Undo. A Demo's list
+// changes only the Demo, on this device, so it stays on while offline or paused.
+function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
   const today = useToday();
-  const { plan, failed, retry } = useWeek(monday);
-  const { tick, putExtra, removeExtra, toast, notify, dismiss } = useWeekEdit(monday);
   const collection = useCollection();
-  const blocked = useEditBlock();
+  const {
+    plan,
+    failed,
+    retry,
+    tick,
+    putExtra,
+    removeExtra,
+    toast,
+    notify,
+    dismiss,
+    ingredients = [],
+    changeIngredient: change,
+    blocked,
+  } = useWeekSource(monday, demo);
   const mounted = useMounted();
   const status = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<Map<string, boolean>>(new Map());
@@ -116,7 +127,7 @@ function GroceryListBody({ monday }: { monday: string }) {
       ? groceryList(
           plan,
           new Map(recipes.value.map((recipe) => [recipe.id, recipe])),
-          loaded.canonical_ingredients,
+          ingredients,
           loaded.kitchen_settings,
         )
       : undefined;
@@ -124,9 +135,7 @@ function GroceryListBody({ monday }: { monday: string }) {
   const extras = plan?.grocery_extras ?? {};
   const categories = loaded?.kitchen_settings.store_categories ?? [];
   const ingredientOf = (item: GroceryItem) =>
-    item.canonical_id
-      ? loaded?.canonical_ingredients.find(({ id }) => id === item.canonical_id)
-      : undefined;
+    item.canonical_id ? ingredients.find(({ id }) => id === item.canonical_id) : undefined;
 
   const toggle = async (item: GroceryItem, categoryName: string) => {
     if (pending.has(item.key)) return;
@@ -201,7 +210,7 @@ function GroceryListBody({ monday }: { monday: string }) {
     run(async () => {
       notify(null);
       const { id, version } = ingredient;
-      const { outcome, refreshed, after } = await changeIngredient(id, version, operation);
+      const { outcome, refreshed, after } = await change(id, version, operation);
       if (!mounted.current) return;
       if (!after) {
         const text = stapleNotice(outcome, refreshed);
@@ -209,7 +218,7 @@ function GroceryListBody({ monday }: { monday: string }) {
       }
       offer(refreshed ? done : SAVED_NOT_REFRESHED, async () => {
         const back = ingredientUndo(operation, ingredient);
-        const undone = await changeIngredient(id, after.version, back);
+        const undone = await change(id, after.version, back);
         if (undone.after) return undone.refreshed ? UNDONE : SAVED_NOT_REFRESHED;
         return stapleNotice(undone.outcome, undone.refreshed) ?? undefined;
       });
@@ -268,7 +277,7 @@ function GroceryListBody({ monday }: { monday: string }) {
       {list && loaded && (planned.size > 0 || Object.keys(extras).length > 0) && (
         <AddExtra
           categories={categories}
-          match={(text) => matchExtra(text, loaded.wordings, loaded.canonical_ingredients)}
+          match={(text) => matchExtra(text, loaded.wordings, ingredients)}
           off={!!blocked}
           working={working}
           field={field}
