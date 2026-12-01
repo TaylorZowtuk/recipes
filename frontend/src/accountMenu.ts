@@ -14,8 +14,8 @@ export function accountMenuItems(isEditor: boolean): AccountMenuItem[] {
 export const signOutQuestion = (waiting: number) =>
   `${changeCount(waiting)} ${waiting === 1 ? "hasn’t" : "haven’t"} synced and will be lost. Sign out anyway?`;
 
-// Signs out, asking first while changes wait to sync, and once signed out forgets them and the Week
-// Plans with `forget`. Says whether it signed out, or nothing when the editor chose to stay.
+// Signs out, asking first while changes wait to sync, and once signed out forgets them with
+// `forget`. Says whether it signed out, or nothing when the editor chose to stay.
 export async function signOutAsking({
   waiting,
   ask,

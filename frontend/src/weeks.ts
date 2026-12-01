@@ -37,9 +37,6 @@ function browserStorage(): WeekStorage | undefined {
 // forgotten and the picker drops the recipe.
 const weeks = createWeekStore(api, forgetCollection, browserStorage());
 
-/** Forgets every Week Plan this device holds, the kept ones too, as at sign-out. */
-export const clearWeekPlans = () => weeks.clear();
-
 // The editor's ticks and Extras waiting to sync, kept on the device. `weeks.send` applies each one
 // saved to its week.
 export const groceryQueue = createGroceryQueue({
@@ -52,10 +49,9 @@ replayBeforeReload(groceryQueue.flush);
 export const useGroceryQueue = () =>
   useSyncExternalStore(groceryQueue.subscribe, groceryQueue.getSnapshot);
 
-/** At sign-out: forgets the Queued Changes and every Week Plan. */
+/** At sign-out: forgets the Queued Changes. The Week Plans go as the session ends, below. */
 export function forgetSignedOut() {
   groceryQueue.clear();
-  clearWeekPlans();
 }
 
 // Week Plans are private to the household's editors, so they go once this device isn't one: on
@@ -65,7 +61,7 @@ export function forgetSignedOut() {
 let wasEditor = session.getSnapshot().isEditor;
 session.subscribe(() => {
   const { isEditor } = session.getSnapshot();
-  if (!isEditor) clearWeekPlans();
+  if (!isEditor) weeks.clear();
   else if (!wasEditor) void groceryQueue.signedIn();
   wasEditor = isEditor;
 });

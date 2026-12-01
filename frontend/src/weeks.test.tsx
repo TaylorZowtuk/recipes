@@ -91,7 +91,7 @@ vi.mock("./api/client", () => ({
 vi.mock("./RecipeFields", () => ({ useEditBlock: () => null }));
 vi.mock("./kitchenSettings", () => ({ changeIngredient: async () => ({}) }));
 
-import { groceryQueue, useWeek, useWeekSource } from "./weeks";
+import { forgetSignedOut, groceryQueue, useWeek, useWeekSource } from "./weeks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -216,5 +216,20 @@ describe("the app's Week Plans", () => {
     await act(async () => fake.setEditor(true));
     await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
     expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
+  });
+
+  it("forgets the Queued Changes and the kept weeks at sign-out", async () => {
+    fake.POST = async () => {
+      throw new TypeError("offline");
+    };
+    groceryQueue.add({ monday: KEPT, tick: { op: "tick", tick: "c:onion|count:3" } });
+    await act(async () => groceryQueue.flush());
+    expect(localStorage.getItem("plateful.queue")).not.toBeNull();
+    // Signing out ends the session first, then forgets.
+    fake.setEditor(false);
+    forgetSignedOut();
+    expect(groceryQueue.getSnapshot().changes).toEqual([]);
+    expect(localStorage.getItem("plateful.queue")).toBeNull();
+    expect(localStorage.getItem("plateful.weeks")).toBeNull();
   });
 });
