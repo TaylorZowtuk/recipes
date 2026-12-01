@@ -478,7 +478,9 @@ describe("the week store", () => {
       const answer = later<Answer>();
       PATCH.mockReturnValueOnce(answer.promise);
       const writing = store.write(MONDAY, [place]);
-      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }));
+      POST.mockResolvedValueOnce(
+        ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }),
+      );
       await store.send(ticked(tick));
       answer.settle(ok(plan(5)));
       await writing;
@@ -610,7 +612,9 @@ describe("the week store", () => {
     it("gives up on a request that doesn't answer in time, as when offline", async () => {
       const { store, POST, PUT, DELETE } = await loaded(plan(4));
       // The timeout's signal, already fired, so each request fails the way a timed-out one does.
-      const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation(() => AbortSignal.abort());
       const hung = async (_path: string, { signal }: { signal?: AbortSignal }) => {
         if (signal?.aborted) throw signal.reason;
         return new Promise<Answer>(() => {});
@@ -746,7 +750,11 @@ describe("Week Plans kept on the device", () => {
     fake.GET.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
     await store.load(MONDAY);
     fake.POST.mockResolvedValueOnce(
-      ok({ ...plan(4, { 0: [entry("a")] }), grocery_ticks: ["c:garlic|count:2"], grocery_version: 1 }),
+      ok({
+        ...plan(4, { 0: [entry("a")] }),
+        grocery_ticks: ["c:garlic|count:2"],
+        grocery_version: 1,
+      }),
     );
     await store.send({ monday: MONDAY, tick: { op: "tick", tick: "c:garlic|count:2" } });
 
