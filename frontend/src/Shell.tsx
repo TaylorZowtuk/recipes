@@ -59,18 +59,21 @@ export function Shell() {
   );
 }
 
-// An editor's slim banner when editing is off, as offline, and while Queued Changes wait to sync,
-// with a link to sign in when the API asked for one. A visitor never queues, so changes waiting on
-// a visitor's device are a lapsed editor's, who is asked to sign in too. An editor's status region
-// stays mounted while empty, taking no room, so screen readers announce it when it fills. Changes the API
-// refused for good are said in a toast, with the API's reason for a single one. Its height goes in
-// --sync-banner-height, so the account menu below it knows where it starts when the banner wraps.
+// An editor's slim banner when editing is off, as offline, and while Queued Changes wait to sync:
+// offline, in a read-only mode, for sign-in, or once a replay couldn't get through. A change on its
+// way while online isn't waiting, so a tick doesn't flash the banner. There's a link to sign in
+// when the API asked for one. A visitor never queues, so changes waiting on a visitor's device are
+// a lapsed editor's, who is asked to sign in too. An editor's status region stays mounted while
+// empty, taking no room, so screen readers announce it when it fills. Changes the API refused for
+// good are said in a toast. Its height goes in --sync-banner-height, so the account menu below it
+// knows where it starts when the banner wraps.
 function SyncBanner() {
   const editor = useIsEditor();
   const polled = { sync: useSync(), online: useOnline() };
   const status = editor && syncStatus(polled);
-  const { changes, signIn, dropped } = useGroceryQueue();
-  const waiting = changes.length > 0 && waitingToSync(changes.length);
+  const { changes, signIn, stalled, dropped } = useGroceryQueue();
+  const held = !!status || signIn || stalled || !editor;
+  const waiting = changes.length > 0 && held && waitingToSync(changes.length);
   const toast = useMemo(
     () => (dropped ? { text: droppedNotice(dropped.count, dropped.reason) } : null),
     [dropped],

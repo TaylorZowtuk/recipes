@@ -10,8 +10,10 @@ const shown = {
   queue: {
     changes: [] as unknown[],
     signIn: false,
+    stalled: false,
     dropped: null as { count: number; reason?: string } | null,
   },
+  online: true,
 };
 vi.mock("./collection", () => ({
   useCollection: () => ({ state: "ready", value: { cards: shown.cards } }),
@@ -21,7 +23,7 @@ vi.mock("./session", () => ({
   useIsEditor: () => shown.editor,
   EditorOnly: ({ children }: { children: React.ReactNode }) => (shown.editor ? children : null),
 }));
-vi.mock("./online", () => ({ useOnline: () => true }));
+vi.mock("./online", () => ({ useOnline: () => shown.online }));
 vi.mock("./AccountMenu", () => ({ AccountMenu: () => null }));
 vi.mock("./weeks", () => ({
   useGroceryQueue: () => shown.queue,
@@ -56,7 +58,8 @@ const render = () =>
 
 describe("Shell", () => {
   beforeEach(() => {
-    shown.queue = { changes: [], signIn: false, dropped: null };
+    shown.queue = { changes: [], signIn: false, stalled: false, dropped: null };
+    shown.online = true;
     shown.cards = [card({ needs_review: { open_issues: 1, unconfirmed: 1, flagged: 1 } })];
   });
 
@@ -82,17 +85,28 @@ describe("Shell", () => {
     expect(render()).not.toContain("place-dot");
   });
 
-  it("tells an editor how many changes are waiting to sync", () => {
+  it("tells an editor how many changes are waiting, once a replay couldn't get through", () => {
     shown.editor = true;
     shown.queue.changes = [{}, {}, {}];
+    shown.queue.stalled = true;
     expect(render()).toContain(
       '<p role="status" class="sync-banner">3 changes waiting to sync.</p>',
     );
   });
 
+  it("says nothing of a change on its way while online, and says it's waiting while offline", () => {
+    shown.editor = true;
+    shown.queue.changes = [{}];
+    expect(render()).toContain('<p role="status" class="sync-banner"></p>');
+    shown.online = false;
+    expect(render()).toContain(
+      '<p role="status" class="sync-banner">Offline — ticks will sync later. 1 change waiting to sync.</p>',
+    );
+  });
+
   it("asks an editor the API refused to sign in, to sync them", () => {
     shown.editor = true;
-    shown.queue = { changes: [{}], signIn: true, dropped: null };
+    shown.queue = { changes: [{}], signIn: true, stalled: false, dropped: null };
     expect(render()).toContain(
       '1 change waiting to sync. <a href="/sign-in" data-discover="true">Sign in to sync them.</a>',
     );

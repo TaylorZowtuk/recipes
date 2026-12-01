@@ -140,6 +140,16 @@ describe("the queue", () => {
     });
   });
 
+  it("says it's stalled once a replay couldn't get through, until nothing is left", async () => {
+    const { queue } = queueOf([undefined, ok]);
+    queue.add(tick);
+    expect(queue.getSnapshot().stalled).toBe(false);
+    await queue.flush();
+    expect(queue.getSnapshot().stalled).toBe(true);
+    await queue.flush();
+    expect(queue.getSnapshot()).toMatchObject({ changes: [], stalled: false });
+  });
+
   it("asks to sign in on the API's 403, holds the changes until then, and replays after", async () => {
     const { queue, sent } = queueOf([apiRefusal(403)]);
     queue.add(tick);
@@ -235,7 +245,12 @@ describe("the queue", () => {
     settle(ok);
     await flushing;
     expect(send).toHaveBeenCalledTimes(1);
-    expect(queue.getSnapshot()).toEqual({ changes: [], signIn: false, dropped: null });
+    expect(queue.getSnapshot()).toEqual({
+      changes: [],
+      signIn: false,
+      stalled: false,
+      dropped: null,
+    });
     expect(storage.items.has("plateful.queue")).toBe(false);
   });
 });

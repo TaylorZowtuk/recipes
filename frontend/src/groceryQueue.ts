@@ -25,12 +25,14 @@ export const droppedNotice = (count: number, reason?: string) =>
     : `${count} offline ${count === 1 ? "change" : "changes"} couldn’t be saved.`;
 
 // `signIn`: the API refused the first change for want of an editor, so replay waits for sign-in.
+// `stalled`: the last replay stopped at a change that may go through later, until none is left.
 // `dropped`: the changes the API refused for good in the last replay that refused any, until the
 // editor is told: how many, and `reason` the API's reason when that's one change and it gave one.
 // A new object each time, so a later replay's drops are told afresh, not added to the last.
 export type QueueSnapshot = {
   changes: QueuedChange[];
   signIn: boolean;
+  stalled: boolean;
   dropped: { count: number; reason?: string } | null;
 };
 
@@ -72,13 +74,19 @@ export function createGroceryQueue({
   send: (change: QueuedChange) => Promise<Answer<WeekPlan> | undefined>;
   storage?: QueueStorage;
 }) {
-  let snapshot: QueueSnapshot = { changes: readQueue(storage), signIn: false, dropped: null };
+  let snapshot: QueueSnapshot = {
+    changes: readQueue(storage),
+    signIn: false,
+    stalled: false,
+    dropped: null,
+  };
   let flushing: Promise<void> | undefined;
   const listeners = new Set<() => void>();
 
   const update = (change: Partial<QueueSnapshot>) => {
     const before = snapshot.changes;
     snapshot = { ...snapshot, ...change };
+    if (snapshot.changes.length === 0) snapshot.stalled = false;
     if (snapshot.changes !== before) writeQueue(storage, snapshot.changes);
     for (const listener of listeners) listener();
   };
@@ -90,7 +98,7 @@ export function createGroceryQueue({
       // Cleared meanwhile, at sign-out: nothing of it is left to replay.
       if (snapshot.changes[0] !== next) return;
       const outcome = replayOutcome(answer);
-      if (outcome === "retry") return;
+      if (outcome === "retry") return update({ stalled: true });
       if (outcome === "sign-in") return update({ signIn: true });
       const rest = snapshot.changes.slice(1);
       if (outcome === "saved") update({ changes: rest });
