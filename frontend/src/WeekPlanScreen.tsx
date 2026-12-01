@@ -3,10 +3,11 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { Factor, WeekPlanEntry } from "./api/client";
 import { useCollection } from "./collection";
 import { OFFLINE, WeekNav } from "./DaySheet";
+import { DemoBanner } from "./DemoBanner";
 import { SearchIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
 import { Plate } from "./Plate";
-import { PAUSED, useEditBlock } from "./RecipeFields";
+import { PAUSED } from "./RecipeFields";
 import { Screen } from "./Screen";
 import { Sheet } from "./Sheet";
 import { useIsEditor } from "./session";
@@ -15,7 +16,7 @@ import { Toast } from "./Toast";
 import { byTitle, titleMatches } from "./titleSearch";
 import { addDays, DAY_NAMES, dayLabel, isPast, mondayOf, weekLabel } from "./weekDates";
 import { SCALES, scaleLabel } from "./weekPlan";
-import { useDemoWeek, useToday, useWeek, useWeekEdit } from "./weeks";
+import { useToday, useWeekSource } from "./weeks";
 
 // The Week tab. A visitor gets a Demo instead of the household's Week Plans, and no week is
 // requested: Week Plans are the household's. The week shown outlives the swap, so a week moved to
@@ -30,17 +31,7 @@ export function WeekPlanScreen() {
         <WeekPlanner key="household" demo={false} {...week} />
       ) : (
         <>
-          <div className="demo-banner">
-            <div>
-              <p>
-                <strong>Demo — changes aren’t saved</strong>
-              </p>
-              <p>Sign in to plan the household’s week.</p>
-            </div>
-            <Link to="/sign-in" className="button">
-              Sign in
-            </Link>
-          </div>
+          <DemoBanner>Sign in to plan the household’s week.</DemoBanner>
           <WeekPlanner key="demo" demo {...week} />
         </>
       )}
@@ -65,11 +56,10 @@ function WeekPlanner({
   const navigate = useNavigate();
   const monday = addDays(mondayOf(today), offset * 7);
   const collection = useCollection();
-  const household = { ...useWeek(demo ? null : monday), ...useWeekEdit(monday) };
-  const demoWeek = useDemoWeek(monday, collection);
-  const { plan, failed, writing, retry, edit, busy, toast, dismiss } = demo ? demoWeek : household;
-  const editBlock = useEditBlock();
-  const blocked = demo ? null : editBlock;
+  const { plan, failed, writing, retry, edit, busy, toast, dismiss, blocked } = useWeekSource(
+    monday,
+    demo,
+  );
   const status = useRef<HTMLParagraphElement>(null);
   const [picking, setPicking] = useState<number | null>(null);
   const [scaling, setScaling] = useState<WeekPlanEntry | null>(null);
@@ -88,11 +78,19 @@ function WeekPlanner({
     <div className="week-plan">
       <WeekNav monday={monday} today={today} onMove={onMove} />
       <p ref={status} role="status" tabIndex={-1} className="screen-note">
-        {!plan && !failed && "Loading the week…"}
+        {!plan && !failed && collection.state !== "failed" && "Loading the week…"}
       </p>
       {!plan && failed && <LoadFailed what="The Week Plan" retry={retry} status={status} />}
+      {!plan && collection.state === "failed" && (
+        <LoadFailed
+          what="The Collection"
+          offline={collection.offline}
+          retry={collection.retry}
+          status={status}
+        />
+      )}
       {blocked && <p className="screen-note">{blocked === "offline" ? OFFLINE : PAUSED}</p>}
-      {plan && !demo && (
+      {plan && (
         <Link
           to={`/week/${monday}/grocery`}
           className="button button-secondary week-grocery"

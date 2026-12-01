@@ -1,6 +1,17 @@
-import type { Card, Factor, WeekOperation, WeekPlan, WeekPlanEntry } from "./api/client";
+import type {
+  CanonicalIngredient,
+  Card,
+  Factor,
+  GroceryExtra,
+  GroceryTick,
+  IngredientOperation,
+  WeekOperation,
+  WeekPlan,
+  WeekPlanEntry,
+} from "./api/client";
+import { withExtra, withTick } from "./weekPlan";
 
-type DemoCard = Pick<Card, "id" | "title">;
+type DemoCard = Pick<Card, "id" | "title" | "status">;
 
 // A small seeded generator (mulberry32), so a week's Demo is the same on every device and visit.
 function random(seed: string): () => number {
@@ -28,10 +39,12 @@ function shuffle<T>(items: T[], next: () => number): T[] {
 
 // The Demo Week Plan for the week starting `monday`: one to three days free, the others one
 // recipe, now and then two, mostly at 1×. Recipes go round in a shuffled order, so a week rarely
-// repeats one.
+// repeats one. Only Ready recipes are planned, so the whole week is on its Grocery List.
 export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
   const next = random(monday);
-  const sorted = [...cards].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const sorted = cards
+    .filter((c) => c.status === "ready")
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const order = shuffle(sorted, next);
   const free = new Set(shuffle([0, 1, 2, 3, 4, 5, 6], next).slice(0, 1 + Math.floor(next() * 3)));
   let count = 0;
@@ -91,3 +104,54 @@ export function applyDemoOperations(
   });
   return { ...plan, version, days };
 }
+
+// A Canonical Ingredient's fields as a visitor changed them in the Demo.
+type IngredientChanges = Partial<Pick<CanonicalIngredient, "pantry_staple" | "store_category_id">>;
+
+// A visitor's changes to the Demo, in memory only, so a reload brings back each week as generated
+// and the Collection's Canonical Ingredients as they are. Each change applies to the week as last
+// changed, or else to `from`, the week as generated.
+export function createDemoStore() {
+  const weeks = new Map<string, WeekPlan>();
+  let ingredients: ReadonlyMap<string, IngredientChanges> = new Map();
+  const listeners = new Set<() => void>();
+  const change = (from: WeekPlan, apply: (plan: WeekPlan) => WeekPlan) => {
+    weeks.set(from.week_start, apply(weeks.get(from.week_start) ?? from));
+    for (const listener of listeners) listener();
+  };
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    week: (monday: string) => weeks.get(monday),
+    ingredients: () => ingredients,
+    edit: (from: WeekPlan, operations: WeekOperation[], cards: DemoCard[]) =>
+      change(from, (plan) => applyDemoOperations(plan, operations, cards)),
+    tick: (from: WeekPlan, tick: GroceryTick) => change(from, (plan) => withTick(plan, tick)),
+    putExtra: (from: WeekPlan, id: string, extra: GroceryExtra) =>
+      change(from, (plan) => withExtra(plan, id, extra)),
+    removeExtra: (from: WeekPlan, id: string) => change(from, (plan) => withExtra(plan, id, null)),
+    // Keeps only the fields `operation` changes to something other than the Collection's `ingredient`
+    // has, and returns it as changed. The rest of it, an Undo's fields too, keeps following the Collection.
+    changeIngredient(ingredient: CanonicalIngredient, operation: IngredientOperation) {
+      const { op: _, ...fields } = operation;
+      const changed: IngredientChanges = { ...ingredients.get(ingredient.id), ...fields };
+      for (const key of Object.keys(changed) as (keyof IngredientChanges)[]) {
+        if (changed[key] === ingredient[key]) delete changed[key];
+      }
+      const next = new Map(ingredients);
+      if (Object.keys(changed).length > 0) next.set(ingredient.id, changed);
+      else next.delete(ingredient.id);
+      ingredients = next;
+      for (const listener of listeners) listener();
+      return { ...ingredient, ...changed };
+    },
+  };
+}
+
+// The Collection's Canonical Ingredients with the Demo's changes over them.
+export const withDemoChanges = (
+  canonical: CanonicalIngredient[],
+  changes: ReadonlyMap<string, IngredientChanges>,
+) => canonical.map((ingredient) => ({ ...ingredient, ...changes.get(ingredient.id) }));

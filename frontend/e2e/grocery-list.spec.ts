@@ -508,16 +508,3 @@ test("an empty week says nothing is planned", async ({ page }, testInfo) => {
   await page.goto(`/week/${monday}/grocery`);
   await expect(page.getByText("Nothing planned this week.")).toBeVisible();
 });
-
-test("a visitor opening a Grocery List is asked to sign in", async ({ page }) => {
-  await page.goto("/week/2040-01-02/grocery");
-  await expect(page.getByText("Sign in to see the household’s Grocery List.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
-});
-
-test("a visitor's Demo has no Grocery List link", async ({ page }) => {
-  await page.goto("/week");
-  await expect(page.getByText("Demo — changes aren’t saved")).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Mon \d+/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Grocery List" })).toHaveCount(0);
-});

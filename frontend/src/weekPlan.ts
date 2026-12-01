@@ -130,10 +130,7 @@ const newer = (held: WeekPlan | undefined, plan: WeekPlan) =>
 const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan) =>
   held ? { ...plan, grocery_ticks: held.grocery_ticks, grocery_extras: held.grocery_extras } : plan;
 function applyTick(held: WeekPlan | undefined, answer: WeekPlan, change: GroceryTick) {
-  if (!held) return answer;
-  const plan = keepGrocery(held, newer(held, answer));
-  const ticks = held.grocery_ticks.filter((t) => t !== change.tick);
-  return { ...plan, grocery_ticks: change.op === "tick" ? [...ticks, change.tick] : ticks };
+  return held ? withTick(keepGrocery(held, newer(held, answer)), change) : answer;
 }
 // `extra` null removes it.
 function applyExtra(
@@ -142,9 +139,15 @@ function applyExtra(
   id: string,
   extra: GroceryExtra | null,
 ) {
-  if (!held) return answer;
-  const plan = keepGrocery(held, newer(held, answer));
-  const { [id]: _, ...others } = held.grocery_extras;
+  return held ? withExtra(keepGrocery(held, newer(held, answer)), id, extra) : answer;
+}
+// One tick or Extra change on a plan, as the API makes it.
+export function withTick(plan: WeekPlan, change: GroceryTick): WeekPlan {
+  const ticks = plan.grocery_ticks.filter((t) => t !== change.tick);
+  return { ...plan, grocery_ticks: change.op === "tick" ? [...ticks, change.tick] : ticks };
+}
+export function withExtra(plan: WeekPlan, id: string, extra: GroceryExtra | null): WeekPlan {
+  const { [id]: _, ...others } = plan.grocery_extras;
   return { ...plan, grocery_extras: extra ? { ...others, [id]: extra } : others };
 }
 

@@ -107,6 +107,13 @@ const pages: Shot[] = [
   // A visitor's Demo, which the stopped clock keeps the same week.
   { name: "week", path: "/week", ready: "Week Plan", loaded: "Mon 2", stubWeek: true },
   {
+    name: "grocery-list-demo",
+    path: "/week/2026-11-02/grocery",
+    ready: "Grocery List",
+    loaded: "Produce",
+    stubWeek: true,
+  },
+  {
     name: "week-editor",
     path: "/week",
     ready: "Week Plan",
