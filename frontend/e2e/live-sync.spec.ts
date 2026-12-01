@@ -13,7 +13,7 @@ const MAPLE_SYRUP = "01K7SEED0000000000000000CR";
 // An editor's phone polls only this week and next, as its clock tells, so each test's page clock
 // starts in a week only that test uses. Each test has a slot here, and each project, retry and
 // repeat a block of them, well after the Grocery List spec's weeks.
-const SLOTS = 3;
+const SLOTS = 4;
 const FIRST_MONDAY = Date.UTC(2070, 0, 6);
 const DAY = 86_400_000;
 
@@ -172,6 +172,39 @@ test("a tick the API refuses once the session ended asks to sign in, and syncs a
   await page.getByRole("button", { name: "Sign in with Google" }).click();
   await expect.poll(() => ticksOnServer(page, monday)).toEqual([`c:${BERRIES}|`]);
   await expect(banner).not.toContainText("waiting to sync");
+});
+
+test("a change the API refuses for good says so in a toast below the screen's own", async ({
+  page,
+}, testInfo) => {
+  const time = ownMonday(testInfo, 3);
+  const monday = isoDay(time);
+  await editorAt(page, time);
+  await planOats(page, monday);
+  const towels = { text: "paper towels", canonical_id: null, store_category_id: "household" };
+  const put = await page.request.put(`/api/weeks/${monday}/extras/towels`, { data: towels });
+  expect(put.ok(), "add the towels").toBe(true);
+  const reason = "That Extra can't be removed";
+  await page.route("**/api/weeks/*/extras/*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 422, json: { detail: reason } })
+      : route.fallback(),
+  );
+  await page.goto(`/week/${monday}/grocery`);
+
+  await page.getByRole("button", { name: "Actions for paper towels" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove added" }).click();
+  const removed = page.getByRole("status").filter({ hasText: "Removed the added paper towels." });
+  const dropped = page
+    .getByRole("status")
+    .filter({ hasText: `1 offline change couldn’t be saved: ${reason}.` });
+  await expect(removed).toBeVisible();
+  await expect(dropped).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const [above, below] = await Promise.all([removed.boundingBox(), dropped.boundingBox()]);
+  expect(above && below, "both toasts have a box").toBeTruthy();
+  if (!above || !below) return;
+  expect(above.y + above.height).toBeLessThanOrEqual(below.y);
 });
 
 test("the account menu stops above the tab bar under a banner that wraps", async ({
