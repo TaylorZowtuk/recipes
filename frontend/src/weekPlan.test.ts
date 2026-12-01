@@ -210,6 +210,7 @@ describe("noticedWrite", () => {
 describe("the week store", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("has nothing before a load, and the plan after it", async () => {
@@ -609,7 +610,7 @@ describe("the week store", () => {
     it("gives up on a request that doesn't answer in time, as when offline", async () => {
       const { store, POST, PUT, DELETE } = await loaded(plan(4));
       // The timeout's signal, already fired, so each request fails the way a timed-out one does.
-      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
       const hung = async (_path: string, { signal }: { signal?: AbortSignal }) => {
         if (signal?.aborted) throw signal.reason;
         return new Promise<Answer>(() => {});
@@ -620,7 +621,7 @@ describe("the week store", () => {
       expect(await store.send(ticked(tick))).toBeUndefined();
       expect(await store.send(extra("e1", oil))).toBeUndefined();
       expect(await store.send(extra("e1", null))).toBeUndefined();
-      vi.restoreAllMocks();
+      expect(timeout.mock.calls).toEqual([[15_000], [15_000], [15_000]]);
     });
 
     it("gives back a refusal untouched, keeping the plan, and nothing when offline", async () => {
