@@ -248,7 +248,7 @@ A Grocery Item an editor adds by hand to one week's Grocery List, such as paper 
 _Avoid_: Custom item, manual item
 
 **Queued Change**:
-A Grocery Item's tick or untick, or an Extra added, changed or removed, that an editor's phone keeps until the API takes it, shown as already made meanwhile, with "N changes waiting to sync". The phone sends them in order, at once when it can, and again when it's back online, after a poll, on opening and after sign-in; offline and in every read-only mode too, where every other edit is off. A refusal for want of an editor keeps them and asks the editor to sign in; one the API will always refuse is dropped, with "1 offline change couldn't be saved". Only sign-out discards them, after asking. It has nothing to do with a Queued Ingest.
+A Grocery Item's tick or untick, or an Extra added, changed or removed, that an editor's phone keeps until the API takes it, shown as already made meanwhile, with "N changes waiting to sync" while they can't get through. It can be made offline and in every read-only mode, where every other edit is off, and the phone sends them in order whenever it can. A refusal for want of an editor keeps them and asks the editor to sign in; one the API will always refuse is dropped, with "1 offline change couldn't be saved". Only sign-out discards them, after asking. It has nothing to do with a Queued Ingest.
 _Avoid_: Pending change (Pending is an Enrichment Status), offline write
 
 **Store Category**:

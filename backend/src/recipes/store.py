@@ -875,10 +875,9 @@ class Store:
     def set_grocery_extra(self, monday: str, extra_id: str, extra: GroceryExtra) -> WeekPlan | None:
         """Add the Extra to the week's map, or replace the one with its id, in place: no version
         check and no version bump, but a grocery version bump, like a tick. DynamoDB can't set a
-        key in a map the item doesn't
-        have, so the first Extra makes the map, and if another phone's made it first, the key is
-        set in theirs. None if the week has no plan. Raises ExtrasFull when a new id would pass
-        MAX_EXTRAS; replacing one at the cap works.
+        key in a map the item doesn't have, so the first Extra makes the map, and if another
+        phone's made it first, the key is set in theirs. None if the week has no plan. Raises
+        ExtrasFull when a new id would pass MAX_EXTRAS; replacing one at the cap works.
         """
         value = _serializer.serialize(json.loads(extra.model_dump_json()))
         grocery, one = {"#grocery": "grocery_version"}, {":one": {"N": "1"}}
