@@ -589,7 +589,7 @@ test.describe("while Plateful updates", () => {
   test.use({ serviceWorkers: "block" });
 
   test("the form is paused, as offline", async ({ page }) => {
-    await page.route("**/api/sync", async (route) => {
+    await page.route("**/api/sync*", async (route) => {
       const response = await route.fetch();
       await route.fulfill({
         response,
