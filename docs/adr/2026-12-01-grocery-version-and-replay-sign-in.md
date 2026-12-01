@@ -8,6 +8,7 @@ Supersedes in part the [offline cache and sync ADR](2026-10-01-offline-cache-and
 - These writes still never move the plan's **`version`**, and a plan write never moves `grocery_version`.
 - `GET /api/sync` reports, for each watched week, both: `weeks: {<monday>: {version, grocery_version}}`, each 0 for a week with no item. `GET /api/weeks/<monday>` and every week write return `grocery_version` with the plan, so a phone knows which one its cached copy reflects and refetches the week when either moves.
 - **Replay and sign-in:** the API answers a signed-out write with a JSON 403 (`{"detail": "Only an editor can do that"}`), never a 401. So when the phone replays its queue, a JSON 403 is the "sign in" case: keep the queue, ask the editor to sign in, and replay afterwards. A 403 that isn't JSON is the WAF's rate-limit block, which is temporary: keep the queue and retry.
+- **Sign-out** says what it discards: "3 changes haven't synced and will be lost. Sign out anyway?"
 
 ## Why
 

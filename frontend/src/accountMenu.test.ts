@@ -27,8 +27,8 @@ describe("the account menu", () => {
 
 describe("signing out", () => {
   it("asks first how many changes haven't synced", () => {
-    expect(signOutQuestion(1)).toBe("1 change hasn’t synced. Sign out anyway?");
-    expect(signOutQuestion(3)).toBe("3 changes haven’t synced. Sign out anyway?");
+    expect(signOutQuestion(1)).toBe("1 change hasn’t synced and will be lost. Sign out anyway?");
+    expect(signOutQuestion(3)).toBe("3 changes haven’t synced and will be lost. Sign out anyway?");
   });
 
   const setup = (signedOut: boolean, answer = true) => ({
@@ -47,7 +47,9 @@ describe("signing out", () => {
   it("stays signed in, keeping everything, when the editor says no", async () => {
     const deps = setup(true, false);
     expect(await signOutAsking({ waiting: 3, ...deps })).toBeUndefined();
-    expect(deps.ask).toHaveBeenCalledWith("3 changes haven’t synced. Sign out anyway?");
+    expect(deps.ask).toHaveBeenCalledWith(
+      "3 changes haven’t synced and will be lost. Sign out anyway?",
+    );
     expect(deps.signOut).not.toHaveBeenCalled();
     expect(deps.forget).not.toHaveBeenCalled();
   });

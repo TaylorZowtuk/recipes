@@ -10,9 +10,9 @@ export function accountMenuItems(isEditor: boolean): AccountMenuItem[] {
     : [settings, { label: "Sign in", to: "/sign-in" }];
 }
 
-// What sign-out asks first while Queued Changes wait to sync.
+// What sign-out asks first while Queued Changes wait to sync, which it discards.
 export const signOutQuestion = (waiting: number) =>
-  `${changeCount(waiting)} ${waiting === 1 ? "hasn’t" : "haven’t"} synced. Sign out anyway?`;
+  `${changeCount(waiting)} ${waiting === 1 ? "hasn’t" : "haven’t"} synced and will be lost. Sign out anyway?`;
 
 // Signs out, asking first while changes wait to sync, and once signed out forgets them and the Week
 // Plans with `forget`. Says whether it signed out, or nothing when the editor chose to stay.
