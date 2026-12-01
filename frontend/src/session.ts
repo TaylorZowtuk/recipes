@@ -173,8 +173,9 @@ function browserStorage(): RoleStorage | undefined {
   }
 }
 
-// The app's one session, loaded once per page load.
-// A failed load is retried when the device comes back online, and when sign-in opens.
+// The app's one session, loaded once per page load, and again when the API refuses a Queued Change
+// for want of an editor (see weeks.ts). A failed load is retried when the device comes back online,
+// and when sign-in opens.
 export const session = createSessionStore({
   api: defaultApi,
   storage: browserStorage(),

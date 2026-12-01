@@ -163,7 +163,11 @@ describe("the queue", () => {
     queue.add(put);
     await queue.flush();
     expect(sent).toEqual([tick, tick]);
-    expect(queue.getSnapshot()).toMatchObject({ changes: [tick, put], signIn: false, dropped: 0 });
+    expect(queue.getSnapshot()).toMatchObject({
+      changes: [tick, put],
+      signIn: false,
+      dropped: null,
+    });
   });
 
   it("asks to sign in on the API's 403, holds the changes until then, and replays after", async () => {
@@ -201,26 +205,39 @@ describe("the queue", () => {
       queue.add(remove);
       await queue.flush();
       expect(sent).toEqual([put, tick, remove]);
-      expect(queue.getSnapshot()).toMatchObject({ changes: [], dropped: 2 });
+      expect(queue.getSnapshot()).toMatchObject({ changes: [], dropped: { count: 2 } });
       queue.dismissDropped();
-      expect(queue.getSnapshot().dropped).toBe(0);
+      expect(queue.getSnapshot().dropped).toBeNull();
     },
   );
 
-  it("keeps the API's reason for the one change it dropped, but not for several or none", async () => {
+  it("tells each replay's drops apart, each with its own count and the API's reason for one", async () => {
     const full = "A week's Grocery List holds at most 200 Extras: remove one first";
-    const { queue } = queueOf([answer(422, { detail: full }), answer(422, { detail: "Gone" })]);
+    const { queue } = queueOf([
+      answer(422, { detail: full }),
+      answer(422, { detail: "Gone" }),
+      answer(404, { detail: "No" }),
+      answer(422, { detail: "Gone" }),
+    ]);
     queue.add(put);
     await queue.flush();
-    expect(queue.getSnapshot()).toMatchObject({ dropped: 1, reason: full });
+    const first = queue.getSnapshot().dropped;
+    expect(first).toEqual({ count: 1, reason: full });
+    // A second batch while the first is still being told: its own count and reason.
     queue.add(remove);
     await queue.flush();
-    expect(queue.getSnapshot()).toMatchObject({ dropped: 2, reason: undefined });
+    expect(queue.getSnapshot().dropped).toEqual({ count: 1, reason: "Gone" });
+    expect(queue.getSnapshot().dropped).not.toBe(first);
+    queue.add(put);
+    queue.add(remove);
+    await queue.flush();
+    expect(queue.getSnapshot().dropped).toEqual({ count: 2, reason: undefined });
     queue.dismissDropped();
+    expect(queue.getSnapshot().dropped).toBeNull();
     const bare = queueOf([answer(400)]).queue;
     bare.add(put);
     await bare.flush();
-    expect(bare.getSnapshot()).toMatchObject({ dropped: 1, reason: undefined });
+    expect(bare.getSnapshot().dropped).toEqual({ count: 1, reason: undefined });
   });
 
   it("hands each saved change's answer to `onSaved`", async () => {
@@ -256,7 +273,7 @@ describe("the queue", () => {
     settle(ok);
     await flushing;
     expect(send).toHaveBeenCalledTimes(1);
-    expect(queue.getSnapshot()).toEqual({ changes: [], signIn: false, dropped: 0 });
+    expect(queue.getSnapshot()).toEqual({ changes: [], signIn: false, dropped: null });
     expect(storage.items.has("plateful.queue")).toBe(false);
   });
 });

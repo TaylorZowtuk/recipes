@@ -63,21 +63,33 @@ export function Shell() {
 // with a link to sign in when the API asked for one. A visitor never queues, so changes waiting on
 // a visitor's device are a lapsed editor's, who is asked to sign in too. An editor's status region
 // stays mounted while empty, taking no room, so screen readers announce it when it fills. Changes the API
-// refused for good are said in a toast, with the API's reason for a single one.
+// refused for good are said in a toast, with the API's reason for a single one. Its height goes in
+// --sync-banner-height, so the account menu below it knows where it starts when the banner wraps.
 function SyncBanner() {
   const editor = useIsEditor();
   const polled = { sync: useSync(), online: useOnline() };
   const status = editor && syncStatus(polled);
-  const { changes, signIn, dropped, reason } = useGroceryQueue();
+  const { changes, signIn, dropped } = useGroceryQueue();
   const waiting = changes.length > 0 && waitingToSync(changes.length);
   const toast = useMemo(
-    () => (dropped ? { text: droppedNotice(dropped, reason) } : null),
-    [dropped, reason],
+    () => (dropped ? { text: droppedNotice(dropped.count, dropped.reason) } : null),
+    [dropped],
   );
+  const shown = editor || !!waiting;
+  const banner = useRef<HTMLParagraphElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a banner shown anew is a new one to watch.
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--sync-banner-height", `${banner.current?.offsetHeight ?? 0}px`),
+    );
+    if (banner.current) observer.observe(banner.current);
+    return () => observer.disconnect();
+  }, [shown]);
   return (
     <>
-      {(editor || waiting) && (
-        <p role="status" className="sync-banner">
+      {shown && (
+        <p ref={banner} role="status" className="sync-banner">
           {status}
           {status && waiting && " "}
           {waiting}

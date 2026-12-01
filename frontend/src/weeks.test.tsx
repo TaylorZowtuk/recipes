@@ -54,6 +54,7 @@ const fake = vi.hoisted(() => {
   const engineListeners = new Set<() => void>();
   const fake = {
     isEditor: true,
+    loads: 0,
     sync: undefined as Sync | undefined,
     live: [] as boolean[],
     GET: (() => {}) as (...args: unknown[]) => unknown,
@@ -71,6 +72,7 @@ const fake = vi.hoisted(() => {
     session: {
       getSnapshot: () => ({ isEditor: fake.isEditor }),
       subscribe: (listener: () => void) => void sessionListeners.add(listener),
+      load: async () => void fake.loads++,
     },
     engine: {
       getSnapshot: () => ({ sync: fake.sync }),
@@ -188,6 +190,19 @@ describe("the app's Week Plans", () => {
     expect(server?.grocery_ticks).toEqual([]);
     expect(shown?.grocery_ticks).toEqual(["c:onion|count:3"]);
     unmount();
+  });
+
+  it("loads the session again when the API asks to sign in, so it loads as a visitor's", async () => {
+    fake.POST = async () => ({
+      error: { detail: "Only an editor can do that" },
+      response: new Response(null, { status: 403 }),
+    });
+    await act(async () => groceryQueue.flush());
+    expect(groceryQueue.getSnapshot()).toMatchObject({ signIn: true });
+    expect(groceryQueue.getSnapshot().changes).toHaveLength(1);
+    expect(fake.loads).toBe(1);
+    await act(async () => groceryQueue.flush());
+    expect(fake.loads).toBe(1);
   });
 
   it("removes the kept weeks once this device is no longer an editor's, but keeps the queue", () => {

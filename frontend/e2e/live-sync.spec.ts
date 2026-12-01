@@ -13,7 +13,7 @@ const MAPLE_SYRUP = "01K7SEED0000000000000000CR";
 // An editor's phone polls only this week and next, as its clock tells, so each test's page clock
 // starts in a week only that test uses. Each test has a slot here, and each project, retry and
 // repeat a block of them, well after the Grocery List spec's weeks.
-const SLOTS = 2;
+const SLOTS = 3;
 const FIRST_MONDAY = Date.UTC(2070, 0, 6);
 const DAY = 86_400_000;
 
@@ -133,4 +133,83 @@ test("two editors tick at once, and each sees the other's tick by the poll", asy
   } finally {
     await other.context().close();
   }
+});
+
+// Stands in for Google Identity Services, as in the sign-in spec: its button signs in as an editor.
+const fakeGoogle = `window.google = { accounts: { id: {
+  initialize(config) { window.__gsi = config; },
+  renderButton(parent) {
+    const button = document.createElement("button");
+    button.textContent = "Sign in with Google";
+    button.onclick = () => window.__gsi.callback({ credential: "fake:editor@example.com" });
+    parent.replaceChildren(button);
+  },
+} } };`;
+
+test("a tick the API refuses once the session ended asks to sign in, and syncs after it", async ({
+  page,
+  context,
+}, testInfo) => {
+  await page.route("https://accounts.google.com/gsi/client", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: fakeGoogle }),
+  );
+  const time = ownMonday(testInfo, 2);
+  const monday = isoDay(time);
+  await editorAt(page, time);
+  await planOats(page, monday);
+  await page.goto(`/week/${monday}/grocery`);
+  await expect(tick(page, "berries")).toHaveAttribute("aria-pressed", "false");
+
+  await context.setOffline(true);
+  await tick(page, "berries").click();
+  // The session ends on the server, as when it expires, while the phone is offline.
+  expect((await page.request.delete("/api/session")).ok(), "end the session").toBe(true);
+  await context.setOffline(false);
+
+  const banner = page.locator(".sync-banner");
+  await banner.getByRole("link", { name: "Sign in to sync them." }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Editor sign-in" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.poll(() => ticksOnServer(page, monday)).toEqual([`c:${BERRIES}|`]);
+  await expect(banner).not.toContainText("waiting to sync");
+});
+
+test("the account menu stops above the tab bar under a banner that wraps", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 360, height: 560 });
+  const signedIn = await page.request.post("/api/session", {
+    data: { credential: "fake:editor@example.com" },
+  });
+  expect(signedIn.ok(), "fake sign-in").toBe(true);
+  // Twelve ticks waiting to sync, whose replay never gets through.
+  await page.route("**/api/weeks/*/ticks", (route) => route.abort("internetdisconnected"));
+  await page.addInitScript(() => {
+    const changes = Array.from({ length: 12 }, (_, i) => ({
+      method: "POST",
+      path: "/api/weeks/2070-01-06/ticks",
+      body: { op: "tick", tick: `x:${i}|` },
+    }));
+    localStorage.setItem("plateful.queue", JSON.stringify({ format: 1, changes }));
+  });
+  await page.goto("/recipes");
+  await context.setOffline(true);
+  const banner = page.locator(".sync-banner");
+  await expect(banner).toHaveText("Offline — ticks will sync later. 12 changes waiting to sync.");
+  const wraps = await banner.evaluate(
+    (p) =>
+      p.getBoundingClientRect().height > 1.5 * Number.parseFloat(getComputedStyle(p).lineHeight),
+  );
+  expect(wraps, "the banner wraps").toBe(true);
+
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const { menuLimit, tabBarTop } = await page.locator(".account-menu").evaluate((menu) => ({
+    menuLimit:
+      menu.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(menu).maxHeight),
+    tabBarTop: document.querySelector(".places")?.getBoundingClientRect().top ?? 0,
+  }));
+  expect(menuLimit).toBeLessThanOrEqual(tabBarTop);
 });

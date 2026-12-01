@@ -70,6 +70,16 @@ session.subscribe(() => {
   wasEditor = isEditor;
 });
 
+// A replay the API refused for want of an editor means the session ended on the server, while this
+// device still holds the editor's role. So the session loads again, as a visitor's, which offers
+// sign-in.
+let askedToSignIn = groceryQueue.getSnapshot().signIn;
+groceryQueue.subscribe(() => {
+  const { signIn } = groceryQueue.getSnapshot();
+  if (signIn && !askedToSignIn) void session.load();
+  askedToSignIn = signIn;
+});
+
 // Each poll reports the watched weeks' versions; a week that moved on another phone is read again.
 // A poll that answered with editing open replays the queue.
 let polled = engine.getSnapshot().sync;
