@@ -304,6 +304,19 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await expect(add).toBeEnabled();
   await expect(actions(page, "paper towels")).toBeEnabled();
   await context.setOffline(false);
+
+  // While Plateful updates, the note says what still works, as offline.
+  await page.route("**/api/sync*", async (route) => {
+    const sync = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...sync, read_only: "updating" } });
+  });
+  await page.reload();
+  await expect(
+    page.getByText(
+      "Editing is paused while Plateful updates. Ticks and added items sync later; the rest waits until it’s done.",
+    ),
+  ).toBeVisible();
+  await expect(add).toBeEnabled();
 });
 
 test("the add field keeps focus through each Extra added with Enter", async ({

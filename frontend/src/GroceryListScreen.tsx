@@ -46,6 +46,8 @@ type StoreCategory = KitchenSettings["store_categories"][number];
 const UNDONE = "Undone.";
 const OFFLINE =
   "You’re offline. Ticks and added items sync later; the rest waits until you’re back.";
+const PAUSED_LIST =
+  "Editing is paused while Plateful updates. Ticks and added items sync later; the rest waits until it’s done.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor
@@ -275,7 +277,9 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
           status={status}
         />
       )}
-      {list && blocked && <p className="screen-note">{blocked === "offline" ? OFFLINE : PAUSED}</p>}
+      {list && blocked && (
+        <p className="screen-note">{blocked === "offline" ? OFFLINE : PAUSED_LIST}</p>
+      )}
       {list && loaded && (planned.size > 0 || Object.keys(extras).length > 0) && (
         <AddExtra
           categories={categories}
