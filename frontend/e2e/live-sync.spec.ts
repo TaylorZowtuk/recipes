@@ -200,11 +200,13 @@ test("a change the API refuses for good says so in a toast below the screen's ow
     .filter({ hasText: `1 offline change couldn’t be saved: ${reason}.` });
   await expect(removed).toBeVisible();
   await expect(dropped).toBeVisible();
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-  const [above, below] = await Promise.all([removed.boundingBox(), dropped.boundingBox()]);
-  expect(above && below, "both toasts have a box").toBeTruthy();
-  if (!above || !below) return;
-  expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+  // The screen's toast moves up once Shell's ResizeObserver reports the dropped toast's height.
+  await expect(async () => {
+    const [above, below] = await Promise.all([removed.boundingBox(), dropped.boundingBox()]);
+    expect(above && below, "both toasts have a box").toBeTruthy();
+    if (!above || !below) return;
+    expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+  }).toPass();
 });
 
 test("the account menu stops above the tab bar under a banner that wraps", async ({

@@ -124,7 +124,8 @@ function weekRefusal(
 // A server plan merged into the held one. A plan carries two versions that move apart: the days
 // are taken at the newer `version`, the ticks and Extras at the newer `grocery_version`, as reads,
 // writes and sends can answer in any order. At the same version the server's days are taken; at the
-// same grocery version the held ticks and Extras stay, as a send has drawn its change on them.
+// same grocery version the held ticks and Extras stay: every tick and Extra write answers with the
+// whole item at its new grocery version, so a held copy at that version already shows the change.
 function merged(held: WeekPlan | undefined, plan: WeekPlan): WeekPlan {
   if (!held) return plan;
   const days = held.version > plan.version ? held : plan;
