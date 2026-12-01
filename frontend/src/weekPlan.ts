@@ -5,7 +5,9 @@ import type {
   GroceryTick,
   WeekOperation,
   WeekPlan,
+  WeekVersions,
 } from "./api/client";
+import { SCHEMA_VERSION } from "./schemaVersion";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";
 import {
@@ -157,19 +159,57 @@ export type WeekState = { plan?: WeekPlan; failed: boolean; writing: boolean };
 
 const UNKNOWN: WeekState = { failed: false, writing: false };
 
-// The weeks read in this session, in memory only, shared so a card, the day sheet and the Week tab
-// agree. One write at a time per week, at the version last read, so a rapid second tap can't go out
-// stale. `clear` ends the session's weeks: nothing in flight can bring them back. `onGone` hears of
-// a write refused for naming what no longer exists.
-export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () => void) {
+export type WeekStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+// The plans as last read or written, by Monday, so an offline cold start still shows them. Kept
+// apart from the Cache API, which a schema change wipes; a plan of another schema is dropped instead.
+const KEY = "plateful.weeks";
+const FORMAT = 1;
+
+function readPlans(storage: WeekStorage | undefined): Map<string, WeekState> {
   const weeks = new Map<string, WeekState>();
+  try {
+    const value = JSON.parse(storage?.getItem(KEY) ?? "null");
+    if (value?.format !== FORMAT) return weeks;
+    for (const [monday, plan] of Object.entries<WeekPlan>(value.plans))
+      if (plan.schema_version === SCHEMA_VERSION) weeks.set(monday, { ...UNKNOWN, plan });
+  } catch {
+    // Unreadable or blocked storage: nothing kept.
+  }
+  return weeks;
+}
+
+function writePlans(storage: WeekStorage | undefined, weeks: Map<string, WeekState>) {
+  const plans = Object.fromEntries(
+    [...weeks].flatMap(([monday, { plan }]) => (plan ? [[monday, plan]] : [])),
+  );
+  try {
+    storage?.setItem(KEY, JSON.stringify({ format: FORMAT, plans }));
+  } catch {
+    // Storage is a convenience: without it the weeks last as long as the page.
+  }
+}
+
+// The weeks this device knows, shared so a card, the day sheet and the Week tab agree, and kept in
+// `storage` so they outlast a reload. `plan` is always the server's copy as last read or written.
+// One write at a time per week, at the version last read, so a rapid second tap can't go out stale.
+// `clear` ends the session's weeks, the kept ones included: nothing in flight can bring them back.
+// `onGone` hears of a write refused for naming what no longer exists.
+export function createWeekStore(
+  api: ReturnType<typeof createApi>,
+  onGone: () => void,
+  storage?: WeekStorage,
+) {
+  const weeks = readPlans(storage);
   const reads = new Map<string, Promise<boolean>>();
   const listeners = new Set<() => void>();
   let session = 0;
 
   const week = (monday: string) => weeks.get(monday) ?? UNKNOWN;
   const update = (monday: string, change: Partial<WeekState>) => {
-    weeks.set(monday, { ...week(monday), ...change });
+    const held = week(monday);
+    weeks.set(monday, { ...held, ...change });
+    if (week(monday).plan !== held.plan) writePlans(storage, weeks);
     for (const listener of listeners) listener();
   };
 
@@ -296,9 +336,20 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
       (held, answer) => applyExtra(held, answer, id, null),
     );
 
+  // Refetches each watched week whose plan or grocery version, as polled, isn't the held copy's,
+  // and loads one not held yet.
+  function refetchMoved(watched: Record<string, WeekVersions>) {
+    for (const [monday, polled] of Object.entries(watched)) {
+      const plan = week(monday).plan;
+      if (plan?.version !== polled.version || plan.grocery_version !== polled.grocery_version)
+        void load(monday);
+    }
+  }
+
   return {
     week,
     load,
+    refetchMoved,
     write,
     tick,
     putExtra,
@@ -311,6 +362,11 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
       session++;
       weeks.clear();
       reads.clear();
+      try {
+        storage?.removeItem(KEY);
+      } catch {
+        // Blocked storage kept nothing.
+      }
       for (const listener of listeners) listener();
     },
   };

@@ -7,22 +7,62 @@ import {
   type WeekOperation,
   type WeekPlan,
 } from "./api/client";
-import { forgetCollection, type Loaded, useCollection } from "./collection";
+import { engine, forgetCollection, type Loaded, useCollection } from "./collection";
 import { createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
 import { changeIngredient as changeHouseholdIngredient } from "./kitchenSettings";
 import { useEditBlock } from "./RecipeFields";
 import { session } from "./session";
 import type { ToastMessage } from "./Toast";
 import { isoDate } from "./weekDates";
-import { createWeekStore, noticedWrite, type WeekWrite, writeToast } from "./weekPlan";
+import {
+  createWeekStore,
+  noticedWrite,
+  type WeekStorage,
+  type WeekWrite,
+  writeToast,
+} from "./weekPlan";
 
-// The app's one week store. Week Plans are private to the household's editors, so nothing read
-// here outlives the session. A write that names a missing recipe means this device's Collection is
-// out of date, so it's forgotten and the picker drops the recipe.
-const weeks = createWeekStore(api, forgetCollection);
+function browserStorage(): WeekStorage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+// The app's one week store, kept on the device so an offline cold start shows the weeks last seen.
+// A write that names a missing recipe means this device's Collection is out of date, so it's
+// forgotten and the picker drops the recipe.
+const weeks = createWeekStore(api, forgetCollection, browserStorage());
+
+/** Forgets every Week Plan this device holds, the kept ones too, as at sign-out. */
+export const clearWeekPlans = () => weeks.clear();
+
+// Week Plans are private to the household's editors, so they go once this device isn't one: on
+// sign-out, or a session that loads as a visitor's. Until the session loads, the role is the one
+// remembered from last time, so an editor's kept weeks survive a cold start, offline included.
 session.subscribe(() => {
-  if (!session.getSnapshot().isEditor) weeks.clear();
+  if (!session.getSnapshot().isEditor) clearWeekPlans();
 });
+
+// Each poll reports the watched weeks' versions; a week that moved on another phone is read again.
+let polled = engine.getSnapshot().sync;
+engine.subscribe(() => {
+  const { sync } = engine.getSnapshot();
+  if (sync === polled) return;
+  polled = sync;
+  if (sync?.weeks) weeks.refetchMoved(sync.weeks);
+});
+
+// While an editor has the Week or Grocery List tab shown, polls every 3 s so the other phone's
+// changes and ticks show within seconds.
+function useLivePoll(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    engine.live(true);
+    return () => engine.live(false);
+  }, [on]);
+}
 
 // The device's local day, which moves on when the window comes back after midnight.
 export function useToday(): string {
@@ -75,7 +115,9 @@ const noop = () => {};
 // The week a screen shows and edits: the household's, or a visitor's Demo. Both run every time, so
 // hooks keep their order, and the Demo must match the household's shape. A Demo lives on this
 // device, so it's never blocked while offline or paused, and only its Collection can fail to load.
+// Only the Week and Grocery List tabs show one, so the household's polls every 3 s while shown.
 export function useWeekSource(monday: string, demo: boolean) {
+  useLivePoll(!demo);
   const collection = useCollection();
   const household = {
     ...useWeek(demo ? null : monday),

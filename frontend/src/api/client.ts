@@ -32,6 +32,7 @@ export type KitchenSettings = components["schemas"]["KitchenSettings"];
 export type StoreCategoryOperation =
   components["schemas"]["KitchenSettingsEdit"]["operations"][number];
 export type WeekPlan = components["schemas"]["WeekPlan"];
+export type WeekVersions = components["schemas"]["WeekVersions"];
 export type WeekPlanEntry = components["schemas"]["WeekPlanEntry"];
 export type WeekOperation = components["schemas"]["WeekPlanEdit"]["operations"][number];
 export type GroceryTick = components["schemas"]["GroceryTick"];

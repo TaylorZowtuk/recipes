@@ -675,3 +675,129 @@ describe("the week store", () => {
     });
   });
 });
+
+describe("watched weeks", () => {
+  const NEXT = "2026-11-09";
+  const versions = (version: number, grocery_version: number) => ({ version, grocery_version });
+
+  it("refetches a held week once its version or grocery version moves, and not before", async () => {
+    const { store, GET } = await loaded(plan(4));
+    GET.mockClear();
+    store.refetchMoved({ [MONDAY]: versions(4, 0) });
+    expect(GET).not.toHaveBeenCalled();
+
+    GET.mockResolvedValueOnce(
+      ok({ ...plan(4), grocery_ticks: ["c:garlic|count:2"], grocery_version: 1 }),
+    );
+    store.refetchMoved({ [MONDAY]: versions(4, 1) });
+    await vi.waitFor(() => expect(store.week(MONDAY).plan?.grocery_ticks).toHaveLength(1));
+
+    GET.mockResolvedValueOnce(ok({ ...plan(5, { 2: [entry("a")] }), grocery_version: 1 }));
+    store.refetchMoved({ [MONDAY]: versions(5, 1) });
+    await vi.waitFor(() => expect(store.week(MONDAY).plan?.version).toBe(5));
+    expect(GET).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads a watched week it doesn't hold yet", async () => {
+    const { GET, api } = fakeApi();
+    const store = createWeekStore(api, () => {});
+    GET.mockResolvedValue(ok(plan(0)));
+    store.refetchMoved({ [MONDAY]: versions(0, 0), [NEXT]: versions(0, 0) });
+    expect(GET).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Week Plans kept on the device", () => {
+  function memoryStorage() {
+    const items = new Map<string, string>();
+    return {
+      items,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+  }
+
+  it("starts a new store, as after a reload, with the plans read and the ticks written", async () => {
+    const storage = memoryStorage();
+    const fake = fakeApi();
+    const store = createWeekStore(fake.api, () => {}, storage);
+    fake.GET.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
+    await store.load(MONDAY);
+    fake.POST.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
+    await store.tick(MONDAY, { op: "tick", tick: "c:garlic|count:2" });
+
+    const reloaded = createWeekStore(fakeApi().api, () => {}, storage);
+    expect(reloaded.week(MONDAY)).toMatchObject({
+      failed: false,
+      writing: false,
+      plan: { version: 4, grocery_ticks: ["c:garlic|count:2"] },
+    });
+    expect(reloaded.week(MONDAY).plan?.days[0]).toHaveLength(1);
+  });
+
+  it("keeps a viewed week's plan when the reload after a cold start fails", async () => {
+    const storage = memoryStorage();
+    const first = await (async () => {
+      const fake = fakeApi();
+      const store = createWeekStore(fake.api, () => {}, storage);
+      fake.GET.mockResolvedValueOnce(ok(plan(3)));
+      await store.load("2026-10-05");
+      return store;
+    })();
+    expect(first.week("2026-10-05").plan).toBeDefined();
+    const offline = fakeApi();
+    offline.GET.mockRejectedValue(new TypeError("offline"));
+    const reloaded = createWeekStore(offline.api, () => {}, storage);
+    await reloaded.load("2026-10-05");
+    expect(reloaded.week("2026-10-05")).toMatchObject({ failed: true, plan: { version: 3 } });
+  });
+
+  it("ignores what another format or schema version kept, and unreadable storage", () => {
+    const storage = memoryStorage();
+    storage.items.set(
+      "plateful.weeks",
+      JSON.stringify({ format: 0, plans: { [MONDAY]: plan(4) } }),
+    );
+    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    const otherSchema = { ...plan(4), schema_version: 999 };
+    storage.items.set(
+      "plateful.weeks",
+      JSON.stringify({ format: 1, plans: { [MONDAY]: otherSchema } }),
+    );
+    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    storage.items.set("plateful.weeks", "{not json");
+    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+  });
+
+  it("still works in memory when storage throws", async () => {
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    const fake = fakeApi();
+    const store = createWeekStore(fake.api, () => {}, broken);
+    fake.GET.mockResolvedValueOnce(ok(plan(4)));
+    await store.load(MONDAY);
+    expect(store.week(MONDAY).plan?.version).toBe(4);
+    store.clear();
+  });
+
+  it("removes them on clear", async () => {
+    const storage = memoryStorage();
+    const fake = fakeApi();
+    const store = createWeekStore(fake.api, () => {}, storage);
+    fake.GET.mockResolvedValueOnce(ok(plan(4)));
+    await store.load(MONDAY);
+    store.clear();
+    expect(storage.items.has("plateful.weeks")).toBe(false);
+    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+  });
+});

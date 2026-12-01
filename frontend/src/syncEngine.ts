@@ -31,6 +31,8 @@ export class NotFound extends Error {}
 export class NotAvailableOffline extends Error {}
 
 const MINUTE = 60_000;
+// While the Week or Grocery List tab is shown, so another phone's ticks show within seconds.
+const LIVE = 3_000;
 const MIN_GAP = 5_000;
 const IDLE = 5 * MINUTE;
 const INTERACTIONS = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"];
@@ -52,6 +54,7 @@ export function createSyncEngine({
   persist,
   onSchemaChange,
   storage,
+  watched = () => [],
   photoCap = 200 * 1024 * 1024,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: {
@@ -66,6 +69,8 @@ export function createSyncEngine({
   onSchemaChange: (sync: Sync) => Promise<boolean>;
   /** Where the full-size photos' recency and sizes are kept. */
   storage?: Pick<Storage, "getItem" | "setItem">;
+  /** The Mondays of the Week Plans each poll asks after. */
+  watched?: () => string[];
   photoCap?: number;
   /** Waits out the gap between prefetch requests. */
   sleep?: (ms: number) => Promise<void>;
@@ -88,6 +93,8 @@ export function createSyncEngine({
   let nextPrefetchAt = 0;
   let hidden = () => false;
   const shown = new Set<() => void>();
+  let live = false;
+  let reschedule = () => {};
 
   async function request(path: string): Promise<Response> {
     let response: Response;
@@ -125,7 +132,9 @@ export function createSyncEngine({
   async function fetchSync(): Promise<Sync> {
     let sync: Sync;
     try {
-      sync = await (await request("/api/sync")).json();
+      const weeks = watched().map((monday) => ["weeks", monday]);
+      const path = weeks.length ? `/api/sync?${new URLSearchParams(weeks)}` : "/api/sync";
+      sync = await (await request(path)).json();
     } catch (error) {
       update({ sync: null });
       throw error;
@@ -335,23 +344,26 @@ export function createSyncEngine({
     let lastInteraction = Date.now();
     let backedOff = false;
 
-    // Every 60 s while visible, every 5 minutes after 5 minutes without an interaction, and
-    // never while hidden.
+    // Every 3 s while live, and every 60 s elsewhere, while visible. After 5 minutes without an
+    // interaction, every 60 s while live and every 5 minutes elsewhere. Never while hidden.
     const schedule = () => {
       clearTimeout(timer);
       if (doc.hidden) return;
       backedOff = Date.now() - lastInteraction >= IDLE;
-      const wait = lastPoll + (backedOff ? IDLE : MINUTE) - Date.now();
-      timer = setTimeout(tick, Math.max(0, wait));
+      const every = live ? (backedOff ? MINUTE : LIVE) : backedOff ? IDLE : MINUTE;
+      timer = setTimeout(due, Math.max(0, lastPoll + every - Date.now()));
+    };
+    const due = () => {
+      if (doc.hidden) return schedule();
+      lastPoll = Date.now();
+      poll().catch(() => {});
+      schedule();
     };
     // Coming back fires visibilitychange and focus together, so a tick just after a poll skips,
     // unless the network just came back: the poll before it likely failed.
     const tick = (event?: Event) => {
-      if (doc.hidden) return schedule();
       if (event?.type !== "online" && Date.now() - lastPoll < MIN_GAP) return schedule();
-      lastPoll = Date.now();
-      poll().catch(() => {});
-      schedule();
+      due();
     };
     const interacted = () => {
       lastInteraction = Date.now();
@@ -367,6 +379,7 @@ export function createSyncEngine({
       tick();
     };
     hidden = () => doc.hidden;
+    reschedule = schedule;
 
     doc.addEventListener("visibilitychange", visibility);
     win.addEventListener("focus", tick);
@@ -377,6 +390,7 @@ export function createSyncEngine({
     return () => {
       clearTimeout(timer);
       hidden = () => false;
+      reschedule = () => {};
       resume();
       doc.removeEventListener("visibilitychange", visibility);
       win.removeEventListener("focus", tick);
@@ -406,6 +420,11 @@ export function createSyncEngine({
       await openPhoto(imageUrl(card.preview.image_id));
     },
     start,
+    /** Whether the Week or Grocery List tab is shown to an editor, which polls every 3 s. */
+    live(on: boolean) {
+      live = on;
+      reschedule();
+    },
   };
 }
 

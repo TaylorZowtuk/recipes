@@ -83,12 +83,35 @@ describe("signing in", () => {
   });
 });
 
+describe("watched weeks", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    role.set(false);
+  });
+
+  it("asks after this week and next for an editor, and after no week for a visitor", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 2, 12));
+    const polls: string[] = [];
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.startsWith("/api/sync")) polls.push(path);
+      return new Response(null, { status: 500 });
+    });
+    role.set(true);
+    await engine.poll().catch(() => {});
+    role.set(false);
+    await engine.poll().catch(() => {});
+    expect(polls).toEqual(["/api/sync?weeks=2026-11-30&weeks=2026-12-07", "/api/sync"]);
+  });
+});
+
 describe("reloadCollection", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("counts a bundle the API redirected to a newer version as reloaded", async () => {
     vi.stubGlobal("fetch", async (path: string) => {
-      if (path === "/api/sync")
+      if (path.split("?")[0] === "/api/sync")
         return Response.json({ collection_version: 20, schema_version: SCHEMA_VERSION });
       if (path === "/api/v/collection/20") {
         // Another device wrote between the poll and the bundle, so the API redirected to 21.
