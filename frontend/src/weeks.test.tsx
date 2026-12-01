@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sync, WeekPlan } from "./api/client";
 
 const KEPT = "2026-11-23";
@@ -53,10 +53,12 @@ const fake = vi.hoisted(() => {
     sync: undefined as Sync | undefined,
     live: [] as boolean[],
     GET: (() => {}) as (...args: unknown[]) => unknown,
-    POST: (async () => {
+    // Offline, as at start: every send fails.
+    offline: async () => {
       fake.started++;
       throw new TypeError("offline");
-    }) as (...args: unknown[]) => unknown,
+    },
+    POST: (() => {}) as (...args: unknown[]) => unknown,
     setEditor(isEditor: boolean) {
       fake.isEditor = isEditor;
       for (const listener of sessionListeners) listener();
@@ -76,6 +78,7 @@ const fake = vi.hoisted(() => {
       live: (on: boolean) => void fake.live.push(on),
     },
   };
+  fake.POST = fake.offline;
   return fake;
 });
 vi.mock("./session", () => ({ session: fake.session }));
@@ -93,6 +96,7 @@ vi.mock("./api/client", () => ({
 vi.mock("./RecipeFields", () => ({ useEditBlock: () => null }));
 vi.mock("./kitchenSettings", () => ({ changeIngredient: async () => ({}) }));
 
+import type { QueueSnapshot } from "./groceryQueue";
 import { forgetSignedOut, groceryQueue, useWeek, useWeekSource } from "./weeks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,6 +107,24 @@ function mounted(Component: () => null) {
   return () => act(() => root.unmount());
 }
 
+const onion = { monday: KEPT, tick: { op: "tick", tick: "c:onion|count:3" } } as const;
+
+// The onion tick queued while every send fails, so it waits.
+async function queuedOffline() {
+  fake.POST = fake.offline;
+  await act(async () => groceryQueue.add(onion));
+}
+
+// Has POST save each tick, and gives back the ticks it sent.
+function saving() {
+  const sent: unknown[] = [];
+  fake.POST = async (_path, init) => {
+    sent.push((init as { body: unknown }).body);
+    return { data: plan(KEPT, 2), response: new Response() };
+  };
+  return sent;
+}
+
 const sync = (weeks: Sync["weeks"]): Sync => ({
   collection_version: 1,
   schema_version: 1,
@@ -111,13 +133,24 @@ const sync = (weeks: Sync["weeks"]): Sync => ({
 });
 
 describe("the app's Week Plans", () => {
+  // The queue as the replay at start left it, before any test clears it.
+  let atStart: QueueSnapshot;
+  beforeAll(async () => {
+    await vi.waitFor(() => expect(groceryQueue.getSnapshot().stalled).toBe(true));
+    atStart = groceryQueue.getSnapshot();
+  });
+  // Each test starts with nothing queued and every send failing, so it can run alone.
+  beforeEach(() => {
+    groceryQueue.clear();
+    fake.POST = fake.offline;
+  });
   afterEach(() => {
     fake.live = [];
   });
 
   it("replays the kept queue at start", () => {
     expect(fake.started).toBe(1);
-    expect(groceryQueue.getSnapshot()).toMatchObject({
+    expect(atStart).toMatchObject({
       changes: [{ monday: KEPT }],
       stalled: true,
     });
@@ -183,7 +216,8 @@ describe("the app's Week Plans", () => {
     expect(fake.live).toEqual([]);
   });
 
-  it("draws a change waiting to sync on top of the server's Week Plan", () => {
+  it("draws a change waiting to sync on top of the server's Week Plan", async () => {
+    await queuedOffline();
     let server: WeekPlan | undefined;
     let shown: WeekPlan | undefined;
     const unmount = mounted(() => {
@@ -191,8 +225,8 @@ describe("the app's Week Plans", () => {
       shown = useWeekSource(KEPT, false).plan;
       return null;
     });
-    expect(server?.grocery_ticks).toEqual([]);
-    expect(shown?.grocery_ticks).toEqual(["c:onion|count:3"]);
+    expect(server?.grocery_ticks).not.toContain("c:onion|count:3");
+    expect(shown?.grocery_ticks).toEqual([...(server?.grocery_ticks ?? []), "c:onion|count:3"]);
     unmount();
   });
 
@@ -201,7 +235,7 @@ describe("the app's Week Plans", () => {
       error: { detail: "Only an editor can do that" },
       response: new Response(null, { status: 403 }),
     });
-    await act(async () => groceryQueue.flush());
+    await act(async () => groceryQueue.add(onion));
     expect(groceryQueue.getSnapshot()).toMatchObject({ signIn: true });
     expect(groceryQueue.getSnapshot().changes).toHaveLength(1);
     expect(fake.loads).toBe(1);
@@ -209,7 +243,8 @@ describe("the app's Week Plans", () => {
     expect(fake.loads).toBe(1);
   });
 
-  it("removes the kept weeks once this device is no longer an editor's, but keeps the queue", () => {
+  it("removes the kept weeks once this device is no longer an editor's, but keeps the queue", async () => {
+    await queuedOffline();
     expect(localStorage.getItem("plateful.weeks")).not.toBeNull();
     fake.setEditor(false);
     expect(localStorage.getItem("plateful.weeks")).toBeNull();
@@ -218,22 +253,16 @@ describe("the app's Week Plans", () => {
   });
 
   it("replays the queue once an editor signs in", async () => {
-    const sent: unknown[] = [];
-    fake.POST = async (_path, init) => {
-      sent.push((init as { body: unknown }).body);
-      return { data: plan(KEPT, 2), response: new Response() };
-    };
+    fake.setEditor(false);
+    await queuedOffline();
+    const sent = saving();
     await act(async () => fake.setEditor(true));
     await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
     expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
   });
 
   it("forgets the Queued Changes and the kept weeks at sign-out", async () => {
-    fake.POST = async () => {
-      throw new TypeError("offline");
-    };
-    groceryQueue.add({ monday: KEPT, tick: { op: "tick", tick: "c:onion|count:3" } });
-    await act(async () => groceryQueue.flush());
+    await queuedOffline();
     expect(localStorage.getItem("plateful.queue")).not.toBeNull();
     // Signing out ends the session first, then forgets.
     fake.setEditor(false);
@@ -245,19 +274,19 @@ describe("the app's Week Plans", () => {
 
   it("replays the queue after a poll with editing open, and not in a read-only mode", async () => {
     await act(async () => fake.setEditor(true));
-    const sent: unknown[] = [];
-    fake.POST = async () => {
-      throw new TypeError("offline");
-    };
-    groceryQueue.add({ monday: KEPT, tick: { op: "tick", tick: "c:onion|count:3" } });
-    await act(async () => groceryQueue.flush());
-    fake.POST = async (_path, init) => {
-      sent.push((init as { body: unknown }).body);
-      return { data: plan(KEPT, 2), response: new Response() };
-    };
+    await queuedOffline();
+    const sent = saving();
     await act(async () => fake.poll({ ...sync({}), read_only: "updating" }));
     expect(sent).toEqual([]);
     await act(async () => fake.poll(sync({})));
+    await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
+    expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
+  });
+
+  it("replays the queue once the device is back online", async () => {
+    await queuedOffline();
+    const sent = saving();
+    await act(async () => void window.dispatchEvent(new Event("online")));
     await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
     expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
   });
