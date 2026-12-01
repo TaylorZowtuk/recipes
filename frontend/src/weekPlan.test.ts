@@ -56,8 +56,9 @@ type Answer = { data?: WeekPlan; error?: unknown; response: Response };
 function fakeApi() {
   const GET = vi.fn<() => Promise<Answer>>();
   const PATCH = vi.fn<(path: string, init: { body: unknown }) => Promise<Answer>>();
-  const POST = vi.fn<(path: string, init: { body: unknown }) => Promise<Answer>>();
-  type Init = { params: { path: { extra_id: string } }; body?: unknown };
+  const POST =
+    vi.fn<(path: string, init: { body: unknown; signal?: AbortSignal }) => Promise<Answer>>();
+  type Init = { params: { path: { extra_id: string } }; body?: unknown; signal?: AbortSignal };
   const PUT = vi.fn<(path: string, init: Init) => Promise<Answer>>();
   const DELETE = vi.fn<(path: string, init: Init) => Promise<Answer>>();
   return {
@@ -549,7 +550,9 @@ describe("the week store", () => {
       const read = later<Answer>();
       GET.mockReturnValueOnce(read.promise);
       const reading = store.load(MONDAY);
-      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }));
+      POST.mockResolvedValueOnce(
+        ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }),
+      );
       await store.send(ticked(tick));
       read.settle(ok(plan(5)));
       await reading;
@@ -587,6 +590,23 @@ describe("the week store", () => {
       answer.settle(ok(plan(5)));
       await writing;
       expect(store.week(MONDAY).plan).toMatchObject({ version: 5, grocery_extras: { e1: oil } });
+    });
+
+    it("gives up on a request that doesn't answer in time, as when offline", async () => {
+      const { store, POST, PUT, DELETE } = await loaded(plan(4));
+      // The timeout's signal, already fired, so each request fails the way a timed-out one does.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+      const hung = async (_path: string, { signal }: { signal?: AbortSignal }) => {
+        if (signal?.aborted) throw signal.reason;
+        return new Promise<Answer>(() => {});
+      };
+      POST.mockImplementationOnce(hung);
+      PUT.mockImplementationOnce(hung);
+      DELETE.mockImplementationOnce(hung);
+      expect(await store.send(ticked(tick))).toBeUndefined();
+      expect(await store.send(extra("e1", oil))).toBeUndefined();
+      expect(await store.send(extra("e1", null))).toBeUndefined();
+      vi.restoreAllMocks();
     });
 
     it("gives back a refusal untouched, keeping the plan, and nothing when offline", async () => {

@@ -31,6 +31,9 @@ export const STILL_SAVING = "Still saving. Tap again in a moment.";
 // How long a week stays busy after a save. The save moves what's on screen, so the second tap of a
 // double-tap would otherwise land on the next entry, or take back what the first placed.
 const SETTLE_MS = 300;
+// How long a Queued Change's request may take before it counts as failed, to retry later, so one
+// that never answers can't hold up the queue.
+const SEND_TIMEOUT_MS = 15_000;
 
 // The days a recipe is planned for, as a card shows them: "✓ Wed, Fri".
 export function plannedLabel(plan: WeekPlan | undefined, recipeId: string): string | undefined {
@@ -267,18 +270,21 @@ export function createWeekStore(
     return outcome;
   }
 
-  // Sends a Queued Change and gives back the API's answer, or nothing when the network failed. A
-  // tick or an Extra is atomic and at no version, so it neither waits for nor holds up a plan
-  // write. Once saved, the change is applied to the held plan merged with the answer.
+  // Sends a Queued Change and gives back the API's answer, or nothing when the network failed or
+  // it took too long. A tick or an Extra is atomic and at no version, so it neither waits for nor
+  // holds up a plan write. Once saved, the change is applied to the held plan, merged with the
+  // answer.
   async function send(change: QueuedChange): Promise<Answer<WeekPlan> | undefined> {
     const { monday } = change;
     const began = session;
     let answer: Answer<WeekPlan>;
     try {
+      const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
       if ("tick" in change)
         answer = await api.POST("/api/weeks/{monday}/ticks", {
           params: { path: { monday } },
           body: change.tick,
+          signal,
         });
       else {
         const path = { monday, extra_id: change.extraId };
@@ -286,8 +292,9 @@ export function createWeekStore(
           ? await api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
               params: { path },
               body: change.extra,
+              signal,
             })
-          : await api.DELETE("/api/weeks/{monday}/extras/{extra_id}", { params: { path } });
+          : await api.DELETE("/api/weeks/{monday}/extras/{extra_id}", { params: { path }, signal });
       }
     } catch {
       return undefined;
