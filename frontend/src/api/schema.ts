@@ -2950,7 +2950,7 @@ export interface components {
             schema_version: number;
             /** Weeks */
             weeks: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["WeekVersions"];
             } | null;
         };
         /**
@@ -3114,7 +3114,8 @@ export interface components {
         /**
          * WeekPlan
          * @description A Monday-to-Sunday week, one list of entries per day. `version` counts plan writes, from 0
-         *     for a week with no item. Grocery ticks and Extras change without moving it.
+         *     for a week with no item. Grocery ticks and Extras change without moving it, and move
+         *     `grocery_version` instead, so a phone notices them without a plan write ever conflicting.
          */
         WeekPlan: {
             /** Days */
@@ -3131,6 +3132,11 @@ export interface components {
              * @default []
              */
             grocery_ticks: string[];
+            /**
+             * Grocery Version
+             * @default 0
+             */
+            grocery_version: number;
             /** Schema Version */
             schema_version: number;
             /** Version */
@@ -3163,6 +3169,17 @@ export interface components {
             recipe_id: string;
             /** Recipe Title */
             recipe_title: string;
+        };
+        /**
+         * WeekVersions
+         * @description What sync reports of a watched week: its plan's `version` and its `grocery_version`, both 0
+         *     for a week with no item.
+         */
+        WeekVersions: {
+            /** Grocery Version */
+            grocery_version: number;
+            /** Version */
+            version: number;
         };
         /**
          * Wording
