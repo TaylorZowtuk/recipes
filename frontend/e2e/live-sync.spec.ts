@@ -187,9 +187,8 @@ test("the account menu stops above the tab bar under a banner that wraps", async
   await page.route("**/api/weeks/*/ticks", (route) => route.abort("internetdisconnected"));
   await page.addInitScript(() => {
     const changes = Array.from({ length: 12 }, (_, i) => ({
-      method: "POST",
-      path: "/api/weeks/2070-01-06/ticks",
-      body: { op: "tick", tick: `x:${i}|` },
+      monday: "2070-01-06",
+      tick: { op: "tick", tick: `x:${i}|` },
     }));
     localStorage.setItem("plateful.queue", JSON.stringify({ format: 1, changes }));
   });

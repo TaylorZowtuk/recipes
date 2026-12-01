@@ -40,8 +40,8 @@ const weeks = createWeekStore(api, forgetCollection, browserStorage());
 /** Forgets every Week Plan this device holds, the kept ones too, as at sign-out. */
 export const clearWeekPlans = () => weeks.clear();
 
-// The editor's ticks and Extras waiting to sync, kept on the device. Each one saved goes into its
-// week as the API answered it.
+// The editor's ticks and Extras waiting to sync, kept on the device. `weeks.send` applies each one
+// saved to its week.
 export const groceryQueue = createGroceryQueue({
   send: weeks.send,
   storage: browserStorage(),

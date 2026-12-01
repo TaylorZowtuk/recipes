@@ -3,36 +3,12 @@ import { withChange } from "./weekPlan";
 import { type Answer, refusalMessage, replayOutcome } from "./writeOutcome";
 
 // A Grocery Item's tick or untick, or an Extra put (`extra`) or removed (`extra` null), on one
-// week, waiting for the API to take it. Every other edit is versioned, so it's never queued.
+// week, waiting for the API to take it. Every other edit is versioned, so it's never queued. It's
+// kept on the device as it is: plain data, which a queue built before a schema change still reads.
 export type QueuedChange = { monday: string } & (
   | { tick: GroceryTick }
   | { extraId: string; extra: GroceryExtra | null }
 );
-
-// A Queued Change as kept on the device: the plain request the API is sent, so a queue built
-// before a schema change still reads and replays against the new API.
-export type StoredChange = { method: string; path: string; body?: unknown };
-
-const weekPath = (monday: string) => `/api/weeks/${monday}`;
-const PATH = /^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/(?:ticks|extras\/([^/]+))$/;
-
-export function toStored(change: QueuedChange): StoredChange {
-  if ("tick" in change)
-    return { method: "POST", path: `${weekPath(change.monday)}/ticks`, body: change.tick };
-  const path = `${weekPath(change.monday)}/extras/${encodeURIComponent(change.extraId)}`;
-  return change.extra ? { method: "PUT", path, body: change.extra } : { method: "DELETE", path };
-}
-
-// The Queued Change a stored request is, or undefined for one this build doesn't know.
-export function fromStored({ method, path, body }: StoredChange): QueuedChange | undefined {
-  const [, monday, id] = PATH.exec(path) ?? [];
-  if (!monday) return undefined;
-  if (id === undefined)
-    return method === "POST" ? { monday, tick: body as GroceryTick } : undefined;
-  const extraId = decodeURIComponent(id);
-  if (method === "PUT") return { monday, extraId, extra: body as GroceryExtra };
-  return method === "DELETE" ? { monday, extraId, extra: null } : undefined;
-}
 
 // The server's plan with its week's Queued Changes drawn on top, in order.
 export const withQueued = (plan: WeekPlan, changes: QueuedChange[]) =>
@@ -68,7 +44,7 @@ function readQueue(storage: QueueStorage | undefined): QueuedChange[] {
   try {
     const value = JSON.parse(storage?.getItem(KEY) ?? "null");
     if (value?.format !== FORMAT) return [];
-    return (value.changes as StoredChange[]).flatMap((stored) => fromStored(stored) ?? []);
+    return value.changes as QueuedChange[];
   } catch {
     return [];
   }
@@ -77,7 +53,7 @@ function readQueue(storage: QueueStorage | undefined): QueuedChange[] {
 function writeQueue(storage: QueueStorage | undefined, changes: QueuedChange[]) {
   try {
     if (changes.length === 0) storage?.removeItem(KEY);
-    else storage?.setItem(KEY, JSON.stringify({ format: FORMAT, changes: changes.map(toStored) }));
+    else storage?.setItem(KEY, JSON.stringify({ format: FORMAT, changes }));
   } catch {
     // Storage is a convenience: without it the queue lasts as long as the page.
   }
@@ -88,15 +64,13 @@ function writeQueue(storage: QueueStorage | undefined, changes: QueuedChange[]) 
 // that may go through later, keeping it and the rest. A refusal for want of an editor holds the
 // queue until `signedIn`; any other permanent refusal drops that change and counts it. Only
 // `clear`, at sign-out, empties it otherwise. Each change is idempotent, so sending one again
-// after an unknown outcome is safe. `onSaved` hears the plan each saved change was answered with.
+// after an unknown outcome is safe.
 export function createGroceryQueue({
   send,
   storage,
-  onSaved = () => {},
 }: {
   send: (change: QueuedChange) => Promise<Answer<WeekPlan> | undefined>;
   storage?: QueueStorage;
-  onSaved?: (change: QueuedChange, plan: WeekPlan) => void;
 }) {
   let snapshot: QueueSnapshot = { changes: readQueue(storage), signIn: false, dropped: null };
   let flushing: Promise<void> | undefined;
@@ -118,7 +92,6 @@ export function createGroceryQueue({
       const outcome = replayOutcome(answer);
       if (outcome === "retry") return;
       if (outcome === "sign-in") return update({ signIn: true });
-      if (outcome === "saved" && answer?.data) onSaved(next, answer.data);
       const rest = snapshot.changes.slice(1);
       if (outcome === "saved") update({ changes: rest });
       else {
@@ -155,5 +128,3 @@ export function createGroceryQueue({
     clear: () => update({ changes: [], signIn: false, dropped: null }),
   };
 }
-
-export type GroceryQueue = ReturnType<typeof createGroceryQueue>;

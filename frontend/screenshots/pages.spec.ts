@@ -39,7 +39,7 @@ type Shot = {
   fill?: { field: string; text: string };
   choose?: string;
   fridge?: string[];
-  queued?: { method: string; path: string; body?: unknown }[];
+  queued?: ({ monday: string } & ({ tick: unknown } | { extraId: string; extra: unknown }))[];
   signIn?: boolean;
 };
 const REVIEW_RECIPE = "/recipes/01K7SEED000000000000000007/garlic-butter-green-beans";
@@ -97,9 +97,8 @@ const GROCERY_WEEK = {
 // Ticks waiting to sync, on synthetic Grocery Items no list shows.
 const waitingTicks = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
-    method: "POST",
-    path: "/api/weeks/2026-11-02/ticks",
-    body: { op: "tick", tick: `c:01K7SHOT0000000000000000T${i.toString(36)}|` },
+    monday: "2026-11-02",
+    tick: { op: "tick", tick: `c:01K7SHOT0000000000000000T${i.toString(36)}|` },
   }));
 const pages: Shot[] = [
   {
@@ -149,20 +148,12 @@ const pages: Shot[] = [
     editor: true,
     stubWeek: GROCERY_WEEK,
     queued: [
+      { monday: "2026-11-02", tick: { op: "tick", tick: "c:01K7SEED0000000000000000CS|" } },
+      { monday: "2026-11-02", tick: { op: "untick", tick: `c:${LEMON}|count:4` } },
       {
-        method: "POST",
-        path: "/api/weeks/2026-11-02/ticks",
-        body: { op: "tick", tick: "c:01K7SEED0000000000000000CS|" },
-      },
-      {
-        method: "POST",
-        path: "/api/weeks/2026-11-02/ticks",
-        body: { op: "untick", tick: `c:${LEMON}|count:4` },
-      },
-      {
-        method: "PUT",
-        path: "/api/weeks/2026-11-02/extras/x3",
-        body: { text: "dish soap", canonical_id: null, store_category_id: "household" },
+        monday: "2026-11-02",
+        extraId: "x3",
+        extra: { text: "dish soap", canonical_id: null, store_category_id: "household" },
       },
     ],
     offline: true,

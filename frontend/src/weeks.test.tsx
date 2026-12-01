@@ -41,13 +41,7 @@ const fake = vi.hoisted(() => {
     "plateful.queue",
     JSON.stringify({
       format: 1,
-      changes: [
-        {
-          method: "POST",
-          path: "/api/weeks/2026-11-23/ticks",
-          body: { op: "tick", tick: "c:onion|count:3" },
-        },
-      ],
+      changes: [{ monday: "2026-11-23", tick: { op: "tick", tick: "c:onion|count:3" } }],
     }),
   );
   const sessionListeners = new Set<() => void>();

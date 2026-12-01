@@ -4,9 +4,7 @@ import {
   changeCount,
   createGroceryQueue,
   droppedNotice,
-  fromStored,
   type QueuedChange,
-  toStored,
   withQueued,
 } from "./groceryQueue";
 import type { Answer } from "./writeOutcome";
@@ -58,34 +56,6 @@ function queueOf(answers: (Answer<WeekPlan> | undefined)[] = [], storage = memor
   });
   return { queue: createGroceryQueue({ send, storage }), sent, send, storage };
 }
-
-describe("a Queued Change as stored", () => {
-  it("is the plain method, path and body the API is sent", () => {
-    expect(toStored(tick)).toEqual({
-      method: "POST",
-      path: `/api/weeks/${MONDAY}/ticks`,
-      body: tick.tick,
-    });
-    expect(toStored(put)).toEqual({
-      method: "PUT",
-      path: `/api/weeks/${MONDAY}/extras/e1`,
-      body: towels,
-    });
-    expect(toStored(remove)).toEqual({ method: "DELETE", path: `/api/weeks/${MONDAY}/extras/e1` });
-  });
-
-  it("reads back as it was, an Extra id with a slash included", () => {
-    const odd: QueuedChange = { monday: MONDAY, extraId: "a/b c", extra: null };
-    for (const change of [tick, untick, put, remove, odd])
-      expect(fromStored(toStored(change))).toEqual(change);
-  });
-
-  it("reads nothing from what this build doesn't know", () => {
-    expect(fromStored({ method: "PATCH", path: `/api/weeks/${MONDAY}`, body: {} })).toBeUndefined();
-    expect(fromStored({ method: "DELETE", path: `/api/weeks/${MONDAY}/ticks` })).toBeUndefined();
-    expect(fromStored({ method: "POST", path: "/api/recipes" })).toBeUndefined();
-  });
-});
 
 describe("withQueued", () => {
   it("draws the week's Queued Changes in order on top of the server's plan", () => {
@@ -240,14 +210,6 @@ describe("the queue", () => {
     expect(bare.getSnapshot().dropped).toEqual({ count: 1, reason: undefined });
   });
 
-  it("hands each saved change's answer to `onSaved`", async () => {
-    const onSaved = vi.fn();
-    const queue = createGroceryQueue({ send: async () => ok, onSaved });
-    queue.add(tick);
-    await queue.flush();
-    expect(onSaved).toHaveBeenCalledWith(tick, ok.data);
-  });
-
   it("tells its listeners", async () => {
     const { queue } = queueOf([ok]);
     const listener = vi.fn();
@@ -279,29 +241,23 @@ describe("the queue", () => {
 });
 
 describe("the queue kept on the device", () => {
-  it("survives a reload as plain method, path and body operations", async () => {
+  it("survives a reload as the Queued Changes themselves", async () => {
     const { queue, storage } = queueOf();
     queue.add(tick);
     queue.add(put);
     await queue.flush();
     const kept = JSON.parse(storage.items.get("plateful.queue") ?? "null");
-    expect(kept).toEqual({ format: 1, changes: [toStored(tick), toStored(put)] });
+    expect(kept).toEqual({ format: 1, changes: [tick, put] });
     const reloaded = queueOf([], storage).queue;
     expect(reloaded.getSnapshot().changes).toEqual([tick, put]);
   });
 
-  it("ignores another format, an unreadable store and changes this build can't read", () => {
+  it("ignores another format and an unreadable store", () => {
     const storage = memoryStorage();
-    storage.items.set("plateful.queue", JSON.stringify({ format: 2, changes: [toStored(tick)] }));
+    storage.items.set("plateful.queue", JSON.stringify({ format: 2, changes: [tick] }));
     expect(queueOf([], storage).queue.getSnapshot().changes).toEqual([]);
     storage.items.set("plateful.queue", "{not json");
     expect(queueOf([], storage).queue.getSnapshot().changes).toEqual([]);
-    const unknown = { method: "PATCH", path: `/api/weeks/${MONDAY}`, body: {} };
-    storage.items.set(
-      "plateful.queue",
-      JSON.stringify({ format: 1, changes: [unknown, toStored(tick)] }),
-    );
-    expect(queueOf([], storage).queue.getSnapshot().changes).toEqual([tick]);
   });
 
   it("still works in memory when storage throws", async () => {
