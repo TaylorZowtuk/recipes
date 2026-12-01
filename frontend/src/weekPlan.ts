@@ -272,8 +272,8 @@ export function createWeekStore(
 
   // Sends a Queued Change and gives back the API's answer, or nothing when the network failed or
   // it took too long. A tick or an Extra is atomic and at no version, so it neither waits for nor
-  // holds up a plan write. Once saved, the change is applied to the held plan, merged with the
-  // answer.
+  // holds up a plan write. Once saved, the answer, which already holds the change, is merged into
+  // the held plan: a held copy at a newer grocery version also reflects it, and anything since.
   async function send(change: QueuedChange): Promise<Answer<WeekPlan> | undefined> {
     const { monday } = change;
     const began = session;
@@ -300,12 +300,7 @@ export function createWeekStore(
       return undefined;
     }
     const saved = answer.response.ok && answer.data;
-    if (saved && began === session) {
-      const held = week(monday).plan;
-      update(monday, {
-        plan: held ? withChange(merged(held, saved), change) : saved,
-      });
-    }
+    if (saved && began === session) update(monday, { plan: merged(week(monday).plan, saved) });
     return answer;
   }
 

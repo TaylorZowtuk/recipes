@@ -450,7 +450,7 @@ describe("the week store", () => {
 
     it("sends a tick at no version, gives back the answer, and adopts the plan", async () => {
       const { store, POST } = await loaded(plan(4));
-      const answer = ok({ ...plan(4), grocery_ticks: [tick.tick] });
+      const answer = ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 });
       POST.mockResolvedValueOnce(answer);
       expect(await store.send(ticked(tick))).toBe(answer);
       expect(POST.mock.calls[0]?.[1].body).toEqual(tick);
@@ -467,7 +467,7 @@ describe("the week store", () => {
 
     it("removes an untick's tick from the held set", async () => {
       const { store, POST } = await loaded({ ...plan(4), grocery_ticks: [tick.tick, "o:x|"] });
-      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [] }));
+      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: ["o:x|"], grocery_version: 1 }));
       await store.send(ticked({ op: "untick", tick: tick.tick }));
       expect(store.week(MONDAY).plan?.grocery_ticks).toEqual(["o:x|"]);
     });
@@ -477,7 +477,7 @@ describe("the week store", () => {
       const answer = later<Answer>();
       PATCH.mockReturnValueOnce(answer.promise);
       const writing = store.write(MONDAY, [place]);
-      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [tick.tick] }));
+      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }));
       await store.send(ticked(tick));
       answer.settle(ok(plan(5)));
       await writing;
@@ -507,9 +507,23 @@ describe("the week store", () => {
       );
       await store.send(ticked(tick));
       expect(store.week(MONDAY).plan).toMatchObject({
-        grocery_ticks: ["c:garlic|count:2", tick.tick],
+        grocery_ticks: ["c:garlic|count:2"],
         grocery_version: 3,
       });
+    });
+
+    it("doesn't bring back a tick another device undid before the answer landed", async () => {
+      // This phone's tick answers late, at grocery version 2. Meanwhile a read brought version 3,
+      // where the other phone had unticked it, so the tick must stay off.
+      const { store, GET, POST } = await loaded({ ...plan(4), grocery_version: 1 });
+      const answer = later<Answer>();
+      POST.mockReturnValueOnce(answer.promise);
+      const sending = store.send(ticked(tick));
+      GET.mockResolvedValueOnce(ok({ ...plan(4), grocery_version: 3 }));
+      await store.load(MONDAY);
+      answer.settle(ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 2 }));
+      await sending;
+      expect(store.week(MONDAY).plan).toMatchObject({ grocery_ticks: [], grocery_version: 3 });
     });
 
     it("takes another device's ticks and Extras from a read", async () => {
@@ -565,7 +579,7 @@ describe("the week store", () => {
 
     it("puts an Extra at no version and adopts the plan the API returns", async () => {
       const { store, PUT } = await loaded(plan(4));
-      PUT.mockResolvedValueOnce(ok(withExtras(4, { e1: oil })));
+      PUT.mockResolvedValueOnce(ok({ ...withExtras(4, { e1: oil }), grocery_version: 1 }));
       await store.send(extra("e1", oil));
       expect(PUT.mock.calls[0]?.[1]).toMatchObject({ params: { path: { extra_id: "e1" } } });
       expect(PUT.mock.calls[0]?.[1].body).toEqual(oil);
@@ -574,7 +588,7 @@ describe("the week store", () => {
 
     it("removes an Extra from the held map, keeping the others", async () => {
       const { store, DELETE } = await loaded(withExtras(4, { e1: oil, e2: towels }));
-      DELETE.mockResolvedValueOnce(ok(withExtras(4, {})));
+      DELETE.mockResolvedValueOnce(ok({ ...withExtras(4, { e2: towels }), grocery_version: 1 }));
       await store.send(extra("e1", null));
       expect(DELETE.mock.calls[0]?.[1]).toMatchObject({ params: { path: { extra_id: "e1" } } });
       expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e2: towels });
@@ -585,7 +599,7 @@ describe("the week store", () => {
       const answer = later<Answer>();
       PATCH.mockReturnValueOnce(answer.promise);
       const writing = store.write(MONDAY, [place]);
-      PUT.mockResolvedValueOnce(ok(withExtras(4, { e1: oil })));
+      PUT.mockResolvedValueOnce(ok({ ...withExtras(4, { e1: oil }), grocery_version: 1 }));
       await store.send(extra("e1", oil));
       answer.settle(ok(plan(5)));
       await writing;
@@ -730,7 +744,9 @@ describe("Week Plans kept on the device", () => {
     const store = createWeekStore(fake.api, () => {}, storage);
     fake.GET.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
     await store.load(MONDAY);
-    fake.POST.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
+    fake.POST.mockResolvedValueOnce(
+      ok({ ...plan(4, { 0: [entry("a")] }), grocery_ticks: ["c:garlic|count:2"], grocery_version: 1 }),
+    );
     await store.send({ monday: MONDAY, tick: { op: "tick", tick: "c:garlic|count:2" } });
 
     const reloaded = createWeekStore(fakeApi().api, () => {}, storage);
