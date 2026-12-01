@@ -12,7 +12,7 @@ export async function stubCollection(
   const MOVES = 1000;
   let moves = 0;
   let seen = JSON.stringify(state());
-  await page.route("**/api/sync", async (route) => {
+  await page.route("**/api/sync*", async (route) => {
     const now = JSON.stringify(state());
     if (now !== seen) [seen, moves] = [now, moves + 1];
     const response = await route.fetch();

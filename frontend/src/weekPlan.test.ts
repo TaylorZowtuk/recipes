@@ -484,6 +484,33 @@ describe("the week store", () => {
       expect(store.week(MONDAY).plan?.grocery_ticks).toEqual([tick.tick]);
     });
 
+    it("takes another device's tick from an answer at a newer grocery version", async () => {
+      // Two phones tick at once: this one's answer already carries the other's tick, at the
+      // grocery version the next poll reports, so that poll won't read the week again.
+      const { store, POST } = await loaded(plan(4));
+      POST.mockResolvedValueOnce(
+        ok({ ...plan(4), grocery_ticks: ["c:garlic|count:2", tick.tick], grocery_version: 2 }),
+      );
+      await store.send(ticked(tick));
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["c:garlic|count:2", tick.tick],
+        grocery_version: 2,
+      });
+    });
+
+    it("keeps the held ticks and grocery version over an answer at an older one", async () => {
+      const held = { ...plan(4), grocery_ticks: ["c:garlic|count:2"], grocery_version: 3 };
+      const { store, POST } = await loaded(held);
+      POST.mockResolvedValueOnce(
+        ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }),
+      );
+      await store.send(ticked(tick));
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["c:garlic|count:2", tick.tick],
+        grocery_version: 3,
+      });
+    });
+
     it("takes another device's ticks and Extras from a read", async () => {
       const { store, GET } = await loaded(withExtras(4, { e1: oil }));
       GET.mockResolvedValueOnce(

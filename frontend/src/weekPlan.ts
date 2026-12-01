@@ -122,10 +122,18 @@ const newer = (held: WeekPlan | undefined, plan: WeekPlan) =>
   held && held.version > plan.version ? held : plan;
 
 // Ticks and Extras don't move the version, so a write's answer can carry ticks and Extras older
-// than those held: only a full read replaces them. A plan write keeps the held ones; a tick or an
-// Extra write applies just its own change.
-const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan) =>
-  held ? { ...plan, grocery_ticks: held.grocery_ticks, grocery_extras: held.grocery_extras } : plan;
+// than those held. Its ticks and Extras replace the held ones only at a newer grocery version,
+// which they come with: one taken without them would hide another phone's tick from the poll. A
+// tick or an Extra write then applies its own change.
+const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan): WeekPlan =>
+  !held || plan.grocery_version > held.grocery_version
+    ? plan
+    : {
+        ...plan,
+        grocery_ticks: held.grocery_ticks,
+        grocery_extras: held.grocery_extras,
+        grocery_version: held.grocery_version,
+      };
 
 // One tick or Extra change on a plan, as the API makes it.
 export function withTick(plan: WeekPlan, change: GroceryTick): WeekPlan {
