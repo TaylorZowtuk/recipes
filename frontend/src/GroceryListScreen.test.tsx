@@ -39,13 +39,14 @@ describe("adding an Extra, as an editor types it", () => {
     host.remove();
   });
 
-  const open = ({ off = false } = {}) =>
+  const open = ({ off = false, suggest = true } = {}) =>
     act(() =>
       root.render(
         <AddExtra
           categories={CATEGORIES}
           match={(text) => (text === "basil" ? BASIL : null)}
           off={off}
+          suggest={suggest}
           working={false}
           field={createRef()}
           onFocus={() => {}}
@@ -227,6 +228,14 @@ describe("adding an Extra, as an editor types it", () => {
 
   it("doesn't ask while offline or paused", async () => {
     open({ off: true });
+    type("dish soap");
+    await settle();
+    expect(asked()).toEqual([]);
+    expect(dropdown()).toBeNull();
+  });
+
+  it("doesn't ask in a Demo", async () => {
+    open({ suggest: false });
     type("dish soap");
     await settle();
     expect(asked()).toEqual([]);

@@ -279,6 +279,7 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, ingredients)}
           off={!!blocked}
+          suggest={!demo}
           working={working}
           field={field}
           onFocus={() => {
@@ -402,13 +403,15 @@ export const SUGGEST_PAUSE_MS = 450;
 
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
 // Ingredient's item; anything else asks which Store Category it goes under first, with the one
-// the API suggests once typing pauses already chosen, and said to a screen reader. A category the
-// editor picks wins over it, and changing the text drops both. While a write runs only Add and the
-// category are off, so the field keeps focus and a phone's keyboard stays up.
+// the API suggests once typing pauses already chosen, and said to a screen reader; a Demo, which
+// sends nothing to the API, only asks on Add. A category the editor picks wins over it, and
+// changing the text drops both. While a write runs only Add and the category are off, so the field
+// keeps focus and a phone's keyboard stays up.
 export function AddExtra({
   categories,
   match,
   off,
+  suggest,
   working,
   field,
   onFocus,
@@ -417,6 +420,7 @@ export function AddExtra({
   categories: StoreCategory[];
   match: (text: string) => CanonicalIngredient | null;
   off: boolean;
+  suggest: boolean;
   working: boolean;
   field: RefObject<HTMLInputElement | null>;
   onFocus: () => void;
@@ -427,7 +431,10 @@ export function AddExtra({
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState("");
   const trimmed = text.trim();
-  const suggestedId = useSuggestedCategory(trimmed, !off && !!trimmed && !match(trimmed));
+  const suggestedId = useSuggestedCategory(
+    trimmed,
+    suggest && !off && !!trimmed && !match(trimmed),
+  );
   const suggested = picked ? undefined : categories.find((c) => c.id === suggestedId);
   const category = picked || suggested?.id || "";
   const select = useRef<HTMLSelectElement>(null);

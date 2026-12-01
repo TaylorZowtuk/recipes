@@ -398,6 +398,21 @@ test("offline, an Extra's text asks for no Store Category", async ({ page, conte
   expect(asked).toEqual(["dish soap"]);
 });
 
+// Asking is for editors only, and the Demo sends nothing to the API.
+test("a visitor's Demo Extra asks for no Store Category", async ({ page }) => {
+  const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
+  await page.goto("/week/2040-01-02/grocery");
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+
+  await expect(page.getByText("Demo — changes aren’t saved")).toBeVisible();
+  await expect(field).toBeEnabled();
+  await pauseTimers(page);
+  await field.fill("dish soap");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+});
+
 test("the add field keeps focus through each Extra added with Enter", async ({
   page,
 }, testInfo) => {
