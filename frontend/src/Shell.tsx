@@ -63,14 +63,17 @@ export function Shell() {
 // with a link to sign in when the API asked for one. A visitor never queues, so changes waiting on
 // a visitor's device are a lapsed editor's, who is asked to sign in too. An editor's status region
 // stays mounted while empty, taking no room, so screen readers announce it when it fills. Changes the API
-// refused for good are said in a toast.
+// refused for good are said in a toast, with the API's reason for a single one.
 function SyncBanner() {
   const editor = useIsEditor();
   const polled = { sync: useSync(), online: useOnline() };
   const status = editor && syncStatus(polled);
-  const { changes, signIn, dropped } = useGroceryQueue();
+  const { changes, signIn, dropped, reason } = useGroceryQueue();
   const waiting = changes.length > 0 && waitingToSync(changes.length);
-  const toast = useMemo(() => (dropped ? { text: droppedNotice(dropped) } : null), [dropped]);
+  const toast = useMemo(
+    () => (dropped ? { text: droppedNotice(dropped, reason) } : null),
+    [dropped, reason],
+  );
   return (
     <>
       {(editor || waiting) && (

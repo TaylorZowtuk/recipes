@@ -110,6 +110,12 @@ describe("the notices", () => {
     expect(droppedNotice(1)).toBe("1 offline change couldn’t be saved.");
     expect(droppedNotice(2)).toBe("2 offline changes couldn’t be saved.");
   });
+
+  it("give the API's reason for one change dropped, and the count for several", () => {
+    const full = "A week's Grocery List holds at most 200 Extras: remove one first";
+    expect(droppedNotice(1, full)).toBe(full);
+    expect(droppedNotice(2, full)).toBe("2 offline changes couldn’t be saved.");
+  });
 });
 
 describe("the queue", () => {
@@ -200,6 +206,22 @@ describe("the queue", () => {
       expect(queue.getSnapshot().dropped).toBe(0);
     },
   );
+
+  it("keeps the API's reason for the one change it dropped, but not for several or none", async () => {
+    const full = "A week's Grocery List holds at most 200 Extras: remove one first";
+    const { queue } = queueOf([answer(422, { detail: full }), answer(422, { detail: "Gone" })]);
+    queue.add(put);
+    await queue.flush();
+    expect(queue.getSnapshot()).toMatchObject({ dropped: 1, reason: full });
+    queue.add(remove);
+    await queue.flush();
+    expect(queue.getSnapshot()).toMatchObject({ dropped: 2, reason: undefined });
+    queue.dismissDropped();
+    const bare = queueOf([answer(400)]).queue;
+    bare.add(put);
+    await bare.flush();
+    expect(bare.getSnapshot()).toMatchObject({ dropped: 1, reason: undefined });
+  });
 
   it("hands each saved change's answer to `onSaved`", async () => {
     const onSaved = vi.fn();

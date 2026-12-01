@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Card, type Collection, fetchRaw, type Recipe, type Sync } from "./api/client";
-import { reloadForSchema } from "./schemaReload";
+import { reloadForSchema, replayQueued } from "./schemaReload";
 import { session } from "./session";
 import { createSyncEngine, NotAvailableOffline, NotFound, type Store } from "./syncEngine";
 import { addDays, isoDate, mondayOf } from "./weekDates";
@@ -56,7 +56,7 @@ export const engine = createSyncEngine({
   store: browserStore(),
   full: prefetchesEverything,
   persist: () => void globalThis.navigator?.storage?.persist?.(),
-  onSchemaChange: (sync) => reloadForSchema(sync.schema_version),
+  onSchemaChange: (sync) => reloadForSchema(sync.schema_version, replayQueued),
   storage: browserStorage(),
   watched: watchedWeeks,
 });

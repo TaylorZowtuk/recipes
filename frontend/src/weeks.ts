@@ -12,6 +12,7 @@ import { createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
 import { createGroceryQueue, type QueuedChange, withQueued } from "./groceryQueue";
 import { changeIngredient as changeHouseholdIngredient } from "./kitchenSettings";
 import { useEditBlock } from "./RecipeFields";
+import { replayBeforeReload } from "./schemaReload";
 import { session } from "./session";
 import type { ToastMessage } from "./Toast";
 import { isoDate } from "./weekDates";
@@ -45,6 +46,8 @@ export const groceryQueue = createGroceryQueue({
   send: weeks.send,
   storage: browserStorage(),
 });
+
+replayBeforeReload(groceryQueue.flush);
 
 export const useGroceryQueue = () =>
   useSyncExternalStore(groceryQueue.subscribe, groceryQueue.getSnapshot);

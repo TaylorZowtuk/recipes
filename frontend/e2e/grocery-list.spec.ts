@@ -335,8 +335,7 @@ test("the add field keeps focus through each Extra added with Enter", async ({
   await expect(field).toBeFocused();
 });
 
-// Extras are queued, so one the API refuses for good is dropped from the queue, saying so.
-test("an Extra the API refuses is dropped, saying so", async ({ page }, testInfo) => {
+test("an Extra the API refuses says why", async ({ page }, testInfo) => {
   const monday = await plan(page, testInfo, 11);
   await placeElsewhere(page, monday, [OATS.id]);
   const full = "A week's Grocery List holds at most 200 Extras: remove one first";
@@ -347,9 +346,7 @@ test("an Extra the API refuses is dropped, saying so", async ({ page }, testInfo
   const field = page.getByRole("textbox", { name: "Add to the list" });
   await field.fill("6 garlic cloves");
   await field.press("Enter");
-  await expect(
-    page.getByRole("status").filter({ hasText: "1 offline change couldn’t be saved." }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: full })).toBeVisible();
   await expect(page.getByText("+ added · 6 garlic cloves")).toHaveCount(0);
 });
 

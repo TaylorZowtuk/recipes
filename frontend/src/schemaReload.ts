@@ -6,8 +6,6 @@ type Deps = {
   deleteCache: (name: string) => Promise<unknown>;
   reload: () => void;
   cooking: () => boolean;
-  /** Sends the Queued Changes it can before the reload; they're kept either way. */
-  replay: () => Promise<unknown>;
   storage: Pick<Storage, "getItem" | "setItem">;
 };
 
@@ -16,13 +14,19 @@ const browserDeps = (): Deps => ({
   deleteCache: (name) => (typeof caches === "undefined" ? Promise.resolve() : caches.delete(name)),
   reload: () => location.reload(),
   cooking: isCookingModeOpen,
-  // Imported when it's needed, as the queue's module reaches this one through the sync engine.
-  replay: () => import("./weeks").then(({ groceryQueue }) => groceryQueue.flush()),
   storage: {
     getItem: (key) => sessionStorage.getItem(key),
     setItem: (key, value) => sessionStorage.setItem(key, value),
   },
 });
+
+// What sends the Queued Changes before a schema reload. The module holding them sets it, so this
+// one, which the sync engine reaches, needn't import it.
+let replayQueue: () => Promise<unknown> = async () => {};
+export const replayBeforeReload = (replay: () => Promise<unknown>) => {
+  replayQueue = replay;
+};
+export const replayQueued = () => replayQueue();
 
 // Resolves once the new worker found by an update has installed, or with none if there isn't one.
 function installed(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
@@ -44,7 +48,12 @@ function installed(registration: ServiceWorkerRegistration): Promise<ServiceWork
 // Says whether it reloaded: until the new build is uploaded it doesn't, nor while cooking mode is
 // open (checked again once the new worker has installed), and a later poll tries again. Once per
 // schema version, so a page still served the old build can't reload forever.
-export async function reloadForSchema(version: number, deps: Deps = browserDeps()) {
+// `replay` sends the Queued Changes it can first; they're kept either way.
+export async function reloadForSchema(
+  version: number,
+  replay: () => Promise<unknown>,
+  deps: Deps = browserDeps(),
+) {
   const key = "plateful.reloadedForSchema";
   if (deps.cooking()) return false;
   try {
@@ -68,7 +77,7 @@ export async function reloadForSchema(version: number, deps: Deps = browserDeps(
   } catch {
     return false;
   }
-  await deps.replay().catch(() => {});
+  await replay().catch(() => {});
   await Promise.all([DATA, CARDS, PHOTOS].map((name) => deps.deleteCache(name)));
   deps.reload();
   return true;

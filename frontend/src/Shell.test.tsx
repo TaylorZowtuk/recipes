@@ -7,7 +7,12 @@ import { Shell } from "./Shell";
 const shown = {
   cards: [] as Card[],
   editor: false,
-  queue: { changes: [] as unknown[], signIn: false, dropped: 0 },
+  queue: {
+    changes: [] as unknown[],
+    signIn: false,
+    dropped: 0,
+    reason: undefined as string | undefined,
+  },
 };
 vi.mock("./collection", () => ({
   useCollection: () => ({ state: "ready", value: { cards: shown.cards } }),
@@ -52,7 +57,7 @@ const render = () =>
 
 describe("Shell", () => {
   beforeEach(() => {
-    shown.queue = { changes: [], signIn: false, dropped: 0 };
+    shown.queue = { changes: [], signIn: false, dropped: 0, reason: undefined };
     shown.cards = [card({ needs_review: { open_issues: 1, unconfirmed: 1, flagged: 1 } })];
   });
 
@@ -88,7 +93,7 @@ describe("Shell", () => {
 
   it("asks an editor the API refused to sign in, to sync them", () => {
     shown.editor = true;
-    shown.queue = { changes: [{}], signIn: true, dropped: 0 };
+    shown.queue = { changes: [{}], signIn: true, dropped: 0, reason: undefined };
     expect(render()).toContain(
       '1 change waiting to sync. <a href="/sign-in" data-discover="true">Sign in to sync them.</a>',
     );
@@ -107,5 +112,13 @@ describe("Shell", () => {
     shown.editor = true;
     shown.queue.dropped = 2;
     expect(render()).toContain("2 offline changes couldn’t be saved.");
+  });
+
+  it("says why the API refused the one change it dropped", () => {
+    shown.editor = true;
+    shown.queue.dropped = 1;
+    shown.queue.reason = "That Store Category is gone";
+    expect(render()).toContain("That Store Category is gone");
+    expect(render()).not.toContain("couldn’t be saved");
   });
 });

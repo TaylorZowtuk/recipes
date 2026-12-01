@@ -1,6 +1,6 @@
 import type { GroceryExtra, GroceryTick, WeekPlan } from "./api/client";
 import { withChange } from "./weekPlan";
-import { type Answer, replayOutcome } from "./writeOutcome";
+import { type Answer, refusalMessage, replayOutcome } from "./writeOutcome";
 
 // A Grocery Item's tick or untick, or an Extra put (`extra`) or removed (`extra` null), on one
 // week, waiting for the API to take it. Every other edit is versioned, so it's never queued.
@@ -42,12 +42,21 @@ export const withQueued = (plan: WeekPlan, changes: QueuedChange[]) =>
   );
 
 export const changeCount = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
-export const droppedNotice = (count: number) =>
-  `${count} offline ${count === 1 ? "change" : "changes"} couldn’t be saved.`;
+// What's said of changes the API refused for good: the API's reason for one that has it.
+export const droppedNotice = (count: number, reason?: string) =>
+  count === 1 && reason
+    ? reason
+    : `${count} offline ${count === 1 ? "change" : "changes"} couldn’t be saved.`;
 
 // `signIn`: the API refused the first change for want of an editor, so replay waits for sign-in.
-// `dropped`: how many changes the API refused for good since the editor was last told.
-export type QueueSnapshot = { changes: QueuedChange[]; signIn: boolean; dropped: number };
+// `dropped`: how many changes the API refused for good since the editor was last told, and
+// `reason` the API's reason when that's one change and it gave one.
+export type QueueSnapshot = {
+  changes: QueuedChange[];
+  signIn: boolean;
+  dropped: number;
+  reason?: string;
+};
 
 export type QueueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -109,8 +118,13 @@ export function createGroceryQueue({
       if (outcome === "retry") return;
       if (outcome === "sign-in") return update({ signIn: true });
       if (outcome === "saved" && answer?.data) onSaved(next, answer.data);
-      const dropped = snapshot.dropped + (outcome === "drop" ? 1 : 0);
-      update({ changes: snapshot.changes.slice(1), dropped });
+      const rest = snapshot.changes.slice(1);
+      if (outcome === "saved") update({ changes: rest });
+      else {
+        const dropped = snapshot.dropped + 1;
+        const reason = dropped === 1 ? refusalMessage(answer?.error) : undefined;
+        update({ changes: rest, dropped, reason });
+      }
     }
   }
 
@@ -136,8 +150,8 @@ export function createGroceryQueue({
       if (snapshot.signIn) update({ signIn: false });
       return flush();
     },
-    dismissDropped: () => update({ dropped: 0 }),
-    clear: () => update({ changes: [], signIn: false, dropped: 0 }),
+    dismissDropped: () => update({ dropped: 0, reason: undefined }),
+    clear: () => update({ changes: [], signIn: false, dropped: 0, reason: undefined }),
   };
 }
 
