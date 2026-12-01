@@ -43,11 +43,20 @@ export type QueueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const KEY = "plateful.queue";
 const FORMAT = 1;
 
+// A kept entry in the Queued Change's shape. Anything else, such as an entry an earlier build of
+// this format kept as a request, is left out rather than sent.
+const isQueuedChange = (entry: unknown): entry is QueuedChange => {
+  const change = entry as Record<string, unknown> | null;
+  if (typeof change?.monday !== "string") return false;
+  if ("tick" in change) return typeof (change.tick as GroceryTick | null)?.tick === "string";
+  return typeof change.extraId === "string" && "extra" in change;
+};
+
 function readQueue(storage: QueueStorage | undefined): QueuedChange[] {
   try {
     const value = JSON.parse(storage?.getItem(KEY) ?? "null");
-    if (value?.format !== FORMAT) return [];
-    return value.changes as QueuedChange[];
+    if (value?.format !== FORMAT || !Array.isArray(value.changes)) return [];
+    return value.changes.filter(isQueuedChange);
   } catch {
     return [];
   }

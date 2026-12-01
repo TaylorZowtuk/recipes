@@ -278,6 +278,23 @@ describe("the queue kept on the device", () => {
     expect(queueOf([], storage).queue.getSnapshot().changes).toEqual([]);
   });
 
+  it("ignores kept changes it can't read, keeping the ones it can", () => {
+    const storage = memoryStorage();
+    const request = { method: "DELETE", path: `/api/weeks/${MONDAY}/extras/e1`, body: null };
+    const kept = [request, null, { monday: MONDAY }, { tick: tick.tick }, tick, remove];
+    storage.items.set("plateful.queue", JSON.stringify({ format: 1, changes: kept }));
+    expect(queueOf([], storage).queue.getSnapshot().changes).toEqual([tick, remove]);
+  });
+
+  it("takes a store with no changes as an empty queue", () => {
+    const storage = memoryStorage();
+    storage.items.set("plateful.queue", JSON.stringify({ format: 1 }));
+    const { queue } = queueOf([], storage);
+    expect(queue.getSnapshot().changes).toEqual([]);
+    queue.add(tick);
+    expect(queue.getSnapshot().changes).toEqual([tick]);
+  });
+
   it("still works in memory when storage throws", async () => {
     const blocked = () => {
       throw new Error("blocked");
