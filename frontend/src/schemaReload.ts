@@ -6,6 +6,8 @@ type Deps = {
   deleteCache: (name: string) => Promise<unknown>;
   reload: () => void;
   cooking: () => boolean;
+  /** Sends the Queued Changes it can before the reload; they're kept either way. */
+  replay: () => Promise<unknown>;
   storage: Pick<Storage, "getItem" | "setItem">;
 };
 
@@ -14,6 +16,8 @@ const browserDeps = (): Deps => ({
   deleteCache: (name) => (typeof caches === "undefined" ? Promise.resolve() : caches.delete(name)),
   reload: () => location.reload(),
   cooking: isCookingModeOpen,
+  // Imported when it's needed, as the queue's module reaches this one through the sync engine.
+  replay: () => import("./weeks").then(({ groceryQueue }) => groceryQueue.flush()),
   storage: {
     getItem: (key) => sessionStorage.getItem(key),
     setItem: (key, value) => sessionStorage.setItem(key, value),
@@ -35,7 +39,8 @@ function installed(registration: ServiceWorkerRegistration): Promise<ServiceWork
 }
 
 // The API moved to a schema this build can't read. Once the new build's service worker has taken
-// over, or where there is none, the cached data goes and the page reloads into the new build.
+// over, or where there is none, the Queued Changes are sent if they can be, the cached data goes and
+// the page reloads into the new build.
 // Says whether it reloaded: until the new build is uploaded it doesn't, nor while cooking mode is
 // open (checked again once the new worker has installed), and a later poll tries again. Once per
 // schema version, so a page still served the old build can't reload forever.
@@ -63,6 +68,7 @@ export async function reloadForSchema(version: number, deps: Deps = browserDeps(
   } catch {
     return false;
   }
+  await deps.replay().catch(() => {});
   await Promise.all([DATA, CARDS, PHOTOS].map((name) => deps.deleteCache(name)));
   deps.reload();
   return true;

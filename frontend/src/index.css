@@ -220,6 +220,11 @@ h1:focus {
   font-size: var(--text-small);
 }
 
+.sync-banner a {
+  color: inherit;
+  font-weight: 700;
+}
+
 .sync-banner:empty {
   padding-block: 0;
 }

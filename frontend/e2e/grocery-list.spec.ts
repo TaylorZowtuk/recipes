@@ -195,10 +195,16 @@ test("a week's Grocery List: combined, ticked off, kept through a reload, expand
     page.getByRole("status").filter({ hasText: "berries back on the list" }),
   ).toBeAttached();
 
-  // Ticks are never queued, so offline they're off.
+  // Ticks are queued, so offline a tick shows at once and waits to sync, then syncs once back online.
+  const syncBanner = page.locator(".sync-banner");
   await context.setOffline(true);
-  await expect(tick(page, "berries")).toBeDisabled();
+  await tick(page, "berries").click();
+  await expect(tick(page, "berries")).toHaveAttribute("aria-pressed", "true");
+  await expect(syncBanner).toContainText("1 change waiting to sync.");
   await context.setOffline(false);
+  await expect(syncBanner).not.toContainText("waiting to sync");
+  await page.reload();
+  await expect(tick(page, "berries")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a Pantry Staple waits in the footer, and Add puts it on the list as added", async ({
@@ -288,13 +294,15 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await expect(category(page, "Household")).toContainText("paper towels");
   await expect(tick(page, "paper towels")).toBeEnabled();
 
-  // Never queued, so all of it is off offline.
+  // Extras are queued, so they stay on offline.
   await context.setOffline(true);
   await expect(
-    page.getByText("You’re offline. Change the list once you’re back online."),
+    page.getByText(
+      "You’re offline. Ticks and added items sync later; the rest waits until you’re back.",
+    ),
   ).toBeVisible();
-  await expect(add).toBeDisabled();
-  await expect(actions(page, "paper towels")).toBeDisabled();
+  await expect(add).toBeEnabled();
+  await expect(actions(page, "paper towels")).toBeEnabled();
   await context.setOffline(false);
 });
 
@@ -327,7 +335,8 @@ test("the add field keeps focus through each Extra added with Enter", async ({
   await expect(field).toBeFocused();
 });
 
-test("an Extra the API refuses says why", async ({ page }, testInfo) => {
+// Extras are queued, so one the API refuses for good is dropped from the queue, saying so.
+test("an Extra the API refuses is dropped, saying so", async ({ page }, testInfo) => {
   const monday = await plan(page, testInfo, 11);
   await placeElsewhere(page, monday, [OATS.id]);
   const full = "A week's Grocery List holds at most 200 Extras: remove one first";
@@ -338,8 +347,10 @@ test("an Extra the API refuses says why", async ({ page }, testInfo) => {
   const field = page.getByRole("textbox", { name: "Add to the list" });
   await field.fill("6 garlic cloves");
   await field.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: full })).toBeVisible();
-  await expect(field).toHaveValue("6 garlic cloves");
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 offline change couldn’t be saved." }),
+  ).toBeVisible();
+  await expect(page.getByText("+ added · 6 garlic cloves")).toHaveCount(0);
 });
 
 test("an Extra's text stops at the API's 200 characters, and long text wraps", async ({

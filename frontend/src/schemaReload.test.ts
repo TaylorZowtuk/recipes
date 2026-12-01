@@ -46,6 +46,7 @@ function deps(serviceWorker?: unknown) {
       deleteCache: async (name: string) => void steps.push(`delete ${name}`),
       reload: () => steps.push("reload"),
       cooking: () => false,
+      replay: async () => {},
       storage: {
         getItem: (key: string) => stored.get(key) ?? null,
         setItem: (key: string, value: string) => void stored.set(key, value),
@@ -176,4 +177,18 @@ it("holds off by default while cooking mode is open, and reloads once it closes"
     release();
     vi.unstubAllGlobals();
   }
+});
+
+it("replays the queue before it drops the caches and reloads, and reloads when that fails", async () => {
+  const { steps, deps: d } = deps(undefined);
+  expect(await reloadForSchema(2, { ...d, replay: async () => void steps.push("replay") })).toBe(
+    true,
+  );
+  expect(steps[0]).toBe("replay");
+  const failing = deps(undefined);
+  const replay = async () => {
+    throw new Error("offline");
+  };
+  expect(await reloadForSchema(2, { ...failing.deps, replay })).toBe(true);
+  expect(failing.steps.at(-1)).toBe("reload");
 });

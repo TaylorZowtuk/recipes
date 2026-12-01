@@ -7,16 +7,11 @@ import type {
   WeekPlan,
   WeekVersions,
 } from "./api/client";
+import type { QueuedChange } from "./groceryQueue";
 import { SCHEMA_VERSION } from "./schemaVersion";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";
-import {
-  type Answer,
-  apiError,
-  refusalMessage,
-  type WriteRefusal,
-  writeRefusal,
-} from "./writeOutcome";
+import { type Answer, apiError, type WriteRefusal, writeRefusal } from "./writeOutcome";
 
 export const SCALES: Factor[] = [0.5, 1, 1.5, 2, 3];
 const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½×", 2: "2×", 3: "3×" };
@@ -131,18 +126,7 @@ const newer = (held: WeekPlan | undefined, plan: WeekPlan) =>
 // Extra write applies just its own change.
 const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan) =>
   held ? { ...plan, grocery_ticks: held.grocery_ticks, grocery_extras: held.grocery_extras } : plan;
-function applyTick(held: WeekPlan | undefined, answer: WeekPlan, change: GroceryTick) {
-  return held ? withTick(keepGrocery(held, newer(held, answer)), change) : answer;
-}
-// `extra` null removes it.
-function applyExtra(
-  held: WeekPlan | undefined,
-  answer: WeekPlan,
-  id: string,
-  extra: GroceryExtra | null,
-) {
-  return held ? withExtra(keepGrocery(held, newer(held, answer)), id, extra) : answer;
-}
+
 // One tick or Extra change on a plan, as the API makes it.
 export function withTick(plan: WeekPlan, change: GroceryTick): WeekPlan {
   const ticks = plan.grocery_ticks.filter((t) => t !== change.tick);
@@ -152,6 +136,8 @@ export function withExtra(plan: WeekPlan, id: string, extra: GroceryExtra | null
   const { [id]: _, ...others } = plan.grocery_extras;
   return { ...plan, grocery_extras: extra ? { ...others, [id]: extra } : others };
 }
+export const withChange = (plan: WeekPlan, change: QueuedChange) =>
+  "tick" in change ? withTick(plan, change.tick) : withExtra(plan, change.extraId, change.extra);
 
 // A week as this device knows it. `writing` also covers the reload after a conflict and the pause
 // after a save.
@@ -274,67 +260,41 @@ export function createWeekStore(
     return outcome;
   }
 
-  // Sends a tick or an Extra write, `send`, and applies it to the held plan with `apply`. These are
-  // atomic and at no version, so they neither wait for nor hold up a plan write. A 404 means the
-  // week has no plan there, so like a conflict it's read again.
-  async function groceryWrite(
-    monday: string,
-    send: () => Promise<Answer<WeekPlan>>,
-    apply: (held: WeekPlan | undefined, answer: WeekPlan) => WeekPlan,
-  ): Promise<WeekWrite> {
+  // Sends a Queued Change and gives back the API's answer, or nothing when the network failed. A
+  // tick or an Extra is atomic and at no version, so it neither waits for nor holds up a plan
+  // write. Once saved, the change is applied to the held plan, the rest of which is the newer of it
+  // and the answer.
+  async function send(change: QueuedChange): Promise<Answer<WeekPlan> | undefined> {
+    const { monday } = change;
     const began = session;
-    let answer: Answer<WeekPlan> | undefined;
+    let answer: Answer<WeekPlan>;
     try {
-      answer = await send();
+      if ("tick" in change)
+        answer = await api.POST("/api/weeks/{monday}/ticks", {
+          params: { path: { monday } },
+          body: change.tick,
+        });
+      else {
+        const path = { monday, extra_id: change.extraId };
+        answer = change.extra
+          ? await api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
+              params: { path },
+              body: change.extra,
+            })
+          : await api.DELETE("/api/weeks/{monday}/extras/{extra_id}", { params: { path } });
+      }
     } catch {
-      // Offline: reported below as a failed write.
+      return undefined;
     }
-    if (began !== session) return { kind: "skipped" };
-    if (answer?.response.status === 200 && answer.data) {
-      update(monday, { plan: apply(week(monday).plan, answer.data) });
-      return { kind: "saved" };
+    const saved = answer.response.ok && answer.data;
+    if (saved && began === session) {
+      const held = week(monday).plan;
+      update(monday, {
+        plan: held ? withChange(keepGrocery(held, newer(held, saved)), change) : saved,
+      });
     }
-    const message = answer?.response.status === 422 && refusalMessage(answer.error);
-    if (message) return { kind: "invalid", message };
-    const refusal: WriteRefusal = !answer
-      ? { kind: "failed" }
-      : answer.response.status === 404 && apiError(answer.error)
-        ? { kind: "conflict" }
-        : writeRefusal(answer);
-    if (refusal.kind !== "conflict") return { kind: refusal.kind };
-    const refreshed = await read(monday);
-    return began === session ? { kind: "conflict", refreshed } : { kind: "skipped" };
+    return answer;
   }
-
-  // Adds or removes one Grocery Item's tick.
-  const tick = (monday: string, change: GroceryTick) =>
-    groceryWrite(
-      monday,
-      () => api.POST("/api/weeks/{monday}/ticks", { params: { path: { monday } }, body: change }),
-      (held, answer) => applyTick(held, answer, change),
-    );
-
-  // Adds an Extra, or replaces the one with its id.
-  const putExtra = (monday: string, id: string, extra: GroceryExtra) =>
-    groceryWrite(
-      monday,
-      () =>
-        api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
-          params: { path: { monday, extra_id: id } },
-          body: extra,
-        }),
-      (held, answer) => applyExtra(held, answer, id, extra),
-    );
-
-  const removeExtra = (monday: string, id: string) =>
-    groceryWrite(
-      monday,
-      () =>
-        api.DELETE("/api/weeks/{monday}/extras/{extra_id}", {
-          params: { path: { monday, extra_id: id } },
-        }),
-      (held, answer) => applyExtra(held, answer, id, null),
-    );
 
   // Refetches each watched week whose plan or grocery version, as polled, isn't the held copy's,
   // and loads one not held yet.
@@ -351,9 +311,7 @@ export function createWeekStore(
     load,
     refetchMoved,
     write,
-    tick,
-    putExtra,
-    removeExtra,
+    send,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

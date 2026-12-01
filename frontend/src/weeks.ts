@@ -9,6 +9,7 @@ import {
 } from "./api/client";
 import { engine, forgetCollection, type Loaded, useCollection } from "./collection";
 import { createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
+import { createGroceryQueue, type QueuedChange, withQueued } from "./groceryQueue";
 import { changeIngredient as changeHouseholdIngredient } from "./kitchenSettings";
 import { useEditBlock } from "./RecipeFields";
 import { session } from "./session";
@@ -38,21 +39,50 @@ const weeks = createWeekStore(api, forgetCollection, browserStorage());
 /** Forgets every Week Plan this device holds, the kept ones too, as at sign-out. */
 export const clearWeekPlans = () => weeks.clear();
 
+// The editor's ticks and Extras waiting to sync, kept on the device. Each one saved goes into its
+// week as the API answered it.
+export const groceryQueue = createGroceryQueue({
+  send: weeks.send,
+  storage: browserStorage(),
+});
+
+export const useGroceryQueue = () =>
+  useSyncExternalStore(groceryQueue.subscribe, groceryQueue.getSnapshot);
+
+/** At sign-out: forgets the Queued Changes and every Week Plan. */
+export function forgetSignedOut() {
+  groceryQueue.clear();
+  clearWeekPlans();
+}
+
 // Week Plans are private to the household's editors, so they go once this device isn't one: on
 // sign-out, or a session that loads as a visitor's. Until the session loads, the role is the one
-// remembered from last time, so an editor's kept weeks survive a cold start, offline included.
+// remembered from last time, so an editor's kept weeks survive a cold start, offline included. The
+// Queued Changes stay for a lapsed session, and replay once an editor signs in.
+let wasEditor = session.getSnapshot().isEditor;
 session.subscribe(() => {
-  if (!session.getSnapshot().isEditor) clearWeekPlans();
+  const { isEditor } = session.getSnapshot();
+  if (!isEditor) clearWeekPlans();
+  else if (!wasEditor) void groceryQueue.signedIn();
+  wasEditor = isEditor;
 });
 
 // Each poll reports the watched weeks' versions; a week that moved on another phone is read again.
+// A poll that answered with editing open replays the queue.
 let polled = engine.getSnapshot().sync;
 engine.subscribe(() => {
   const { sync } = engine.getSnapshot();
   if (sync === polled) return;
   polled = sync;
   if (sync?.weeks) weeks.refetchMoved(sync.weeks);
+  if (sync && !sync.read_only) void groceryQueue.flush();
 });
+
+// The queue replays at start and once the device is back online too.
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => void groceryQueue.flush());
+  void groceryQueue.flush();
+}
 
 // While an editor has the Week or Grocery List tab shown, polls every 3 s so the other phone's
 // changes and ticks show within seconds.
@@ -92,17 +122,21 @@ export function useWeek(monday: string | null) {
   return { ...week, retry };
 }
 
-// Writes to a week, its Grocery Item ticks and its Extras, with the toast saying what went wrong, if
-// anything. `busy` says so for a tap that never got as far as a write; `notify` shows a toast of
-// the caller's own.
+// Writes to a week, with the toast saying what went wrong, if anything. Its Grocery Item ticks and
+// its Extras go through the queue, which shows them at once, offline too, so they're always
+// `saved`. `busy` says so for a tap that never got as far as a write; `notify` shows a toast of the
+// caller's own.
 export function useWeekEdit(monday: string) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const edit = (operations: WeekOperation[]) =>
     noticedWrite(() => weeks.write(monday, operations), setToast);
-  const tick = (change: GroceryTick) => noticedWrite(() => weeks.tick(monday, change), setToast);
-  const putExtra = (id: string, extra: GroceryExtra) =>
-    noticedWrite(() => weeks.putExtra(monday, id, extra), setToast);
-  const removeExtra = (id: string) => noticedWrite(() => weeks.removeExtra(monday, id), setToast);
+  const queued = async (change: QueuedChange): Promise<WeekWrite> => {
+    groceryQueue.add(change);
+    return { kind: "saved" };
+  };
+  const tick = (change: GroceryTick) => queued({ monday, tick: change });
+  const putExtra = (extraId: string, extra: GroceryExtra) => queued({ monday, extraId, extra });
+  const removeExtra = (extraId: string) => queued({ monday, extraId, extra: null });
   const busy = useCallback(() => setToast(writeToast({ kind: "busy" })), []);
   const dismiss = useCallback(() => setToast(null), []);
   return { edit, tick, putExtra, removeExtra, busy, toast, notify: setToast, dismiss };
@@ -115,12 +149,17 @@ const noop = () => {};
 // The week a screen shows and edits: the household's, or a visitor's Demo. Both run every time, so
 // hooks keep their order, and the Demo must match the household's shape. A Demo lives on this
 // device, so it's never blocked while offline or paused, and only its Collection can fail to load.
-// Only the Week and Grocery List tabs show one, so the household's polls every 3 s while shown.
+// Only the Week and Grocery List tabs show one, so the household's polls every 3 s while shown. The
+// household's shows its Queued Changes on top of the server's plan.
 export function useWeekSource(monday: string, demo: boolean) {
   useLivePoll(!demo);
   const collection = useCollection();
+  const week = useWeek(demo ? null : monday);
+  const { changes } = useGroceryQueue();
+  const plan = useMemo(() => week.plan && withQueued(week.plan, changes), [week.plan, changes]);
   const household = {
-    ...useWeek(demo ? null : monday),
+    ...week,
+    plan,
     ...useWeekEdit(monday),
     ingredients: collection.state === "ready" ? collection.value.canonical_ingredients : undefined,
     changeIngredient: changeHouseholdIngredient,

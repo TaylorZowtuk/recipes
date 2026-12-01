@@ -1,14 +1,17 @@
-import { useEffect, useRef } from "react";
-import { NavLink, Outlet, useLocation, useNavigationType } from "react-router";
+import { useEffect, useMemo, useRef } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router";
 import { AccountMenu } from "./AccountMenu";
 import { useCollection, useSync } from "./collection";
+import { droppedNotice } from "./groceryQueue";
 import { FridgeIcon, RecipesIcon, SitesIcon, WeekIcon } from "./icons";
 import { needsReview } from "./needsReview";
 import { useOnline } from "./online";
 import { focusTitle, hashTookFocus } from "./Screen";
-import { EditorOnly } from "./session";
-import { syncStatus } from "./syncStatus";
+import { EditorOnly, useIsEditor } from "./session";
+import { syncStatus, waitingToSync } from "./syncStatus";
 import { TimerDock } from "./TimerDock";
+import { Toast } from "./Toast";
+import { groceryQueue, useGroceryQueue } from "./weeks";
 
 const tabs = [
   { to: "/recipes", label: "Recipes", icon: <RecipesIcon />, mark: <ReviewDot /> },
@@ -49,23 +52,42 @@ export function Shell() {
         ))}
         <AccountMenu placement="rail" />
       </nav>
-      <EditorOnly>
-        <SyncBanner />
-      </EditorOnly>
+      <SyncBanner />
       <Outlet />
       <TimerDock />
     </div>
   );
 }
 
-// An editor's slim banner when editing is off, as offline. The status region stays mounted while
-// empty, taking no room, so screen readers announce it when it fills.
+// An editor's slim banner when editing is off, as offline, and while Queued Changes wait to sync,
+// with a link to sign in when the API asked for one. A visitor never queues, so changes waiting on
+// a visitor's device are a lapsed editor's, who is asked to sign in too. An editor's status region
+// stays mounted while empty, taking no room, so screen readers announce it when it fills. Changes the API
+// refused for good are said in a toast.
 function SyncBanner() {
-  const status = syncStatus({ sync: useSync(), online: useOnline() });
+  const editor = useIsEditor();
+  const polled = { sync: useSync(), online: useOnline() };
+  const status = editor && syncStatus(polled);
+  const { changes, signIn, dropped } = useGroceryQueue();
+  const waiting = changes.length > 0 && waitingToSync(changes.length);
+  const toast = useMemo(() => (dropped ? { text: droppedNotice(dropped) } : null), [dropped]);
   return (
-    <p role="status" className="sync-banner">
-      {status}
-    </p>
+    <>
+      {(editor || waiting) && (
+        <p role="status" className="sync-banner">
+          {status}
+          {status && waiting && " "}
+          {waiting}
+          {waiting && (signIn || !editor) && (
+            <>
+              {" "}
+              <Link to="/sign-in">Sign in to sync them.</Link>
+            </>
+          )}
+        </p>
+      )}
+      <Toast toast={toast} onDone={groceryQueue.dismissDropped} />
+    </>
   );
 }
 

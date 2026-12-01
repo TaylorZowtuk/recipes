@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "./api/client";
 import { Shell } from "./Shell";
 
-const shown: { cards: Card[]; editor: boolean } = { cards: [], editor: false };
+const shown = {
+  cards: [] as Card[],
+  editor: false,
+  queue: { changes: [] as unknown[], signIn: false, dropped: 0 },
+};
 vi.mock("./collection", () => ({
   useCollection: () => ({ state: "ready", value: { cards: shown.cards } }),
   useSync: () => undefined,
@@ -15,6 +19,10 @@ vi.mock("./session", () => ({
 }));
 vi.mock("./online", () => ({ useOnline: () => true }));
 vi.mock("./AccountMenu", () => ({ AccountMenu: () => null }));
+vi.mock("./weeks", () => ({
+  useGroceryQueue: () => shown.queue,
+  groceryQueue: { dismissDropped: () => {} },
+}));
 
 const card = (fields: Partial<Card>): Card => ({
   id: "01K7TEST000000000000000001",
@@ -44,6 +52,7 @@ const render = () =>
 
 describe("Shell", () => {
   beforeEach(() => {
+    shown.queue = { changes: [], signIn: false, dropped: 0 };
     shown.cards = [card({ needs_review: { open_issues: 1, unconfirmed: 1, flagged: 1 } })];
   });
 
@@ -67,5 +76,36 @@ describe("Shell", () => {
   it("shows a visitor no dot", () => {
     shown.editor = false;
     expect(render()).not.toContain("place-dot");
+  });
+
+  it("tells an editor how many changes are waiting to sync", () => {
+    shown.editor = true;
+    shown.queue.changes = [{}, {}, {}];
+    expect(render()).toContain(
+      '<p role="status" class="sync-banner">3 changes waiting to sync.</p>',
+    );
+  });
+
+  it("asks an editor the API refused to sign in, to sync them", () => {
+    shown.editor = true;
+    shown.queue = { changes: [{}], signIn: true, dropped: 0 };
+    expect(render()).toContain(
+      '1 change waiting to sync. <a href="/sign-in" data-discover="true">Sign in to sync them.</a>',
+    );
+  });
+
+  it("asks someone whose session lapsed to sign in, and shows a visitor with nothing waiting nothing", () => {
+    shown.editor = false;
+    expect(render()).not.toContain("sync-banner");
+    shown.queue.changes = [{}, {}];
+    expect(render()).toContain(
+      '2 changes waiting to sync. <a href="/sign-in" data-discover="true">Sign in to sync them.</a>',
+    );
+  });
+
+  it("says when offline changes couldn't be saved", () => {
+    shown.editor = true;
+    shown.queue.dropped = 2;
+    expect(render()).toContain("2 offline changes couldn’t be saved.");
   });
 });

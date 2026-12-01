@@ -36,6 +36,20 @@ const fake = vi.hoisted(() => {
       },
     }),
   );
+  // A tick made offline on that week, still waiting to sync.
+  localStorage.setItem(
+    "plateful.queue",
+    JSON.stringify({
+      format: 1,
+      changes: [
+        {
+          method: "POST",
+          path: "/api/weeks/2026-11-23/ticks",
+          body: { op: "tick", tick: "c:onion|count:3" },
+        },
+      ],
+    }),
+  );
   const sessionListeners = new Set<() => void>();
   const engineListeners = new Set<() => void>();
   const fake = {
@@ -43,6 +57,9 @@ const fake = vi.hoisted(() => {
     sync: undefined as Sync | undefined,
     live: [] as boolean[],
     GET: (() => {}) as (...args: unknown[]) => unknown,
+    POST: (async () => {
+      throw new TypeError("offline");
+    }) as (...args: unknown[]) => unknown,
     setEditor(isEditor: boolean) {
       fake.isEditor = isEditor;
       for (const listener of sessionListeners) listener();
@@ -69,11 +86,16 @@ vi.mock("./collection", () => ({
   forgetCollection: () => {},
   useCollection: () => ({ state: "loading" }),
 }));
-vi.mock("./api/client", () => ({ api: { GET: (...args: unknown[]) => fake.GET(...args) } }));
+vi.mock("./api/client", () => ({
+  api: {
+    GET: (...args: unknown[]) => fake.GET(...args),
+    POST: (...args: unknown[]) => fake.POST(...args),
+  },
+}));
 vi.mock("./RecipeFields", () => ({ useEditBlock: () => null }));
 vi.mock("./kitchenSettings", () => ({ changeIngredient: async () => ({}) }));
 
-import { useWeek, useWeekSource } from "./weeks";
+import { groceryQueue, useWeek, useWeekSource } from "./weeks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -155,9 +177,35 @@ describe("the app's Week Plans", () => {
     expect(fake.live).toEqual([]);
   });
 
-  it("removes the kept weeks once this device is no longer an editor's", () => {
+  it("draws a change waiting to sync on top of the server's Week Plan", () => {
+    let server: WeekPlan | undefined;
+    let shown: WeekPlan | undefined;
+    const unmount = mounted(() => {
+      server = useWeek(KEPT).plan;
+      shown = useWeekSource(KEPT, false).plan;
+      return null;
+    });
+    expect(server?.grocery_ticks).toEqual([]);
+    expect(shown?.grocery_ticks).toEqual(["c:onion|count:3"]);
+    unmount();
+  });
+
+  it("removes the kept weeks once this device is no longer an editor's, but keeps the queue", () => {
     expect(localStorage.getItem("plateful.weeks")).not.toBeNull();
     fake.setEditor(false);
     expect(localStorage.getItem("plateful.weeks")).toBeNull();
+    expect(groceryQueue.getSnapshot().changes).toHaveLength(1);
+    expect(localStorage.getItem("plateful.queue")).toContain("c:onion|count:3");
+  });
+
+  it("replays the queue once an editor signs in", async () => {
+    const sent: unknown[] = [];
+    fake.POST = async (_path, init) => {
+      sent.push((init as { body: unknown }).body);
+      return { data: plan(KEPT, 2), response: new Response() };
+    };
+    await act(async () => fake.setEditor(true));
+    await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
+    expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
   });
 });

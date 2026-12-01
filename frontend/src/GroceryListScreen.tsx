@@ -44,7 +44,8 @@ import { useToday, useWeekSource } from "./weeks";
 type StoreCategory = KitchenSettings["store_categories"][number];
 
 const UNDONE = "Undone.";
-const OFFLINE = "You’re offline. Change the list once you’re back online.";
+const OFFLINE =
+  "You’re offline. Ticks and added items sync later; the rest waits until you’re back.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor
@@ -69,10 +70,10 @@ export function GroceryListScreen() {
 }
 
 // The list is computed here from the Week Plan, its Ready recipes and the Kitchen settings. Ticks
-// and Extras are never queued, so they're off while offline or paused; a tick shows at once and the
-// list re-sorts from the plan the API returns. An item's actions change its Canonical Ingredient for
-// every week, or its Extras for this one, one write at a time, each with an Undo. A Demo's list
-// changes only the Demo, on this device, so it stays on while offline or paused.
+// and Extras are queued, so they stay on while offline or paused and show at once, the list
+// re-sorting around them. An item's actions change its Canonical Ingredient for every week, which
+// is off while offline or paused, or its Extras for this one, one write at a time, each with an
+// Undo. A Demo's list changes only the Demo, on this device, so it stays on while offline or paused.
 function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
   const today = useToday();
   const collection = useCollection();
@@ -92,12 +93,13 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
   } = useWeekSource(monday, demo);
   const mounted = useMounted();
   const status = useRef<HTMLParagraphElement>(null);
-  const [pending, setPending] = useState<Map<string, boolean>>(new Map());
   const [announcement, setAnnouncement] = useState("");
   const [acting, setActing] = useState<GroceryItem | null>(null);
   const [working, setWorking] = useState(false);
   const busy = useRef(false);
   const undo = useRef<() => void>(() => {});
+  // Whether the Undo on show changes a Canonical Ingredient, so it's off while offline or paused.
+  const [undoVersioned, setUndoVersioned] = useState(false);
   // The item whose actions last opened, to take focus back once they close, and again when its
   // action re-renders it (moved to another category) or takes it off the list, leaving the add field.
   // It's kept while focus is on the item or lost, so a disabled add field gets it once it's enabled.
@@ -137,9 +139,7 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
     item.canonical_id ? ingredients.find(({ id }) => id === item.canonical_id) : undefined;
 
   const toggle = async (item: GroceryItem, categoryName: string) => {
-    if (pending.has(item.key)) return;
     const on = !item.ticked;
-    setPending((held) => new Map(held).set(item.key, on));
     const outcome = await tick({ op: on ? "tick" : "untick", tick: item.tick });
     if (outcome.kind === "saved")
       setAnnouncement(
@@ -147,11 +147,6 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
           ? `Bought ${item.name}, moved to the end of ${categoryName}`
           : `${item.name} back on the list`,
       );
-    setPending((held) => {
-      const next = new Map(held);
-      next.delete(item.key);
-      return next;
-    });
   };
 
   // One Extra or Canonical Ingredient write at a time, so an Undo can't race what it undoes and an
@@ -169,8 +164,9 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
   }
 
   // Shows `text` with an Undo that runs `back`, which says what became of it, or nothing when a
-  // notice of its own already shows.
-  const offer = (text: string, back: () => Promise<string | undefined>) => {
+  // notice of its own already shows. `versioned`: it changes a Canonical Ingredient.
+  const offer = (text: string, back: () => Promise<string | undefined>, versioned: boolean) => {
+    setUndoVersioned(versioned);
     undo.current = () =>
       void run(async () => {
         notify(null);
@@ -196,8 +192,11 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
     run(async () => {
       const before = extras;
       if ((await changeExtras(change)).kind !== "saved" || !mounted.current) return;
-      offer(done, async () =>
-        (await changeExtras(extrasUndo(change, before))).kind === "saved" ? UNDONE : undefined,
+      offer(
+        done,
+        async () =>
+          (await changeExtras(extrasUndo(change, before))).kind === "saved" ? UNDONE : undefined,
+        false,
       );
     });
 
@@ -215,12 +214,16 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
         const text = stapleNotice(outcome, refreshed);
         return void (text && notify({ text }));
       }
-      offer(refreshed ? done : SAVED_NOT_REFRESHED, async () => {
-        const back = ingredientUndo(operation, ingredient);
-        const undone = await change(id, after.version, back);
-        if (undone.after) return undone.refreshed ? UNDONE : SAVED_NOT_REFRESHED;
-        return stapleNotice(undone.outcome, undone.refreshed) ?? undefined;
-      });
+      offer(
+        refreshed ? done : SAVED_NOT_REFRESHED,
+        async () => {
+          const back = ingredientUndo(operation, ingredient);
+          const undone = await change(id, after.version, back);
+          if (undone.after) return undone.refreshed ? UNDONE : SAVED_NOT_REFRESHED;
+          return stapleNotice(undone.outcome, undone.refreshed) ?? undefined;
+        },
+        true,
+      );
     });
 
   const addExtra = async (extra: GroceryExtra, id = newExtraId()) => {
@@ -277,7 +280,6 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
         <AddExtra
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, ingredients)}
-          off={!!blocked}
           working={working}
           field={field}
           onFocus={() => {
@@ -309,8 +311,8 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
               key={item.key}
               monday={monday}
               item={item}
-              ticked={pending.get(item.key) ?? item.ticked}
-              off={!!blocked}
+              ticked={item.ticked}
+              actionsOff={!!blocked && !item.extras}
               onTick={() => void toggle(item, category.name)}
               onActions={
                 item.extras || ingredientOf(item)
@@ -327,7 +329,7 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
       {list && (
         <Staples
           staples={list.staples}
-          off={!!blocked || working}
+          off={working}
           onAdd={({ name, canonical_id, store_category_id }) =>
             void addExtra(
               { text: name, canonical_id, store_category_id },
@@ -345,7 +347,9 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
               ingredient?.store_category_id ?? (textExtra && extras[textExtra]?.store_category_id)
             }
             removable={!!acting.extras}
-            off={!!blocked || working}
+            stapleOff={!!blocked || working}
+            moveOff={(!!ingredient && !!blocked) || working}
+            removeOff={working}
             onStaple={() => {
               setActing(null);
               if (ingredient)
@@ -385,8 +389,8 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
       </Sheet>
       <Toast
         toast={toast}
-        disabled={working || !!blocked}
-        why={blocked ? (blocked === "offline" ? UNDO_OFFLINE : PAUSED) : undefined}
+        disabled={working || (undoVersioned && !!blocked)}
+        why={undoVersioned && blocked ? (blocked === "offline" ? UNDO_OFFLINE : PAUSED) : undefined}
         onUndo={() => undo.current()}
         onDone={dismiss}
       />
@@ -399,10 +403,10 @@ const actionsId = (key: string) => `grocery-actions-${key}`;
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
 // Ingredient's item; anything else asks which Store Category it goes under first. While a write
 // runs only Add and the category are off, so the field keeps focus and a phone's keyboard stays up.
+// Extras are queued, so it stays on while offline or paused.
 function AddExtra({
   categories,
   match,
-  off,
   working,
   field,
   onFocus,
@@ -410,7 +414,6 @@ function AddExtra({
 }: {
   categories: StoreCategory[];
   match: (text: string) => CanonicalIngredient | null;
-  off: boolean;
   working: boolean;
   field: RefObject<HTMLInputElement | null>;
   onFocus: () => void;
@@ -447,7 +450,7 @@ function AddExtra({
 
   return (
     <form className="ingest-form grocery-add" noValidate onSubmit={submit}>
-      <fieldset disabled={off}>
+      <fieldset>
         <label htmlFor={`${id}-text`} className="visually-hidden">
           Add to the list
         </label>
@@ -533,13 +536,17 @@ function Staples({
 }
 
 // An item's action sheet: what applies to it of making its Canonical Ingredient a Pantry Staple,
-// moving it (or a text-only Extra) to another Store Category, and removing its Extras.
+// moving it (or a text-only Extra) to another Store Category, and removing its Extras. Each says
+// whether it's off: the Canonical Ingredient's changes are while offline or paused, the Extras'
+// aren't.
 function ItemActions({
   staple,
   categories,
   current,
   removable,
-  off,
+  stapleOff,
+  moveOff,
+  removeOff,
   onStaple,
   onMove,
   onRemove,
@@ -548,7 +555,9 @@ function ItemActions({
   categories?: StoreCategory[];
   current?: string;
   removable: boolean;
-  off: boolean;
+  stapleOff: boolean;
+  moveOff: boolean;
+  removeOff: boolean;
   onStaple: () => void;
   onMove: (to: string) => void;
   onRemove: () => void;
@@ -589,7 +598,7 @@ function ItemActions({
           <button
             type="button"
             className="button"
-            disabled={off || !target || target === current}
+            disabled={moveOff || !target || target === current}
             onClick={() => target && onMove(target)}
           >
             Move
@@ -600,7 +609,12 @@ function ItemActions({
   return (
     <div className="sheet-actions grocery-actions">
       {staple && (
-        <button type="button" className="button button-secondary" disabled={off} onClick={onStaple}>
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={stapleOff}
+          onClick={onStaple}
+        >
           Always have this (pantry staple)
         </button>
       )}
@@ -608,14 +622,19 @@ function ItemActions({
         <button
           type="button"
           className="button button-secondary"
-          disabled={off}
+          disabled={moveOff}
           onClick={() => setMoving(true)}
         >
           Move to category…
         </button>
       )}
       {removable && (
-        <button type="button" className="button button-secondary" disabled={off} onClick={onRemove}>
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={removeOff}
+          onClick={onRemove}
+        >
           Remove added
         </button>
       )}
@@ -639,14 +658,14 @@ function Item({
   monday,
   item,
   ticked,
-  off,
+  actionsOff,
   onTick,
   onActions,
 }: {
   monday: string;
   item: GroceryItem;
   ticked: boolean;
-  off: boolean;
+  actionsOff: boolean;
   onTick: () => void;
   onActions?: () => void;
 }) {
@@ -686,7 +705,6 @@ function Item({
         className="step-tick grocery-tick"
         aria-pressed={ticked}
         aria-label={`Bought ${item.name}`}
-        disabled={off}
         onClick={onTick}
       >
         <CheckIcon />
@@ -713,7 +731,7 @@ function Item({
           id={actionsId(item.key)}
           className="grocery-more"
           aria-label={`Actions for ${item.name}`}
-          disabled={off}
+          disabled={actionsOff}
           onClick={onActions}
         >
           <MoreIcon />
