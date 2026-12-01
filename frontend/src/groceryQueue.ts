@@ -18,11 +18,12 @@ export const withQueued = (plan: WeekPlan, changes: QueuedChange[]) =>
   );
 
 export const changeCount = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
-// What's said of changes the API refused for good: the API's reason for one that has it.
-export const droppedNotice = (count: number, reason?: string) =>
-  count === 1 && reason
-    ? reason
-    : `${count} offline ${count === 1 ? "change" : "changes"} couldn’t be saved.`;
+// What's said of changes the API refused for good, with the API's reason for one that has it.
+export const droppedNotice = (count: number, reason?: string) => {
+  const notice = `${count} offline ${count === 1 ? "change" : "changes"} couldn’t be saved`;
+  if (count !== 1 || !reason) return `${notice}.`;
+  return `${notice}: ${reason}${/[.!?]$/.test(reason) ? "" : "."}`;
+};
 
 // `signIn`: the API refused the first change for want of an editor, so replay waits for sign-in.
 // `stalled`: the last replay stopped at a change that may go through later, until none is left.

@@ -83,7 +83,10 @@ describe("the notices", () => {
 
   it("give the API's reason for one change dropped, and the count for several", () => {
     const full = "A week's Grocery List holds at most 200 Extras: remove one first";
-    expect(droppedNotice(1, full)).toBe(full);
+    expect(droppedNotice(1, full)).toBe(
+      "1 offline change couldn’t be saved: A week's Grocery List holds at most 200 Extras: remove one first.",
+    );
+    expect(droppedNotice(1, "Gone.")).toBe("1 offline change couldn’t be saved: Gone.");
     expect(droppedNotice(2, full)).toBe("2 offline changes couldn’t be saved.");
   });
 });

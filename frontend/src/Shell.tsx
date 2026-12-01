@@ -65,8 +65,8 @@ export function Shell() {
 // when the API asked for one. A visitor never queues, so changes waiting on a visitor's device are
 // a lapsed editor's, who is asked to sign in too. An editor's status region stays mounted while
 // empty, taking no room, so screen readers announce it when it fills. Changes the API refused for
-// good are said in a toast. Its height goes in --sync-banner-height, so the account menu below it
-// knows where it starts when the banner wraps.
+// good are said in a toast, with the API's reason for one. Its height goes in
+// --sync-banner-height, so the account menu below it knows where it starts when the banner wraps.
 function SyncBanner() {
   const editor = useIsEditor();
   const polled = { sync: useSync(), online: useOnline() };

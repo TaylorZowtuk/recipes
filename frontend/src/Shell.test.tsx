@@ -130,7 +130,6 @@ describe("Shell", () => {
   it("says why the API refused the one change it dropped", () => {
     shown.editor = true;
     shown.queue.dropped = { count: 1, reason: "That Store Category is gone" };
-    expect(render()).toContain("That Store Category is gone");
-    expect(render()).not.toContain("couldn’t be saved");
+    expect(render()).toContain("1 offline change couldn’t be saved: That Store Category is gone.");
   });
 });
