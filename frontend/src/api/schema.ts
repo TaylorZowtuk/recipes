@@ -701,7 +701,8 @@ export interface paths {
         /**
          * Tick Grocery Item
          * @description Add or remove one tick in place, at no version, so two phones ticking at once both keep
-         *     theirs. Ticking twice, or unticking what isn't ticked, changes nothing.
+         *     theirs. Ticking twice, or unticking what isn't ticked, leaves the ticks as they were but still
+         *     adds 1 to the week's grocery version.
          */
         post: operations["tick_grocery_item_api_weeks__monday__ticks_post"];
         delete?: never;
