@@ -65,7 +65,8 @@ export function Shell() {
 // when the API asked for one. A visitor never queues, so changes waiting on a visitor's device are
 // a lapsed editor's, who is asked to sign in too. An editor's status region stays mounted while
 // empty, taking no room, so screen readers announce it when it fills. Changes the API refused for
-// good are said in a toast, with the API's reason for one. Its height goes in
+// good are said in a toast, with the API's reason for one, whose height goes in
+// --dropped-toast-height so a screen's own toast stacks above it. The banner's height goes in
 // --sync-banner-height, so the account menu below it knows where it starts when the banner wraps.
 function SyncBanner() {
   const editor = useIsEditor();
@@ -89,6 +90,17 @@ function SyncBanner() {
     if (banner.current) observer.observe(banner.current);
     return () => observer.disconnect();
   }, [shown]);
+  const droppedRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const region = droppedRegion.current?.firstElementChild;
+    if (!(region instanceof HTMLElement)) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--dropped-toast-height", `${region.offsetHeight}px`),
+    );
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, []);
   return (
     <>
       {shown && (
@@ -104,7 +116,9 @@ function SyncBanner() {
           )}
         </p>
       )}
-      <Toast toast={toast} onDone={groceryQueue.dismissDropped} />
+      <div ref={droppedRegion} className="dropped-toast">
+        <Toast toast={toast} onDone={groceryQueue.dismissDropped} />
+      </div>
     </>
   );
 }

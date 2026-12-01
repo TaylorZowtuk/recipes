@@ -2360,6 +2360,21 @@ h1:focus {
   pointer-events: none;
 }
 
+/* A screen's toast stacks above the one saying changes couldn't be saved, at the same spot, so
+   neither hides the other. The gap is there only while that one shows. */
+.dropped-toast {
+  display: contents;
+}
+
+.toast-region:not(.dropped-toast > *) {
+  translate: 0
+    calc(
+      -1 *
+      var(--dropped-toast-height, 0px) -
+      min(var(--dropped-toast-height, 0px), var(--space) * 2)
+    );
+}
+
 /* Clear of the review bar while the open tab shows one. */
 body:has(.tab-panel:not([hidden]) .review-bar) .toast-region {
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--dock-height) + 112px);
