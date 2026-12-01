@@ -514,12 +514,49 @@ describe("the week store", () => {
     it("takes another device's ticks and Extras from a read", async () => {
       const { store, GET } = await loaded(withExtras(4, { e1: oil }));
       GET.mockResolvedValueOnce(
-        ok({ ...withExtras(4, { e2: towels }), grocery_ticks: ["c:garlic|count:2"] }),
+        ok({
+          ...withExtras(4, { e2: towels }),
+          grocery_ticks: ["c:garlic|count:2"],
+          grocery_version: 3,
+        }),
       );
       await store.load(MONDAY);
       expect(store.week(MONDAY).plan).toMatchObject({
         grocery_ticks: ["c:garlic|count:2"],
         grocery_extras: { e2: towels },
+      });
+    });
+
+    it("keeps a saved tick when a read served before it answers after it", async () => {
+      const { store, GET, POST } = await loaded({ ...plan(4), grocery_version: 1 });
+      const read = later<Answer>();
+      GET.mockReturnValueOnce(read.promise);
+      const reading = store.load(MONDAY);
+      POST.mockResolvedValueOnce(
+        ok({ ...plan(4), grocery_ticks: ["c:garlic|count:2", tick.tick], grocery_version: 3 }),
+      );
+      await store.send(ticked(tick));
+      read.settle(ok({ ...plan(4), grocery_ticks: ["c:garlic|count:2"], grocery_version: 2 }));
+      await reading;
+      expect(store.week(MONDAY).plan).toMatchObject({
+        grocery_ticks: ["c:garlic|count:2", tick.tick],
+        grocery_version: 3,
+      });
+    });
+
+    it("takes a read's newer days and a send's newer ticks, whichever answers first", async () => {
+      const { store, GET, POST } = await loaded(plan(4));
+      const read = later<Answer>();
+      GET.mockReturnValueOnce(read.promise);
+      const reading = store.load(MONDAY);
+      POST.mockResolvedValueOnce(ok({ ...plan(4), grocery_ticks: [tick.tick], grocery_version: 1 }));
+      await store.send(ticked(tick));
+      read.settle(ok(plan(5)));
+      await reading;
+      expect(store.week(MONDAY).plan).toMatchObject({
+        version: 5,
+        grocery_ticks: [tick.tick],
+        grocery_version: 1,
       });
     });
 

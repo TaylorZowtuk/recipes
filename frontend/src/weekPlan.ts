@@ -118,22 +118,22 @@ function weekRefusal(
   return operations.some(({ op }) => op === "place") ? { kind: "gone" } : { kind: "conflict" };
 }
 
-const newer = (held: WeekPlan | undefined, plan: WeekPlan) =>
-  held && held.version > plan.version ? held : plan;
-
-// Ticks and Extras don't move the version, so a write's answer can carry ticks and Extras older
-// than those held. Its ticks and Extras replace the held ones only at a newer grocery version,
-// which they come with: one taken without them would hide another phone's tick from the poll. A
-// tick or an Extra write then applies its own change.
-const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan): WeekPlan =>
-  !held || plan.grocery_version > held.grocery_version
-    ? plan
-    : {
-        ...plan,
-        grocery_ticks: held.grocery_ticks,
-        grocery_extras: held.grocery_extras,
-        grocery_version: held.grocery_version,
-      };
+// A server plan merged into the held one. A plan carries two versions that move apart: the days
+// are taken at the newer `version`, the ticks and Extras at the newer `grocery_version`, as reads,
+// writes and sends can answer in any order. At the same version the server's days are taken; at the
+// same grocery version the held ticks and Extras stay, as a send has drawn its change on them.
+function merged(held: WeekPlan | undefined, plan: WeekPlan): WeekPlan {
+  if (!held) return plan;
+  const days = held.version > plan.version ? held : plan;
+  const grocery = held.grocery_version >= plan.grocery_version ? held : plan;
+  if (days === grocery) return days;
+  return {
+    ...days,
+    grocery_ticks: grocery.grocery_ticks,
+    grocery_extras: grocery.grocery_extras,
+    grocery_version: grocery.grocery_version,
+  };
+}
 
 // One tick or Extra change on a plan, as the API makes it.
 export function withTick(plan: WeekPlan, change: GroceryTick): WeekPlan {
@@ -207,8 +207,7 @@ export function createWeekStore(
     for (const listener of listeners) listener();
   };
 
-  // Says whether the plan arrived. A read and a write can answer in either order, so an older
-  // version never replaces a newer one.
+  // Says whether the plan arrived, merged into the held one.
   async function read(monday: string): Promise<boolean> {
     const began = session;
     let plan: WeekPlan | undefined;
@@ -219,7 +218,7 @@ export function createWeekStore(
     }
     if (began !== session) return false;
     if (!plan) update(monday, { failed: true });
-    else update(monday, { failed: false, plan: newer(week(monday).plan, plan) });
+    else update(monday, { failed: false, plan: merged(week(monday).plan, plan) });
     return !!plan;
   }
 
@@ -251,7 +250,7 @@ export function createWeekStore(
     if (began !== session) return { kind: "skipped" };
     if (answer?.response.status === 200 && answer.data) {
       const held = week(monday).plan;
-      update(monday, { plan: keepGrocery(held, newer(held, answer.data)) });
+      update(monday, { plan: merged(held, answer.data) });
       setTimeout(() => {
         if (began === session) update(monday, { writing: false });
       }, SETTLE_MS);
@@ -270,8 +269,7 @@ export function createWeekStore(
 
   // Sends a Queued Change and gives back the API's answer, or nothing when the network failed. A
   // tick or an Extra is atomic and at no version, so it neither waits for nor holds up a plan
-  // write. Once saved, the change is applied to the held plan, the rest of which is the newer of it
-  // and the answer.
+  // write. Once saved, the change is applied to the held plan merged with the answer.
   async function send(change: QueuedChange): Promise<Answer<WeekPlan> | undefined> {
     const { monday } = change;
     const began = session;
@@ -298,7 +296,7 @@ export function createWeekStore(
     if (saved && began === session) {
       const held = week(monday).plan;
       update(monday, {
-        plan: held ? withChange(keepGrocery(held, newer(held, saved)), change) : saved,
+        plan: held ? withChange(merged(held, saved), change) : saved,
       });
     }
     return answer;
