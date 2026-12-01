@@ -49,10 +49,12 @@ const fake = vi.hoisted(() => {
   const fake = {
     isEditor: true,
     loads: 0,
+    started: 0,
     sync: undefined as Sync | undefined,
     live: [] as boolean[],
     GET: (() => {}) as (...args: unknown[]) => unknown,
     POST: (async () => {
+      fake.started++;
       throw new TypeError("offline");
     }) as (...args: unknown[]) => unknown,
     setEditor(isEditor: boolean) {
@@ -111,6 +113,14 @@ const sync = (weeks: Sync["weeks"]): Sync => ({
 describe("the app's Week Plans", () => {
   afterEach(() => {
     fake.live = [];
+  });
+
+  it("replays the kept queue at start", () => {
+    expect(fake.started).toBe(1);
+    expect(groceryQueue.getSnapshot()).toMatchObject({
+      changes: [{ monday: KEPT }],
+      stalled: true,
+    });
   });
 
   it("shows an editor's kept week at once on a cold start", async () => {
@@ -231,5 +241,24 @@ describe("the app's Week Plans", () => {
     expect(groceryQueue.getSnapshot().changes).toEqual([]);
     expect(localStorage.getItem("plateful.queue")).toBeNull();
     expect(localStorage.getItem("plateful.weeks")).toBeNull();
+  });
+
+  it("replays the queue after a poll with editing open, and not in a read-only mode", async () => {
+    await act(async () => fake.setEditor(true));
+    const sent: unknown[] = [];
+    fake.POST = async () => {
+      throw new TypeError("offline");
+    };
+    groceryQueue.add({ monday: KEPT, tick: { op: "tick", tick: "c:onion|count:3" } });
+    await act(async () => groceryQueue.flush());
+    fake.POST = async (_path, init) => {
+      sent.push((init as { body: unknown }).body);
+      return { data: plan(KEPT, 2), response: new Response() };
+    };
+    await act(async () => fake.poll({ ...sync({}), read_only: "updating" }));
+    expect(sent).toEqual([]);
+    await act(async () => fake.poll(sync({})));
+    await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
+    expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
   });
 });
