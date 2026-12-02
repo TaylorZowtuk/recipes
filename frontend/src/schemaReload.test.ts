@@ -2,6 +2,8 @@ import { expect, it, vi } from "vitest";
 import { openCookingMode } from "./cookingMode";
 import { reloadForSchema } from "./schemaReload";
 
+const noReplay = async () => {};
+
 // A service worker registration whose update finds a new worker, installing until `installed()`,
 // unless `found` is false: the server still has the old build.
 function fakeWorker({ found = true } = {}) {
@@ -57,7 +59,7 @@ function deps(serviceWorker?: unknown) {
 it("updates the service worker, lets the new one take over, then drops the caches and reloads", async () => {
   const sw = fakeWorker();
   const { steps, deps: d } = deps(sw.serviceWorker);
-  const done = reloadForSchema(2, d);
+  const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   expect(steps).toEqual([]);
 
@@ -74,7 +76,7 @@ it("updates the service worker, lets the new one take over, then drops the cache
 
 it("drops the caches and reloads where there is no service worker", async () => {
   const { steps, deps: d } = deps(undefined);
-  expect(await reloadForSchema(2, d)).toBe(true);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(true);
   expect(steps).toEqual([
     "delete plateful-data",
     "delete plateful-cards",
@@ -85,19 +87,19 @@ it("drops the caches and reloads where there is no service worker", async () => 
 
 it("reloads once per schema version, so a page still served the old build can't loop", async () => {
   const { steps, stored, deps: d } = deps(undefined);
-  await reloadForSchema(2, d);
-  await reloadForSchema(2, d);
+  await reloadForSchema(2, noReplay, d);
+  await reloadForSchema(2, noReplay, d);
   expect(steps.filter((step) => step === "reload")).toHaveLength(1);
   expect(stored.get("plateful.reloadedForSchema")).toBe("2");
 
-  await reloadForSchema(3, d);
+  await reloadForSchema(3, noReplay, d);
   expect(steps.filter((step) => step === "reload")).toHaveLength(2);
 });
 
 it("leaves the caches and the page alone while the server still has the old build", async () => {
   const sw = fakeWorker({ found: false });
   const { steps, stored, deps: d } = deps(sw.serviceWorker);
-  expect(await reloadForSchema(2, d)).toBe(false);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(steps).toEqual([]);
   expect(stored.has("plateful.reloadedForSchema")).toBe(false);
 
@@ -105,7 +107,7 @@ it("leaves the caches and the page alone while the server still has the old buil
   const later = fakeWorker();
   const { steps: laterSteps, deps: laterDeps } = deps(later.serviceWorker);
   laterDeps.storage = d.storage;
-  const done = reloadForSchema(2, laterDeps);
+  const done = reloadForSchema(2, noReplay, laterDeps);
   await vi.waitFor(() => expect(later.steps).toEqual(["update"]));
   later.installed();
   expect(await done).toBe(true);
@@ -118,11 +120,11 @@ it("doesn't reload when it can't keep the once-per-version mark", async () => {
     throw new DOMException("denied", "SecurityError");
   };
   d.storage = { getItem: broken, setItem: broken };
-  expect(await reloadForSchema(2, d)).toBe(false);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(steps).toEqual([]);
 
   d.storage = { getItem: () => null, setItem: broken };
-  expect(await reloadForSchema(2, d)).toBe(false);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(steps).toEqual([]);
 });
 
@@ -130,13 +132,13 @@ it("waits while cooking mode is open, then reloads on a try after it closes", as
   const sw = fakeWorker();
   const { steps, stored, deps: d } = deps(sw.serviceWorker);
   d.cooking = () => true;
-  expect(await reloadForSchema(2, d)).toBe(false);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(sw.steps).toEqual([]);
   expect(steps).toEqual([]);
   expect(stored.has("plateful.reloadedForSchema")).toBe(false);
 
   d.cooking = () => false;
-  const done = reloadForSchema(2, d);
+  const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   sw.installed();
   expect(await done).toBe(true);
@@ -148,7 +150,7 @@ it("doesn't take over if cooking mode opened while the new worker installed", as
   const { steps, deps: d } = deps(sw.serviceWorker);
   let cooking = false;
   d.cooking = () => cooking;
-  const done = reloadForSchema(2, d);
+  const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   cooking = true;
   sw.installed();
@@ -167,13 +169,25 @@ it("holds off by default while cooking mode is open, and reloads once it closes"
   vi.stubGlobal("location", { reload });
   const release = openCookingMode();
   try {
-    expect(await reloadForSchema(2)).toBe(false);
+    expect(await reloadForSchema(2, noReplay)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
     release();
-    expect(await reloadForSchema(2)).toBe(true);
+    expect(await reloadForSchema(2, noReplay)).toBe(true);
     expect(reload).toHaveBeenCalled();
   } finally {
     release();
     vi.unstubAllGlobals();
   }
+});
+
+it("replays the queue before it drops the caches and reloads, and reloads when that fails", async () => {
+  const { steps, deps: d } = deps(undefined);
+  expect(await reloadForSchema(2, async () => void steps.push("replay"), d)).toBe(true);
+  expect(steps[0]).toBe("replay");
+  const failing = deps(undefined);
+  const replay = async () => {
+    throw new Error("offline");
+  };
+  expect(await reloadForSchema(2, replay, failing.deps)).toBe(true);
+  expect(failing.steps.at(-1)).toBe("reload");
 });

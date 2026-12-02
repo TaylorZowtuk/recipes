@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sync } from "./api/client";
-import { syncStatus } from "./syncStatus";
+import { syncStatus, waitingToSync } from "./syncStatus";
 
 const open: Sync = { collection_version: 3, schema_version: 1, read_only: null, weeks: null };
 
@@ -26,5 +26,12 @@ describe("syncStatus", () => {
 
   it("says editing is paused when the API is unreachable but the network is up", () => {
     expect(syncStatus({ sync: null, online: true })).toBe("Editing is paused.");
+  });
+});
+
+describe("waitingToSync", () => {
+  it("counts the changes waiting, one or several", () => {
+    expect(waitingToSync(1)).toBe("1 change waiting to sync.");
+    expect(waitingToSync(3)).toBe("3 changes waiting to sync.");
   });
 });

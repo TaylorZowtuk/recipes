@@ -13,10 +13,12 @@ import { expect, test } from "@playwright/test";
 // Collection the page loads, writing nothing, and `expand` opens the disclosure with that summary
 // before any clicks. `after`
 // moves the page's clock on that far once everything else is done, such as to a Timer's alarm.
-// `offline` takes the page offline after the clicks, and `fill` types into a field of the open
-// sheet after them, before `shows`. `choose` then picks the open sheet's choice with that name and
-// scrolls it to the middle of the sheet. `fridge` fills this device's Fridge with those Canonical
-// Ingredients before the page opens.
+// `offline` takes the page offline after the clicks, if any, and `fill` types into a field of the
+// open sheet after them, before `shows`. `choose` then picks the open sheet's choice with that name
+// and scrolls it to the middle of the sheet. `fridge` fills this device's Fridge with those Canonical
+// Ingredients before the page opens, and `queued` its Queued Changes, as the requests kept, whose
+// replay fails as offline does, or gets the API's 403 that asks to sign in with `signIn`, writing
+// nothing.
 type Shot = {
   name: string;
   path: string;
@@ -37,6 +39,8 @@ type Shot = {
   fill?: { field: string; text: string };
   choose?: string;
   fridge?: string[];
+  queued?: ({ monday: string } & ({ tick: unknown } | { extraId: string; extra: unknown }))[];
+  signIn?: boolean;
 };
 const REVIEW_RECIPE = "/recipes/01K7SEED000000000000000007/garlic-butter-green-beans";
 const planned = (entry: string, recipe_id: string, recipe_title: string, factor = 1) => ({
@@ -90,6 +94,12 @@ const GROCERY_WEEK = {
     [],
   ],
 };
+// Ticks waiting to sync, on synthetic Grocery Items no list shows.
+const waitingTicks = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    monday: "2026-11-02",
+    tick: { op: "tick", tick: `c:01K7SHOT0000000000000000T${i.toString(36)}|` },
+  }));
 const pages: Shot[] = [
   {
     name: "recipes",
@@ -128,6 +138,26 @@ const pages: Shot[] = [
     loaded: "Produce",
     editor: true,
     stubWeek: GROCERY_WEEK,
+  },
+  // Berries ticked, the lemons unticked and an Extra added, while offline.
+  {
+    name: "grocery-list-offline-changes",
+    path: "/week/2026-11-02/grocery",
+    ready: "Grocery List",
+    loaded: "Produce",
+    editor: true,
+    stubWeek: GROCERY_WEEK,
+    queued: [
+      { monday: "2026-11-02", tick: { op: "tick", tick: "c:01K7SEED0000000000000000CS|" } },
+      { monday: "2026-11-02", tick: { op: "untick", tick: `c:${LEMON}|count:4` } },
+      {
+        monday: "2026-11-02",
+        extraId: "x3",
+        extra: { text: "dish soap", canonical_id: null, store_category_id: "household" },
+      },
+    ],
+    offline: true,
+    shows: "Offline — ticks will sync later. 3 changes waiting to sync.",
   },
   {
     name: "grocery-list-staples",
@@ -231,6 +261,38 @@ const pages: Shot[] = [
   },
   { name: "sign-in", path: "/sign-in", ready: "Editor sign-in" },
   { name: "account-menu", path: "/week", ready: "Week Plan", menu: true },
+  {
+    name: "sync-banner-offline",
+    path: "/recipes",
+    ready: "Collection",
+    loaded: NOODLES,
+    editor: true,
+    queued: waitingTicks(12),
+    offline: true,
+    shows: "Offline — ticks will sync later. 12 changes waiting to sync.",
+  },
+  // The menu under a banner that wraps on a phone.
+  {
+    name: "account-menu-sync-banner",
+    path: "/recipes",
+    ready: "Collection",
+    loaded: NOODLES,
+    editor: true,
+    menu: true,
+    queued: waitingTicks(12),
+    offline: true,
+    shows: "Offline — ticks will sync later. 12 changes waiting to sync.",
+  },
+  // An editor whose session ended, once the API refused the replay.
+  {
+    name: "sync-banner-sign-in",
+    path: "/recipes",
+    ready: "Collection",
+    loaded: NOODLES,
+    queued: waitingTicks(3),
+    signIn: true,
+    shows: "Sign in to sync them.",
+  },
   { name: "account-menu-editor", path: "/week", ready: "Week Plan", menu: true, editor: true },
   {
     name: "kitchen-settings",
@@ -534,6 +596,16 @@ for (const shot of pages) {
         JSON.stringify(shot.fridge),
       );
     }
+    if (shot.queued) {
+      const refusal = { status: 403, json: { detail: "Only an editor can do that" } };
+      await page.route("**/api/weeks/*/**", (route) =>
+        shot.signIn ? route.fulfill(refusal) : route.abort("internetdisconnected"),
+      );
+      await page.addInitScript(
+        (queue) => localStorage.setItem("plateful.queue", queue),
+        JSON.stringify({ format: 1, changes: shot.queued }),
+      );
+    }
     if (editor) {
       const signedIn = await page.request.post("/api/session", {
         data: { credential: "fake:editor@example.com" },
@@ -619,34 +691,36 @@ for (const shot of pages) {
         }
         await button.click();
       }
-      if (shot.offline) await page.context().setOffline(true);
-      if (shot.fill) {
-        const field = page.getByRole("dialog").getByRole("textbox", { name: shot.fill.field });
-        await field.fill(shot.fill.text);
+    }
+    if (shot.offline) await page.context().setOffline(true);
+    if (shot.fill) {
+      const field = page.getByRole("dialog").getByRole("textbox", { name: shot.fill.field });
+      await field.fill(shot.fill.text);
+    }
+    if (shows) {
+      const shown = page.getByText(shows, { exact: true }).first();
+      if (mayBeMissing) await shown.waitFor({ timeout: 3000 }).catch(() => {});
+      else await expect(shown).toBeVisible();
+    }
+    if (shot.choose) {
+      const sheet = page.getByRole("dialog");
+      const radio = sheet.getByRole("radio", { name: shot.choose, exact: true });
+      if (mayBeMissing) {
+        const shown = await radio.waitFor({ state: "attached", timeout: 3000 }).then(
+          () => true,
+          () => false,
+        );
+        test.skip(!shown, `no ${shot.choose} choice on this branch`);
       }
-      if (shows) {
-        const shown = page.getByText(shows, { exact: true }).first();
-        if (mayBeMissing) await shown.waitFor({ timeout: 3000 }).catch(() => {});
-        else await expect(shown).toBeVisible();
-      }
-      if (shot.choose) {
-        const sheet = page.getByRole("dialog");
-        const radio = sheet.getByRole("radio", { name: shot.choose, exact: true });
-        if (mayBeMissing) {
-          const shown = await radio.waitFor({ state: "attached", timeout: 3000 }).then(
-            () => true,
-            () => false,
-          );
-          test.skip(!shown, `no ${shot.choose} choice on this branch`);
-        }
-        // A choice's radio is hidden, so its label is what takes the tap.
-        const choice = sheet.locator("label", {
-          has: page.getByRole("radio", { name: shot.choose, exact: true }),
-        });
-        await choice.click();
-        await expect(radio).toBeChecked();
-        await choice.evaluate((label) => label.scrollIntoView({ block: "center" }));
-      }
+      // A choice's radio is hidden, so its label is what takes the tap.
+      const choice = sheet.locator("label", {
+        has: page.getByRole("radio", { name: shot.choose, exact: true }),
+      });
+      await choice.click();
+      await expect(radio).toBeChecked();
+      await choice.evaluate((label) => label.scrollIntoView({ block: "center" }));
+    }
+    if (click) {
       // A press can cancel an animation a reload started, which then never finishes.
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),

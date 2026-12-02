@@ -195,10 +195,16 @@ test("a week's Grocery List: combined, ticked off, kept through a reload, expand
     page.getByRole("status").filter({ hasText: "berries back on the list" }),
   ).toBeAttached();
 
-  // Ticks are never queued, so offline they're off.
+  // Ticks are queued, so offline a tick shows at once and waits to sync, then syncs once back online.
+  const syncBanner = page.locator(".sync-banner");
   await context.setOffline(true);
-  await expect(tick(page, "berries")).toBeDisabled();
+  await tick(page, "berries").click();
+  await expect(tick(page, "berries")).toHaveAttribute("aria-pressed", "true");
+  await expect(syncBanner).toContainText("1 change waiting to sync.");
   await context.setOffline(false);
+  await expect(syncBanner).not.toContainText("waiting to sync");
+  await page.reload();
+  await expect(tick(page, "berries")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a Pantry Staple waits in the footer, and Add puts it on the list as added", async ({
@@ -288,14 +294,29 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await expect(category(page, "Household")).toContainText("paper towels");
   await expect(tick(page, "paper towels")).toBeEnabled();
 
-  // Never queued, so all of it is off offline.
+  // Extras are queued, so they stay on offline.
   await context.setOffline(true);
   await expect(
-    page.getByText("You’re offline. Change the list once you’re back online."),
+    page.getByText(
+      "You’re offline. Ticks and added items sync later; the rest waits until you’re back.",
+    ),
   ).toBeVisible();
-  await expect(add).toBeDisabled();
-  await expect(actions(page, "paper towels")).toBeDisabled();
+  await expect(add).toBeEnabled();
+  await expect(actions(page, "paper towels")).toBeEnabled();
   await context.setOffline(false);
+
+  // While Plateful updates, the note says what still works, as offline.
+  await page.route("**/api/sync*", async (route) => {
+    const sync = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...sync, read_only: "updating" } });
+  });
+  await page.reload();
+  await expect(
+    page.getByText(
+      "Editing is paused while Plateful updates. Ticks and added items sync later; the rest waits until it’s done.",
+    ),
+  ).toBeVisible();
+  await expect(add).toBeEnabled();
 });
 
 // The API's Store Category suggestion is stubbed: with no Groq key the local API never has one.
@@ -454,7 +475,7 @@ test("an Extra the API refuses says why", async ({ page }, testInfo) => {
   await field.fill("6 garlic cloves");
   await field.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: full })).toBeVisible();
-  await expect(field).toHaveValue("6 garlic cloves");
+  await expect(page.getByText("+ added · 6 garlic cloves")).toHaveCount(0);
 });
 
 test("an Extra's text stops at the API's 200 characters, and long text wraps", async ({

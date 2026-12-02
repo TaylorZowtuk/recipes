@@ -95,6 +95,7 @@ def test_a_week_with_no_plan_reads_as_empty_at_version_0_and_stays_unwritten(
         "days": [[], [], [], [], [], [], []],
         "grocery_ticks": [],
         "grocery_extras": {},
+        "grocery_version": 0,
         "version": 0,
     }
     assert stored_item(store) is None
@@ -160,6 +161,7 @@ def test_a_new_plan_is_stored_without_grocery_ticks(
     assert item["version"] == {"N": "1"}
     assert "grocery_ticks" not in item
     assert "grocery_extras" not in item
+    assert "grocery_version" not in item
 
 
 def test_a_placement_can_give_its_amount(editor_client: TestClient, store: Store) -> None:
@@ -547,7 +549,7 @@ def test_a_tick_is_added_to_the_plan_without_moving_its_version(
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {**plan, "grocery_ticks": [TICK]}
+    assert response.json() == {**plan, "grocery_ticks": [TICK], "grocery_version": 1}
     assert read_week(editor_client) == response.json()
 
 
@@ -570,13 +572,13 @@ def test_an_untick_removes_it_and_the_last_one_leaves_no_attribute(
     assert "grocery_ticks" not in item
 
 
-def test_ticking_twice_or_unticking_what_isnt_ticked_changes_nothing(
+def test_ticking_twice_or_unticking_what_isnt_ticked_changes_only_the_grocery_version(
     editor_client: TestClient, store: Store
 ) -> None:
     roast = store.add_recipe(ROAST)
     plan = planned(editor_client, place(roast))
 
-    assert ticked(editor_client, TICK, "untick") == plan
+    assert ticked(editor_client, TICK, "untick") == {**plan, "grocery_version": 1}
     ticked(editor_client, TICK)
     assert ticked(editor_client, TICK)["grocery_ticks"] == [TICK]
     assert ticked(editor_client, OTHER_TICK, "untick")["grocery_ticks"] == [TICK]
@@ -618,6 +620,7 @@ def test_two_phones_ticking_at_once_both_keep_their_tick(
 
     monkeypatch.undo()
     assert sorted(read_week(editor_client)["grocery_ticks"]) == sorted([TICK, OTHER_TICK])
+    assert read_week(editor_client)["grocery_version"] == 2
 
 
 def test_a_tick_keeps_a_placement_that_lands_as_it_is_written(
@@ -655,6 +658,7 @@ def test_a_placement_from_a_read_before_a_tick_keeps_the_tick(
     assert response.status_code == 200
     assert read_week(editor_client)["grocery_ticks"] == [TICK]
     assert read_week(editor_client)["version"] == 2
+    assert read_week(editor_client)["grocery_version"] == 1
 
 
 @pytest.mark.parametrize("op", ["tick", "untick"])
@@ -762,7 +766,11 @@ def test_an_extra_is_added_to_a_plan_without_moving_its_version(
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {**plan, "grocery_extras": {"extra-1": PAPER_TOWELS}}
+    assert response.json() == {
+        **plan,
+        "grocery_extras": {"extra-1": PAPER_TOWELS},
+        "grocery_version": 1,
+    }
     assert read_week(editor_client) == response.json()
 
 
@@ -794,6 +802,7 @@ def test_a_week_holds_at_most_max_extras_but_one_at_the_cap_can_be_replaced(
     assert read_week(editor_client) == {
         **full,
         "grocery_extras": {"extra-1": PAPER_TOWELS, "extra-2": PAPER_TOWELS},
+        "grocery_version": 3,  # the refused Extra moved nothing
     }
     assert replaced.status_code == 200
 
@@ -856,7 +865,7 @@ def test_removing_an_extra_keeps_the_others_and_the_version(
 
 
 @pytest.mark.parametrize("first", [False, True])
-def test_removing_an_extra_that_isnt_there_changes_nothing(
+def test_removing_an_extra_that_isnt_there_changes_nothing_not_even_the_grocery_version(
     editor_client: TestClient, store: Store, *, first: bool
 ) -> None:
     roast = store.add_recipe(ROAST)
@@ -868,6 +877,42 @@ def test_removing_an_extra_that_isnt_there_changes_nothing(
 
     assert response.status_code == 200
     assert response.json() == plan
+
+
+def test_every_tick_and_extra_write_moves_the_grocery_version_and_never_the_version(
+    editor_client: TestClient, store: Store
+) -> None:
+    roast = store.add_recipe(ROAST)
+    assert planned(editor_client, place(roast))["grocery_version"] == 0
+    writes = [
+        lambda: tick(editor_client),
+        lambda: tick(editor_client, op="untick"),
+        lambda: put_extra(editor_client),
+        lambda: put_extra(editor_client, body=OLIVE_OIL),
+        lambda: delete_extra(editor_client),
+    ]
+
+    for grocery_version, write in enumerate(writes, start=1):
+        response = write()
+        assert response.status_code == 200
+        assert response.json()["grocery_version"] == grocery_version
+        assert response.json()["version"] == 1
+
+    item = stored_item(store)
+    assert item is not None
+    assert item["grocery_version"] == {"N": "5"}
+    assert item["version"] == {"N": "1"}
+
+
+def test_a_plan_write_keeps_the_grocery_version(editor_client: TestClient, store: Store) -> None:
+    roast = store.add_recipe(ROAST)
+    planned(editor_client, place(roast))
+    ticked(editor_client)
+
+    response = patch(editor_client, place(roast, day=1), version=1)
+
+    assert response.json()["version"] == 2
+    assert read_week(editor_client)["grocery_version"] == 1
 
 
 def test_a_plan_write_after_extras_keeps_them_at_the_same_version(

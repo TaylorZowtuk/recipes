@@ -11,6 +11,19 @@ export function apiError(error: unknown): object | undefined {
   return typeof error === "object" && error !== null ? error : undefined;
 }
 
+// What became of a Queued Change sent again, from its answer, undefined when the network failed. A
+// 2xx is `saved`. A server error, throttling or the WAF's 403 may pass, so it's `retry`. The API's
+// 403 means the editor has to sign in. Any other refusal won't change on a retry, so it's `drop`.
+export function replayOutcome(
+  answer: Answer<unknown> | undefined,
+): "saved" | "retry" | "sign-in" | "drop" {
+  if (!answer) return "retry";
+  const { status } = answer.response;
+  if (answer.response.ok) return "saved";
+  if (status === 403) return writeRefusal(answer).kind === "not-an-editor" ? "sign-in" : "retry";
+  return status >= 400 && status < 500 && status !== 429 ? "drop" : "retry";
+}
+
 // A 409 from the API is a conflict. A 403 is not-an-editor only when the body is the API's JSON:
 // the WAF's rate-limit block is a 403 too.
 export function writeRefusal({ error, response }: Answer<unknown>): WriteRefusal {
@@ -44,8 +57,9 @@ export function batchOutcome(answer: Answer<unknown>): BatchOutcome {
   return message ? { kind: "invalid", message } : writeRefusal(answer);
 }
 
-// Writes are never queued, so they're off offline and in the read-only modes, which behave like
-// offline. Null while they're open, including before the first sync poll answers.
+// Every write but a Grocery Item's tick and an Extra's is never queued, so they're off offline and
+// in the read-only modes, which behave like offline. Null while they're open, including before the
+// first sync poll answers.
 export function editBlock(
   online: boolean,
   sync: Sync | null | undefined,

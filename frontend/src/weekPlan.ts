@@ -5,16 +5,13 @@ import type {
   GroceryTick,
   WeekOperation,
   WeekPlan,
+  WeekVersions,
 } from "./api/client";
+import type { QueuedChange } from "./groceryQueue";
+import { SCHEMA_VERSION } from "./schemaVersion";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";
-import {
-  type Answer,
-  apiError,
-  refusalMessage,
-  type WriteRefusal,
-  writeRefusal,
-} from "./writeOutcome";
+import { type Answer, apiError, type WriteRefusal, writeRefusal } from "./writeOutcome";
 
 export const SCALES: Factor[] = [0.5, 1, 1.5, 2, 3];
 const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½×", 2: "2×", 3: "3×" };
@@ -34,6 +31,9 @@ export const STILL_SAVING = "Still saving. Tap again in a moment.";
 // How long a week stays busy after a save. The save moves what's on screen, so the second tap of a
 // double-tap would otherwise land on the next entry, or take back what the first placed.
 const SETTLE_MS = 300;
+// How long a Queued Change's request may take before it counts as failed, to retry later, so one
+// that never answers can't hold up the queue.
+const SEND_TIMEOUT_MS = 15_000;
 
 // The days a recipe is planned for, as a card shows them: "✓ Wed, Fri".
 export function plannedLabel(plan: WeekPlan | undefined, recipeId: string): string | undefined {
@@ -121,26 +121,24 @@ function weekRefusal(
   return operations.some(({ op }) => op === "place") ? { kind: "gone" } : { kind: "conflict" };
 }
 
-const newer = (held: WeekPlan | undefined, plan: WeekPlan) =>
-  held && held.version > plan.version ? held : plan;
+// A server plan merged into the held one. A plan carries two versions that move apart: the days
+// are taken at the newer `version`, the ticks and Extras at the newer `grocery_version`, as reads,
+// writes and sends can answer in any order. At the same version the server's days are taken; at the
+// same grocery version the held ticks and Extras stay: every tick and Extra write answers with the
+// whole item at its new grocery version, so a held copy at that version already shows the change.
+function merged(held: WeekPlan | undefined, plan: WeekPlan): WeekPlan {
+  if (!held) return plan;
+  const days = held.version > plan.version ? held : plan;
+  const grocery = held.grocery_version >= plan.grocery_version ? held : plan;
+  if (days === grocery) return days;
+  return {
+    ...days,
+    grocery_ticks: grocery.grocery_ticks,
+    grocery_extras: grocery.grocery_extras,
+    grocery_version: grocery.grocery_version,
+  };
+}
 
-// Ticks and Extras don't move the version, so a write's answer can carry ticks and Extras older
-// than those held: only a full read replaces them. A plan write keeps the held ones; a tick or an
-// Extra write applies just its own change.
-const keepGrocery = (held: WeekPlan | undefined, plan: WeekPlan) =>
-  held ? { ...plan, grocery_ticks: held.grocery_ticks, grocery_extras: held.grocery_extras } : plan;
-function applyTick(held: WeekPlan | undefined, answer: WeekPlan, change: GroceryTick) {
-  return held ? withTick(keepGrocery(held, newer(held, answer)), change) : answer;
-}
-// `extra` null removes it.
-function applyExtra(
-  held: WeekPlan | undefined,
-  answer: WeekPlan,
-  id: string,
-  extra: GroceryExtra | null,
-) {
-  return held ? withExtra(keepGrocery(held, newer(held, answer)), id, extra) : answer;
-}
 // One tick or Extra change on a plan, as the API makes it.
 export function withTick(plan: WeekPlan, change: GroceryTick): WeekPlan {
   const ticks = plan.grocery_ticks.filter((t) => t !== change.tick);
@@ -150,6 +148,8 @@ export function withExtra(plan: WeekPlan, id: string, extra: GroceryExtra | null
   const { [id]: _, ...others } = plan.grocery_extras;
   return { ...plan, grocery_extras: extra ? { ...others, [id]: extra } : others };
 }
+export const withChange = (plan: WeekPlan, change: QueuedChange) =>
+  "tick" in change ? withTick(plan, change.tick) : withExtra(plan, change.extraId, change.extra);
 
 // A week as this device knows it. `writing` also covers the reload after a conflict and the pause
 // after a save.
@@ -157,24 +157,61 @@ export type WeekState = { plan?: WeekPlan; failed: boolean; writing: boolean };
 
 const UNKNOWN: WeekState = { failed: false, writing: false };
 
-// The weeks read in this session, in memory only, shared so a card, the day sheet and the Week tab
-// agree. One write at a time per week, at the version last read, so a rapid second tap can't go out
-// stale. `clear` ends the session's weeks: nothing in flight can bring them back. `onGone` hears of
-// a write refused for naming what no longer exists.
-export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () => void) {
+export type WeekStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+// The plans as last read or written, by Monday, so an offline cold start still shows them. Kept
+// apart from the Cache API, which a schema change wipes; a plan of another schema is dropped instead.
+const KEY = "plateful.weeks";
+const FORMAT = 1;
+
+function readPlans(storage: WeekStorage | undefined): Map<string, WeekState> {
   const weeks = new Map<string, WeekState>();
+  try {
+    const value = JSON.parse(storage?.getItem(KEY) ?? "null");
+    if (value?.format !== FORMAT) return weeks;
+    for (const [monday, plan] of Object.entries<WeekPlan>(value.plans))
+      if (plan.schema_version === SCHEMA_VERSION) weeks.set(monday, { ...UNKNOWN, plan });
+  } catch {
+    // Unreadable or blocked storage: nothing kept.
+  }
+  return weeks;
+}
+
+function writePlans(storage: WeekStorage | undefined, weeks: Map<string, WeekState>) {
+  const plans = Object.fromEntries(
+    [...weeks].flatMap(([monday, { plan }]) => (plan ? [[monday, plan]] : [])),
+  );
+  try {
+    storage?.setItem(KEY, JSON.stringify({ format: FORMAT, plans }));
+  } catch {
+    // Storage is a convenience: without it the weeks last as long as the page.
+  }
+}
+
+// The weeks this device knows, shared so a card, the day sheet and the Week tab agree, and kept in
+// `storage` so they outlast a reload. `plan` is always the server's copy as last read or written.
+// One write at a time per week, at the version last read, so a rapid second tap can't go out stale.
+// `clear` ends the session's weeks, the kept ones included: nothing in flight can bring them back.
+// `onGone` hears of a write refused for naming what no longer exists.
+export function createWeekStore(
+  api: ReturnType<typeof createApi>,
+  onGone: () => void,
+  storage?: WeekStorage,
+) {
+  const weeks = readPlans(storage);
   const reads = new Map<string, Promise<boolean>>();
   const listeners = new Set<() => void>();
   let session = 0;
 
   const week = (monday: string) => weeks.get(monday) ?? UNKNOWN;
   const update = (monday: string, change: Partial<WeekState>) => {
-    weeks.set(monday, { ...week(monday), ...change });
+    const held = week(monday);
+    weeks.set(monday, { ...held, ...change });
+    if (week(monday).plan !== held.plan) writePlans(storage, weeks);
     for (const listener of listeners) listener();
   };
 
-  // Says whether the plan arrived. A read and a write can answer in either order, so an older
-  // version never replaces a newer one.
+  // Says whether the plan arrived, merged into the held one.
   async function read(monday: string): Promise<boolean> {
     const began = session;
     let plan: WeekPlan | undefined;
@@ -185,7 +222,7 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
     }
     if (began !== session) return false;
     if (!plan) update(monday, { failed: true });
-    else update(monday, { failed: false, plan: newer(week(monday).plan, plan) });
+    else update(monday, { failed: false, plan: merged(week(monday).plan, plan) });
     return !!plan;
   }
 
@@ -217,7 +254,7 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
     if (began !== session) return { kind: "skipped" };
     if (answer?.response.status === 200 && answer.data) {
       const held = week(monday).plan;
-      update(monday, { plan: keepGrocery(held, newer(held, answer.data)) });
+      update(monday, { plan: merged(held, answer.data) });
       setTimeout(() => {
         if (began === session) update(monday, { writing: false });
       }, SETTLE_MS);
@@ -234,75 +271,56 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
     return outcome;
   }
 
-  // Sends a tick or an Extra write, `send`, and applies it to the held plan with `apply`. These are
-  // atomic and at no version, so they neither wait for nor hold up a plan write. A 404 means the
-  // week has no plan there, so like a conflict it's read again.
-  async function groceryWrite(
-    monday: string,
-    send: () => Promise<Answer<WeekPlan>>,
-    apply: (held: WeekPlan | undefined, answer: WeekPlan) => WeekPlan,
-  ): Promise<WeekWrite> {
+  // Sends a Queued Change and gives back the API's answer, or nothing when the network failed or
+  // it took too long. A tick or an Extra is atomic and at no version, so it neither waits for nor
+  // holds up a plan write. Once saved, the answer, which already holds the change, is merged into
+  // the held plan: a held copy at a newer grocery version also reflects it, and anything since.
+  async function send(change: QueuedChange): Promise<Answer<WeekPlan> | undefined> {
+    const { monday } = change;
     const began = session;
-    let answer: Answer<WeekPlan> | undefined;
+    let answer: Answer<WeekPlan>;
     try {
-      answer = await send();
+      const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
+      if ("tick" in change)
+        answer = await api.POST("/api/weeks/{monday}/ticks", {
+          params: { path: { monday } },
+          body: change.tick,
+          signal,
+        });
+      else {
+        const path = { monday, extra_id: change.extraId };
+        answer = change.extra
+          ? await api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
+              params: { path },
+              body: change.extra,
+              signal,
+            })
+          : await api.DELETE("/api/weeks/{monday}/extras/{extra_id}", { params: { path }, signal });
+      }
     } catch {
-      // Offline: reported below as a failed write.
+      return undefined;
     }
-    if (began !== session) return { kind: "skipped" };
-    if (answer?.response.status === 200 && answer.data) {
-      update(monday, { plan: apply(week(monday).plan, answer.data) });
-      return { kind: "saved" };
-    }
-    const message = answer?.response.status === 422 && refusalMessage(answer.error);
-    if (message) return { kind: "invalid", message };
-    const refusal: WriteRefusal = !answer
-      ? { kind: "failed" }
-      : answer.response.status === 404 && apiError(answer.error)
-        ? { kind: "conflict" }
-        : writeRefusal(answer);
-    if (refusal.kind !== "conflict") return { kind: refusal.kind };
-    const refreshed = await read(monday);
-    return began === session ? { kind: "conflict", refreshed } : { kind: "skipped" };
+    const saved = answer.response.ok && answer.data;
+    if (saved && began === session) update(monday, { plan: merged(week(monday).plan, saved) });
+    return answer;
   }
 
-  // Adds or removes one Grocery Item's tick.
-  const tick = (monday: string, change: GroceryTick) =>
-    groceryWrite(
-      monday,
-      () => api.POST("/api/weeks/{monday}/ticks", { params: { path: { monday } }, body: change }),
-      (held, answer) => applyTick(held, answer, change),
-    );
-
-  // Adds an Extra, or replaces the one with its id.
-  const putExtra = (monday: string, id: string, extra: GroceryExtra) =>
-    groceryWrite(
-      monday,
-      () =>
-        api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
-          params: { path: { monday, extra_id: id } },
-          body: extra,
-        }),
-      (held, answer) => applyExtra(held, answer, id, extra),
-    );
-
-  const removeExtra = (monday: string, id: string) =>
-    groceryWrite(
-      monday,
-      () =>
-        api.DELETE("/api/weeks/{monday}/extras/{extra_id}", {
-          params: { path: { monday, extra_id: id } },
-        }),
-      (held, answer) => applyExtra(held, answer, id, null),
-    );
+  // Refetches each watched week whose plan or grocery version, as polled, isn't the held copy's,
+  // and loads one not held yet.
+  function refetchMoved(watched: Record<string, WeekVersions>) {
+    for (const [monday, polled] of Object.entries(watched)) {
+      const plan = week(monday).plan;
+      if (plan?.version !== polled.version || plan.grocery_version !== polled.grocery_version)
+        void load(monday);
+    }
+  }
 
   return {
     week,
     load,
+    refetchMoved,
     write,
-    tick,
-    putExtra,
-    removeExtra,
+    send,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -311,6 +329,11 @@ export function createWeekStore(api: ReturnType<typeof createApi>, onGone: () =>
       session++;
       weeks.clear();
       reads.clear();
+      try {
+        storage?.removeItem(KEY);
+      } catch {
+        // Blocked storage kept nothing.
+      }
       for (const listener of listeners) listener();
     },
   };

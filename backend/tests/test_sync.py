@@ -57,6 +57,11 @@ def watching(*weeks: str) -> dict[str, Any]:
     return {"weeks": list(weeks)}
 
 
+def at(version: int, grocery_version: int = 0) -> dict[str, int]:
+    """What sync reports for one watched week."""
+    return {"version": version, "grocery_version": grocery_version}
+
+
 def test_sync_reports_the_watched_weeks_to_an_editor(
     editor_client: TestClient, store: Store
 ) -> None:
@@ -67,7 +72,7 @@ def test_sync_reports_the_watched_weeks_to_an_editor(
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json()["weeks"] == {MONDAY: 2, NEXT_MONDAY: 0}
+    assert response.json()["weeks"] == {MONDAY: at(2), NEXT_MONDAY: at(0)}
 
 
 def test_the_version_sync_reports_is_the_one_a_week_write_is_checked_against(
@@ -77,7 +82,7 @@ def test_the_version_sync_reports_is_the_one_a_week_write_is_checked_against(
     recipe = store.add_recipe(RECIPES[0])
     version = editor_client.get("/api/sync", params=watching(MONDAY), headers=EDITOR).json()[
         "weeks"
-    ][MONDAY]
+    ][MONDAY]["version"]
 
     def write_at(version: int) -> int:
         operation = {"op": "place", "day": 1, "recipe_id": recipe.id}
@@ -86,6 +91,26 @@ def test_the_version_sync_reports_is_the_one_a_week_write_is_checked_against(
 
     assert write_at(version - 1) == 409
     assert write_at(version) == 200
+
+
+def test_sync_reports_each_tick_and_extra_write_as_a_new_grocery_version(
+    editor_client: TestClient, store: Store
+) -> None:
+    plan(editor_client, store, MONDAY)
+    path = f"/api/weeks/{MONDAY}"
+    tick = {"op": "tick", "tick": "c:01K7AAAAAAAAAAAAAAAAAAAAAA|count:2"}
+    extra = {"text": "Paper towels", "canonical_id": None, "store_category_id": "household"}
+    writes = [
+        lambda: editor_client.post(f"{path}/ticks", json=tick, headers=EDITOR),
+        lambda: editor_client.post(f"{path}/ticks", json={**tick, "op": "untick"}, headers=EDITOR),
+        lambda: editor_client.put(f"{path}/extras/extra-1", json=extra, headers=EDITOR),
+        lambda: editor_client.delete(f"{path}/extras/extra-1", headers=EDITOR),
+    ]
+
+    for grocery_version, write in enumerate(writes, start=1):
+        assert write().status_code == 200
+        response = editor_client.get("/api/sync", params=watching(MONDAY), headers=EDITOR)
+        assert response.json()["weeks"] == {MONDAY: at(1, grocery_version)}
 
 
 def test_sync_reads_the_watched_weeks_in_one_batch(
@@ -104,7 +129,7 @@ def test_sync_reads_the_watched_weeks_in_one_batch(
         "/api/sync", params=watching(MONDAY, NEXT_MONDAY, MONDAY), headers=EDITOR
     )
 
-    assert response.json()["weeks"] == {MONDAY: 0, NEXT_MONDAY: 0}
+    assert response.json()["weeks"] == {MONDAY: at(0), NEXT_MONDAY: at(0)}
     (call,) = calls
     keys = call["RequestItems"][api_store.table]["Keys"]
     assert keys == [week_key(MONDAY), week_key(NEXT_MONDAY)]
@@ -135,7 +160,7 @@ def test_sync_retries_weeks_dynamodb_left_unprocessed(
 
     response = editor_client.get("/api/sync", params=watching(MONDAY, NEXT_MONDAY), headers=EDITOR)
 
-    assert response.json()["weeks"] == {MONDAY: 2, NEXT_MONDAY: 1}
+    assert response.json()["weeks"] == {MONDAY: at(2), NEXT_MONDAY: at(1)}
     assert len(calls) == 2
 
 
@@ -211,7 +236,7 @@ def test_an_editor_can_watch_up_to_8_weeks(editor_client: TestClient) -> None:
     )
 
     assert allowed.status_code == 200
-    assert allowed.json()["weeks"] == dict.fromkeys(eight, 0)
+    assert allowed.json()["weeks"] == {monday: at(0) for monday in eight}
     assert refused.status_code == 422
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sync } from "./api/client";
-import { batchOutcome, editBlock } from "./writeOutcome";
+import { batchOutcome, editBlock, replayOutcome } from "./writeOutcome";
 
 describe("editBlock", () => {
   const open: Sync = { collection_version: 3, schema_version: 1, read_only: null, weeks: null };
@@ -56,5 +56,36 @@ describe("batchOutcome", () => {
 
   it("is failed on a 422 with no message", () => {
     expect(batchOutcome(answer(422, { error: "<html>" })).kind).toBe("failed");
+  });
+});
+
+describe("replayOutcome", () => {
+  const answer = (status: number, error?: unknown) => ({
+    error,
+    response: new Response(null, { status }),
+  });
+
+  it("is saved on a 2xx", () => {
+    expect(replayOutcome({ data: {}, response: new Response(null, { status: 200 }) })).toBe(
+      "saved",
+    );
+  });
+
+  it("retries after a lost network, a server error, throttling or the WAF's 403", () => {
+    expect(replayOutcome(undefined)).toBe("retry");
+    expect(replayOutcome(answer(500, { detail: "Internal" }))).toBe("retry");
+    expect(replayOutcome(answer(503))).toBe("retry");
+    expect(replayOutcome(answer(429))).toBe("retry");
+    expect(replayOutcome(answer(403))).toBe("retry");
+  });
+
+  it("asks to sign in on the API's 403", () => {
+    expect(replayOutcome(answer(403, { detail: "Only an editor can do that" }))).toBe("sign-in");
+  });
+
+  it("drops a change any other 4xx refuses", () => {
+    expect(replayOutcome(answer(404, { detail: "No such week" }))).toBe("drop");
+    expect(replayOutcome(answer(422, { detail: "Extras are full" }))).toBe("drop");
+    expect(replayOutcome(answer(400))).toBe("drop");
   });
 });
