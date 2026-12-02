@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import { stubCollection } from "./stubCollection";
 
 // The local API's fake sign-in isn't on a deployed stack.
@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 12;
+const SLOTS = 14;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -317,6 +317,135 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
     ),
   ).toBeVisible();
   await expect(add).toBeEnabled();
+});
+
+// The API's Store Category suggestion is stubbed: with no Groq key the local API never has one.
+// What it was asked is every request the page made, including those offline, which never reach
+// the route.
+async function stubSuggestion(page: Page, answer: () => Parameters<Route["fulfill"]>[0]) {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/extras/store-category"))
+      asked.push(request.postDataJSON().text);
+  });
+  await page.route("**/api/extras/store-category", (route) => route.fulfill(answer()));
+  return asked;
+}
+
+// Stops the page's timers, so a test decides when typing has paused.
+async function pauseTimers(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+}
+
+// Runs the paused timers well past the pause typing takes before it asks (SUGGEST_PAUSE_MS),
+// then gives any request that started a moment to reach `asked`.
+async function pastThePause(page: Page) {
+  await page.clock.runFor(1000);
+  await page.waitForTimeout(500);
+}
+
+test("an unmatched Extra has the suggested Store Category chosen, so one Add saves it", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 12);
+  await placeElsewhere(page, monday, [OATS.id]);
+  let answer: Parameters<Route["fulfill"]>[0] = { json: { store_category_id: "household" } };
+  const asked = await stubSuggestion(page, () => answer);
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  // Text the Wording Cache knows doesn't ask.
+  await expect(field).toBeEnabled();
+  await pauseTimers(page);
+  await field.fill("6 garlic cloves");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await page.clock.resume();
+  await add.click();
+  await expect(row(page, "garlic")).toContainText("+ added · 6 garlic cloves");
+
+  await field.fill("dish soap");
+  const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
+  await expect(choose).toHaveValue("household");
+  await expect(field).toBeFocused();
+  await add.click();
+  await expect(category(page, "Household")).toContainText("dish soap");
+  await expect(choose).toHaveCount(0);
+  expect(asked).toEqual(["dish soap"]);
+
+  // With no suggestion, or a failed call, it asks on Add as before.
+  for (const without of [
+    { json: { store_category_id: null } },
+    { status: 500, json: { detail: "x" } },
+  ]) {
+    answer = without;
+    const before = asked.length;
+    await field.fill("sponges");
+    await expect.poll(() => asked.length).toBe(before + 1);
+    const empty = page.getByRole("combobox", { name: "Store Category for “sponges”" });
+    await expect(empty).toHaveCount(0);
+    await add.click();
+    await expect(empty).toBeFocused();
+    await expect(empty).toHaveValue("");
+    await field.fill("");
+  }
+});
+
+test("offline, an Extra's text asks for no Store Category, and Add still saves it", async ({
+  page,
+  context,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 13);
+  await placeElsewhere(page, monday, [OATS.id]);
+  const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  await expect(field).toBeEnabled();
+  await context.setOffline(true);
+  await pauseTimers(page);
+  await field.fill("dish soap");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+
+  // Extras are queued, so Add asks for the Store Category as before and the Extra shows at once.
+  await page.clock.resume();
+  await add.click();
+  const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
+  await expect(choose).toBeFocused();
+  await expect(choose).toHaveValue("");
+  await choose.selectOption({ label: "Household" });
+  await add.click();
+  await expect(category(page, "Household")).toContainText("dish soap");
+
+  // Back online it syncs, and new text asks again.
+  await context.setOffline(false);
+  await expect(page.locator(".sync-banner")).not.toContainText("waiting to sync");
+  await field.fill("sponges");
+  await expect(page.getByRole("combobox", { name: "Store Category for “sponges”" })).toHaveValue(
+    "household",
+  );
+  expect(asked).toEqual(["sponges"]);
+  await page.reload();
+  await expect(category(page, "Household")).toContainText("dish soap");
+});
+
+// Asking is for editors only, and the Demo sends nothing to the API.
+test("a visitor's Demo Extra asks for no Store Category", async ({ page }) => {
+  const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
+  await page.goto("/week/2040-01-02/grocery");
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+
+  await expect(page.getByText("Demo — changes aren’t saved")).toBeVisible();
+  await expect(field).toBeEnabled();
+  await pauseTimers(page);
+  await field.fill("dish soap");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
 });
 
 test("the add field keeps focus through each Extra added with Enter", async ({

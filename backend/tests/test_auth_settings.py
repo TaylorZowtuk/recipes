@@ -62,6 +62,7 @@ def test_settings_are_read_from_ssm_once_on_first_need(ssm: CountingSsm) -> None
             "session-hmac-key": KEY,
             "service-token-hash": TOKEN_HASH.upper(),
             "google-client-id": "stack-client.apps.googleusercontent.com",
+            "groq-api-key": "gsk_synthetic-groq-key",
         },
     )
 
@@ -76,13 +77,20 @@ def test_settings_are_read_from_ssm_once_on_first_need(ssm: CountingSsm) -> None
     assert ssm.calls[0]["WithDecryption"] is True
     assert sorted(ssm.calls[0]["Names"]) == sorted(
         PREFIX + n
-        for n in ("editor-allowlist", "session-hmac-key", "service-token-hash", "google-client-id")
+        for n in (
+            "editor-allowlist",
+            "session-hmac-key",
+            "service-token-hash",
+            "google-client-id",
+            "groq-api-key",
+        )
     )
     assert first == AuthSettings(
         editors=frozenset({"editor@example.com", "partner@example.com"}),
         session_key=b"k" * 32,
         service_token_hash=TOKEN_HASH,
         google_client_id="stack-client.apps.googleusercontent.com",
+        groq_api_key="gsk_synthetic-groq-key",
     )
 
 
@@ -95,12 +103,30 @@ def test_placeholders_and_missing_parameters_leave_sign_in_unconfigured(ssm: Cou
             "session-hmac-key": placeholder,
             "service-token-hash": placeholder,
             "google-client-id": placeholder,
+            "groq-api-key": placeholder,
         },
     )
 
     assert ssm_settings(PREFIX, cast("SSMClient", ssm))() == AuthSettings(
-        editors=frozenset(), session_key=None, service_token_hash=None, google_client_id=None
+        editors=frozenset(),
+        session_key=None,
+        service_token_hash=None,
+        google_client_id=None,
+        groq_api_key=None,
     )
+
+
+def test_a_stack_without_the_groq_key_parameter_still_signs_in(ssm: CountingSsm) -> None:
+    """A stack not yet re-applied has no groq-api-key parameter: GetParameters names it as
+    invalid, and sign-in reads the others as before, with no Groq key.
+    """
+    put(ssm, {"editor-allowlist": "editor@example.com", "session-hmac-key": KEY})
+
+    settings = ssm_settings(PREFIX, cast("SSMClient", ssm))()
+
+    assert settings.editors == {"editor@example.com"}
+    assert settings.session_key == b"k" * 32
+    assert settings.groq_api_key is None
 
 
 @dataclass
