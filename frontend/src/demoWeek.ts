@@ -68,6 +68,7 @@ export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
     version: 0,
     grocery_ticks: [],
     grocery_extras: {},
+    grocery_version: 0,
     days,
   };
 }

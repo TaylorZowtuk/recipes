@@ -1,14 +1,17 @@
-import { useEffect, useRef } from "react";
-import { NavLink, Outlet, useLocation, useNavigationType } from "react-router";
+import { useEffect, useMemo, useRef } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router";
 import { AccountMenu } from "./AccountMenu";
 import { useCollection, useSync } from "./collection";
+import { droppedNotice } from "./groceryQueue";
 import { FridgeIcon, RecipesIcon, SitesIcon, WeekIcon } from "./icons";
 import { needsReview } from "./needsReview";
 import { useOnline } from "./online";
 import { focusTitle, hashTookFocus } from "./Screen";
-import { EditorOnly } from "./session";
-import { syncStatus } from "./syncStatus";
+import { EditorOnly, useIsEditor } from "./session";
+import { syncStatus, waitingToSync } from "./syncStatus";
 import { TimerDock } from "./TimerDock";
+import { Toast } from "./Toast";
+import { groceryQueue, useGroceryQueue } from "./weeks";
 
 const tabs = [
   { to: "/recipes", label: "Recipes", icon: <RecipesIcon />, mark: <ReviewDot /> },
@@ -49,23 +52,74 @@ export function Shell() {
         ))}
         <AccountMenu placement="rail" />
       </nav>
-      <EditorOnly>
-        <SyncBanner />
-      </EditorOnly>
+      <SyncBanner />
       <Outlet />
       <TimerDock />
     </div>
   );
 }
 
-// An editor's slim banner when editing is off, as offline. The status region stays mounted while
-// empty, taking no room, so screen readers announce it when it fills.
+// An editor's slim banner when editing is off, as offline, and while Queued Changes wait to sync:
+// offline, in a read-only mode, for sign-in, or once a replay couldn't get through. A change on its
+// way while online isn't waiting, so a tick doesn't flash the banner. There's a link to sign in
+// when the API asked for one. A visitor never queues, so changes waiting on a visitor's device are
+// a lapsed editor's, who is asked to sign in too. An editor's status region stays mounted while
+// empty, taking no room, so screen readers announce it when it fills. Changes the API refused for
+// good are said in a toast, with the API's reason for one, whose height goes in
+// --dropped-toast-height so a screen's own toast stacks above it. The banner's height goes in
+// --sync-banner-height, so the account menu below it knows where it starts when the banner wraps.
 function SyncBanner() {
-  const status = syncStatus({ sync: useSync(), online: useOnline() });
+  const editor = useIsEditor();
+  const polled = { sync: useSync(), online: useOnline() };
+  const status = editor && syncStatus(polled);
+  const { changes, signIn, stalled, dropped } = useGroceryQueue();
+  const held = !!status || signIn || stalled || !editor;
+  const waiting = changes.length > 0 && held && waitingToSync(changes.length);
+  const toast = useMemo(
+    () => (dropped ? { text: droppedNotice(dropped.count, dropped.reason) } : null),
+    [dropped],
+  );
+  const shown = editor || !!waiting;
+  const banner = useRef<HTMLParagraphElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a banner shown anew is a new one to watch.
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--sync-banner-height", `${banner.current?.offsetHeight ?? 0}px`),
+    );
+    if (banner.current) observer.observe(banner.current);
+    return () => observer.disconnect();
+  }, [shown]);
+  const droppedRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const region = droppedRegion.current?.firstElementChild;
+    if (!(region instanceof HTMLElement)) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--dropped-toast-height", `${region.offsetHeight}px`),
+    );
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <p role="status" className="sync-banner">
-      {status}
-    </p>
+    <>
+      {shown && (
+        <p ref={banner} role="status" className="sync-banner">
+          {status}
+          {status && waiting && " "}
+          {waiting}
+          {waiting && (signIn || !editor) && (
+            <>
+              {" "}
+              <Link to="/sign-in">Sign in to sync them.</Link>
+            </>
+          )}
+        </p>
+      )}
+      <div ref={droppedRegion} className="dropped-toast">
+        <Toast toast={toast} onDone={groceryQueue.dismissDropped} />
+      </div>
+    </>
   );
 }
 

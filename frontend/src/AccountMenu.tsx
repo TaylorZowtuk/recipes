@@ -1,13 +1,15 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { accountMenuItems } from "./accountMenu";
+import { accountMenuItems, signOutAsking } from "./accountMenu";
 import { AccountIcon } from "./icons";
 import { useSession } from "./session";
+import { forgetSignedOut, useGroceryQueue } from "./weeks";
 
 // The account button and its menu: at the foot of the rail on desktop ("rail"), or in the top bar
 // on phones ("top"). Both are rendered; the layout shows one.
 export function AccountMenu({ placement }: { placement: "rail" | "top" }) {
   const { isEditor, email, signOut } = useSession();
+  const waiting = useGroceryQueue().changes.length;
   const [open, setOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -67,14 +69,23 @@ export function AccountMenu({ placement }: { placement: "rail" | "top" }) {
     event.preventDefault();
   };
 
+  // Asks first while changes wait to sync; signed out, they go with the Week Plans.
   const onSignOut = async () => {
     if (signingOut) return;
-    setSigningOut(true);
-    setSignOutFailed(false);
-    const signedOut = await signOut();
-    setSigningOut(false);
+    const signedOut = await signOutAsking({
+      waiting,
+      ask: (question) => window.confirm(question),
+      signOut: async () => {
+        setSigningOut(true);
+        setSignOutFailed(false);
+        const done = await signOut();
+        setSigningOut(false);
+        return done;
+      },
+      forget: forgetSignedOut,
+    });
     if (signedOut) close({ refocus: true });
-    else setSignOutFailed(true);
+    else if (signedOut === false) setSignOutFailed(true);
   };
 
   return (

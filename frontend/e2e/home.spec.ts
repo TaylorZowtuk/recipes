@@ -47,7 +47,7 @@ test.describe("without the API", () => {
     });
     expect(signedIn.ok(), "fake sign-in").toBe(true);
     let down = true;
-    await page.route("**/api/sync", (route) =>
+    await page.route("**/api/sync*", (route) =>
       down ? route.abort("internetdisconnected") : route.continue(),
     );
     await page.goto("/recipes");

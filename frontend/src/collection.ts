@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Card, type Collection, fetchRaw, type Recipe, type Sync } from "./api/client";
-import { reloadForSchema } from "./schemaReload";
+import { reloadForSchema, replayQueued } from "./schemaReload";
 import { session } from "./session";
 import { createSyncEngine, NotAvailableOffline, NotFound, type Store } from "./syncEngine";
+import { addDays, isoDate, mondayOf } from "./weekDates";
 
 export { NotFound };
 
@@ -41,14 +42,23 @@ function prefetchesEverything(): boolean {
   return standalone || session.getSnapshot().isEditor;
 }
 
-// The app's one sync engine: every screen reads the Collection and recipes through it.
+// An editor's phone watches this week's and next week's Week Plans. A visitor's Demo isn't synced.
+function watchedWeeks(): string[] {
+  if (!session.getSnapshot().isEditor) return [];
+  const monday = mondayOf(isoDate(new Date()));
+  return [monday, addDays(monday, 7)];
+}
+
+// The app's one sync engine: every screen reads the Collection and recipes through it, and its
+// polls tell the Week Plans when a watched week moved.
 export const engine = createSyncEngine({
   fetch: fetchRaw,
   store: browserStore(),
   full: prefetchesEverything,
   persist: () => void globalThis.navigator?.storage?.persist?.(),
-  onSchemaChange: (sync) => reloadForSchema(sync.schema_version),
+  onSchemaChange: (sync) => reloadForSchema(sync.schema_version, replayQueued),
   storage: browserStorage(),
+  watched: watchedWeeks,
 });
 
 // An editor signing in starts the full prefetch.

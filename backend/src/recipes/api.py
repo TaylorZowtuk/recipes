@@ -104,6 +104,7 @@ from recipes.models import (
     WebUrl,
     WeekPlan,
     WeekPlanEntry,
+    WeekVersions,
     Wording,
     confirm_settles,
     effective,
@@ -178,7 +179,7 @@ class Sync(BaseModel):
     collection_version: int
     schema_version: int
     read_only: Literal["updating"] | None
-    weeks: dict[str, int] | None
+    weeks: dict[str, WeekVersions] | None
 
 
 class CountedSite(FavoriteSite):
@@ -1380,7 +1381,8 @@ def tick_grocery_item(
     monday: Annotated[Monday, Path()], body: GroceryTick, store: StoreDep
 ) -> WeekPlan:
     """Add or remove one tick in place, at no version, so two phones ticking at once both keep
-    theirs. Ticking twice, or unticking what isn't ticked, changes nothing.
+    theirs. Ticking twice, or unticking what isn't ticked, leaves the ticks as they were but still
+    adds 1 to the week's grocery version.
     """
     plan = store.set_grocery_tick(monday, body.tick, ticked=body.op == "tick")
     if plan is None:

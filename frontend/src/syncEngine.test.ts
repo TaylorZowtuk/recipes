@@ -32,7 +32,7 @@ function fakeServer() {
       if (server.hold && path.startsWith(server.hold.prefix)) await server.hold.until;
       const status = server.status.get(path);
       if (status) return new Response(null, { status });
-      if (path === "/api/sync") {
+      if (path.split("?")[0] === "/api/sync") {
         const sync: Sync = {
           collection_version: server.version,
           schema_version: server.schema,
@@ -119,7 +119,12 @@ const recipePath = (id: string, version: number) =>
   `/api/v/recipes/${id}/${version}/${SCHEMA_VERSION}`;
 
 // Unless `paced`, the prefetch's gaps between requests pass at once.
-function setup({ full = false, photoCap = 1000, paced = false } = {}) {
+function setup({
+  full = false,
+  photoCap = 1000,
+  paced = false,
+  watched = undefined as (() => string[]) | undefined,
+} = {}) {
   const server = fakeServer();
   const store = memoryStore();
   const onSchemaChange = vi.fn(async (_sync: Sync) => true);
@@ -137,6 +142,7 @@ function setup({ full = false, photoCap = 1000, paced = false } = {}) {
         setItem: (key, value) => void storage.set(key, value),
       },
       photoCap,
+      watched,
       ...(paced ? {} : { sleep: async () => {} }),
     });
   return { server, store, storage, onSchemaChange, persist, engine };
@@ -535,6 +541,20 @@ describe("full-size photos", () => {
   });
 });
 
+describe("watched weeks", () => {
+  it("asks after each watched week's versions with every poll", async () => {
+    const { server, engine } = setup({ watched: () => ["2026-11-30", "2026-12-07"] });
+    await engine().poll();
+    expect(server.took()[0]).toBe("/api/sync?weeks=2026-11-30&weeks=2026-12-07");
+  });
+
+  it("asks after no week when none is watched, as for a visitor", async () => {
+    const { server, engine } = setup({ watched: () => [] });
+    await engine().poll();
+    expect(server.took()[0]).toBe("/api/sync");
+  });
+});
+
 describe("polling", () => {
   const MINUTE = 60_000;
   let win: EventTarget;
@@ -549,9 +569,10 @@ describe("polling", () => {
 
   function started() {
     const { server, engine } = setup();
-    const stop = engine().start(win, doc);
+    const polling = engine();
+    const stop = polling.start(win, doc);
     const polls = () => server.took().filter((path) => path === "/api/sync").length;
-    return { polls, stop };
+    return { polls, stop, engine: polling };
   }
 
   const fire = (target: EventTarget, type: string) => target.dispatchEvent(new Event(type));
@@ -645,6 +666,51 @@ describe("polling", () => {
     expect(polls()).toBe(1);
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(polls()).toBe(2);
+  });
+
+  it("polls every 3 s while the Week or Grocery List tab is shown, and every 60 s once it's left", async () => {
+    const { polls, engine } = started();
+    await vi.advanceTimersByTimeAsync(10_000);
+    polls();
+    engine.live(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(polls()).toBe(1);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(polls()).toBe(3);
+    expect(vi.getTimerCount()).toBe(1);
+
+    engine.live(false);
+    await vi.advanceTimersByTimeAsync(MINUTE - 1);
+    expect(polls()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(polls()).toBe(1);
+  });
+
+  it("drops the 3 s poll to 60 s after 5 idle minutes, and an interaction brings it back", async () => {
+    const { polls, engine } = started();
+    engine.live(true);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(polls()).toBe(101);
+    await vi.advanceTimersByTimeAsync(2 * MINUTE + 30_000);
+    expect(polls()).toBe(2);
+
+    fire(win, "pointerdown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(polls()).toBe(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(polls()).toBe(1);
+  });
+
+  it("never polls while hidden, even on the Week tab", async () => {
+    const { polls, engine } = started();
+    engine.live(true);
+    await vi.advanceTimersByTimeAsync(0);
+    polls();
+    doc.hidden = true;
+    fire(doc, "visibilitychange");
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(polls()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("stops polling once stopped", async () => {

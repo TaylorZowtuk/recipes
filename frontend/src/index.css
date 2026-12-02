@@ -50,8 +50,9 @@
   --nav-height: 68px;
   --dock-height: 0px; /* set from the timer dock's height while it shows */
   --top-bar-height: calc(var(--tap) + var(--space) * 4);
-  /* The editor's sync banner, minus the status-bar inset it adds on top: one line of text. */
-  --sync-banner-height: calc(var(--space) * 2 + var(--text-small) * 1.5);
+  /* The sync banner's height, status-bar inset included: set from the banner while it shows, which
+     may wrap, and one line of text until it's measured. */
+  --sync-banner-height: calc(var(--space) * 2 + var(--text-small) * 1.5 + env(safe-area-inset-top));
 
   --elevation-card: 0 1px 2px rgba(30, 60, 45, 0.08), 0 4px 12px rgba(30, 60, 45, 0.06);
   --elevation-float: 0 10px 28px rgba(20, 50, 35, 0.25);
@@ -203,7 +204,7 @@ h1:focus {
     calc(var(--gutter) + env(safe-area-inset-left));
 }
 
-/* The editor's read-only banner: one slim line above the screen, nothing while empty. In the
+/* The editor's read-only banner: a slim line above the screen, nothing while empty. In the
    installed app it starts below the status bar and covers the top bar's own gap for it, which the
    top bar still needs once the banner scrolls away and the bar sticks. Above the top bar, even
    while its menu lifts it. */
@@ -214,17 +215,22 @@ h1:focus {
   padding: calc(var(--space) + env(safe-area-inset-top))
     calc(var(--gutter) + env(safe-area-inset-right)) var(--space)
     calc(var(--gutter) + env(safe-area-inset-left));
-  line-height: calc(var(--sync-banner-height) - var(--space) * 2);
+  line-height: 1.5;
   background: var(--warning);
   color: var(--warning-text);
   font-size: var(--text-small);
+}
+
+.sync-banner a {
+  color: inherit;
+  font-weight: 700;
 }
 
 .sync-banner:empty {
   padding-block: 0;
 }
 
-.sync-banner:not(:empty) + .top-bar {
+.sync-banner:not(:empty) ~ .top-bar {
   margin-top: calc(-1 * env(safe-area-inset-top));
 }
 
@@ -323,8 +329,8 @@ h1:focus {
   animation: menu-in var(--motion) ease-out;
 }
 
-.sync-banner:not(:empty) + .top-bar .account-menu {
-  --menu-top: calc(var(--top-bar-height) + env(safe-area-inset-top) + var(--sync-banner-height));
+.sync-banner:not(:empty) ~ .top-bar .account-menu {
+  --menu-top: calc(var(--top-bar-height) + var(--sync-banner-height));
 }
 
 /* The sticky top bar is its own stacking context, under the tab bar: lift it while its menu is
@@ -2352,6 +2358,21 @@ h1:focus {
   justify-content: center;
   padding: 0 var(--gutter);
   pointer-events: none;
+}
+
+/* A screen's toast stacks above the one saying changes couldn't be saved, at the same spot, so
+   neither hides the other. The gap is there only while that one shows. */
+.dropped-toast {
+  display: contents;
+}
+
+.toast-region:not(.dropped-toast > *) {
+  translate: 0
+    calc(
+      -1 *
+      var(--dropped-toast-height, 0px) -
+      min(var(--dropped-toast-height, 0px), var(--space) * 2)
+    );
 }
 
 /* Clear of the review bar while the open tab shows one. */
