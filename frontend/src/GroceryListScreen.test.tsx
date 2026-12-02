@@ -39,13 +39,12 @@ describe("adding an Extra, as an editor types it", () => {
     host.remove();
   });
 
-  const open = ({ off = false, suggest = true } = {}) =>
+  const open = ({ suggest = true } = {}) =>
     act(() =>
       root.render(
         <AddExtra
           categories={CATEGORIES}
           match={(text) => (text === "basil" ? BASIL : null)}
-          off={off}
           suggest={suggest}
           working={false}
           field={createRef()}
@@ -226,15 +225,8 @@ describe("adding an Extra, as an editor types it", () => {
     expect(asked()).toEqual([]);
   });
 
-  it("doesn't ask while offline or paused", async () => {
-    open({ off: true });
-    type("dish soap");
-    await settle();
-    expect(asked()).toEqual([]);
-    expect(dropdown()).toBeNull();
-  });
-
-  it("doesn't ask in a Demo", async () => {
+  // The Grocery List passes suggest={false} in a Demo, offline and while paused.
+  it("doesn't ask when it isn't to suggest", async () => {
     open({ suggest: false });
     type("dish soap");
     await settle();

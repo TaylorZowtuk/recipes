@@ -392,7 +392,10 @@ test("an unmatched Extra has the suggested Store Category chosen, so one Add sav
   }
 });
 
-test("offline, an Extra's text asks for no Store Category", async ({ page, context }, testInfo) => {
+test("offline, an Extra's text asks for no Store Category, and Add still saves it", async ({
+  page,
+  context,
+}, testInfo) => {
   const monday = await plan(page, testInfo, 13);
   await placeElsewhere(page, monday, [OATS.id]);
   const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
@@ -401,22 +404,33 @@ test("offline, an Extra's text asks for no Store Category", async ({ page, conte
   const add = page.getByRole("button", { name: "Add", exact: true });
 
   await expect(field).toBeEnabled();
+  await context.setOffline(true);
   await pauseTimers(page);
   await field.fill("dish soap");
-  await context.setOffline(true);
-  await expect(add).toBeDisabled();
   await pastThePause(page);
   expect(asked).toEqual([]);
   await expect(page.getByRole("combobox")).toHaveCount(0);
 
-  // Back online it asks, and adds as before.
-  await context.setOffline(false);
+  // Extras are queued, so Add asks for the Store Category as before and the Extra shows at once.
   await page.clock.resume();
+  await add.click();
   const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
-  await expect(choose).toHaveValue("household");
+  await expect(choose).toBeFocused();
+  await expect(choose).toHaveValue("");
+  await choose.selectOption({ label: "Household" });
   await add.click();
   await expect(category(page, "Household")).toContainText("dish soap");
-  expect(asked).toEqual(["dish soap"]);
+
+  // Back online it syncs, and new text asks again.
+  await context.setOffline(false);
+  await expect(page.locator(".sync-banner")).not.toContainText("waiting to sync");
+  await field.fill("sponges");
+  await expect(page.getByRole("combobox", { name: "Store Category for “sponges”" })).toHaveValue(
+    "household",
+  );
+  expect(asked).toEqual(["sponges"]);
+  await page.reload();
+  await expect(category(page, "Household")).toContainText("dish soap");
 });
 
 // Asking is for editors only, and the Demo sends nothing to the API.

@@ -438,10 +438,7 @@ export function AddExtra({
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState("");
   const trimmed = text.trim();
-  const suggestedId = useSuggestedCategory(
-    trimmed,
-    suggest && !!trimmed && !match(trimmed),
-  );
+  const suggestedId = useSuggestedCategory(trimmed, suggest && !!trimmed && !match(trimmed));
   const suggested = picked ? undefined : categories.find((c) => c.id === suggestedId);
   const category = picked || suggested?.id || "";
   const select = useRef<HTMLSelectElement>(null);
