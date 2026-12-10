@@ -39,12 +39,12 @@ describe("adding an Extra, as an editor types it", () => {
     host.remove();
   });
 
-  const open = ({ suggest = true } = {}) =>
+  const open = ({ suggest = true, knows = ["basil"] } = {}) =>
     act(() =>
       root.render(
         <AddExtra
           categories={CATEGORIES}
-          match={(text) => (text === "basil" ? BASIL : null)}
+          match={(text) => (knows.includes(text) ? { ...BASIL, name: text } : null)}
           suggest={suggest}
           working={false}
           field={createRef()}
@@ -232,5 +232,31 @@ describe("adding an Extra, as an editor types it", () => {
     await settle();
     expect(asked()).toEqual([]);
     expect(dropdown()).toBeNull();
+  });
+
+  it("keeps a suggestion on screen when it stops suggesting before Add", async () => {
+    open();
+    type("dish soap");
+    await settle();
+    dropdown()?.focus();
+    open({ suggest: false });
+    await settle();
+    expect(asked()).toHaveLength(1);
+    expect(dropdown()?.value).toBe("household");
+    expect(document.activeElement).toBe(dropdown());
+    expect(said()).toBe("Suggested Store Category for “dish soap”: Household");
+    await add();
+    expect(onAdd.mock.calls).toEqual([
+      [{ text: "dish soap", canonical_id: null, store_category_id: "household" }],
+    ]);
+  });
+
+  it("drops a suggestion once the wording cache knows the text", async () => {
+    open();
+    type("dish soap");
+    await settle();
+    open({ knows: ["basil", "dish soap"] });
+    expect(dropdown()).toBeNull();
+    expect(said()).toBe("");
   });
 });

@@ -412,10 +412,10 @@ export const SUGGEST_PAUSE_MS = 450;
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
 // Ingredient's item; anything else asks which Store Category it goes under first, with the one
 // the API suggests once typing pauses already chosen, and said to a screen reader, when `suggest`
-// holds; otherwise, as in a Demo, offline or paused, it only asks on Add. A category the editor
-// picks wins over it, and changing the text drops both. While a write runs only Add and the
-// category are off, so the field keeps focus and a phone's keyboard stays up. Extras are queued,
-// so it stays on while offline or paused.
+// holds; otherwise, as in a Demo, offline or paused, it only asks on Add, though a suggestion
+// already on screen stays. A category the editor picks wins over it, and changing the text drops
+// both. While a write runs only Add and the category are off, so the field keeps focus and a
+// phone's keyboard stays up. Extras are queued, so it stays on while offline or paused.
 export function AddExtra({
   categories,
   match,
@@ -438,8 +438,9 @@ export function AddExtra({
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState("");
   const trimmed = text.trim();
-  const suggestedId = useSuggestedCategory(trimmed, suggest && !!trimmed && !match(trimmed));
-  const suggested = picked ? undefined : categories.find((c) => c.id === suggestedId);
+  const unknown = !!trimmed && !match(trimmed);
+  const suggestedId = useSuggestedCategory(trimmed, suggest && unknown);
+  const suggested = picked || !unknown ? undefined : categories.find((c) => c.id === suggestedId);
   const category = picked || suggested?.id || "";
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
@@ -522,8 +523,9 @@ export function AddExtra({
 }
 
 // The Store Category id the API suggests for `text`, asked once typing pauses while `ask` holds,
-// or null until it answers, when it has none or when the call fails. Asking again about the same
-// text keeps the last answer until the new one, which replaces it even when it fails.
+// or null until it answers, when it has none or when the call fails. `ask` gates only the call:
+// an answer for `text` stays once it turns false. Asking again about the same text keeps the last
+// answer until the new one, which replaces it even when it fails.
 function useSuggestedCategory(text: string, ask: boolean) {
   const [suggested, setSuggested] = useState<{ text: string; id: string | null }>();
   useEffect(() => {
@@ -545,7 +547,7 @@ function useSuggestedCategory(text: string, ask: boolean) {
       controller.abort();
     };
   }, [text, ask]);
-  return ask && suggested?.text === text ? suggested.id : null;
+  return suggested?.text === text ? suggested.id : null;
 }
 
 // The Pantry Staples the week's recipes use, left off the list, each a tap from coming back on it.
