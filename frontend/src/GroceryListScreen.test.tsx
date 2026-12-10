@@ -251,6 +251,36 @@ describe("adding an Extra, as an editor types it", () => {
     ]);
   });
 
+  it("keeps a suggestion without asking again when it suggests again", async () => {
+    open();
+    type("dish soap");
+    await settle();
+    dropdown()?.focus();
+    open({ suggest: false });
+    await settle();
+    answer(null);
+    open();
+    await settle();
+    expect(asked()).toHaveLength(1);
+    expect(dropdown()?.value).toBe("household");
+    expect(document.activeElement).toBe(dropdown());
+  });
+
+  it("asks again about text it had no answer for when it suggests again", async () => {
+    suggest.mockRejectedValue(new TypeError("offline"));
+    open();
+    type("dish soap");
+    await settle();
+    expect(dropdown()).toBeNull();
+    open({ suggest: false });
+    await settle();
+    answer("household");
+    open();
+    await settle();
+    expect(asked()).toHaveLength(2);
+    expect(dropdown()?.value).toBe("household");
+  });
+
   it("drops a suggestion once the wording cache knows the text", async () => {
     open();
     type("dish soap");

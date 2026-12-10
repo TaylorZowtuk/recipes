@@ -524,22 +524,30 @@ export function AddExtra({
 
 // The Store Category id the API suggests for `text`, asked once typing pauses while `ask` holds,
 // or null until it answers, when it has none or when the call fails. `ask` gates only the call:
-// an answer for `text` stays once it turns false. Asking again about the same text keeps the last
-// answer until the new one, which replaces it even when it fails.
+// an answer for `text` stays once it turns false. The last answer, when it is a suggestion for
+// `text`, is kept without asking again (say, when `ask` turns true again); no suggestion or a
+// failed call is asked again. After an answer for other text, coming back to `text` asks again,
+// and that answer replaces the last even when it fails.
 function useSuggestedCategory(text: string, ask: boolean) {
   const [suggested, setSuggested] = useState<{ text: string; id: string | null }>();
+  const last = useRef(suggested);
   useEffect(() => {
-    if (!ask) return;
+    if (!ask || (last.current?.text === text && last.current.id !== null)) return;
     const controller = new AbortController();
+    const answered = (id: string | null) => {
+      if (controller.signal.aborted) return;
+      last.current = { text, id };
+      setSuggested(last.current);
+    };
     const timer = setTimeout(async () => {
       try {
         const { data } = await api.POST("/api/extras/store-category", {
           body: { text },
           signal: controller.signal,
         });
-        if (!controller.signal.aborted) setSuggested({ text, id: data?.store_category_id ?? null });
+        answered(data?.store_category_id ?? null);
       } catch {
-        if (!controller.signal.aborted) setSuggested({ text, id: null });
+        answered(null);
       }
     }, SUGGEST_PAUSE_MS);
     return () => {
