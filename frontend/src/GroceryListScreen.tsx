@@ -8,12 +8,13 @@ import {
   useState,
 } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import type {
-  CanonicalIngredient,
-  Card,
-  GroceryExtra,
-  IngredientOperation,
-  KitchenSettings,
+import {
+  api,
+  type CanonicalIngredient,
+  type Card,
+  type GroceryExtra,
+  type IngredientOperation,
+  type KitchenSettings,
 } from "./api/client";
 import { useCollection, useRecipes } from "./collection";
 import { DemoBanner } from "./DemoBanner";
@@ -284,6 +285,7 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
         <AddExtra
           categories={categories}
           match={(text) => matchExtra(text, loaded.wordings, ingredients)}
+          suggest={!demo && !blocked}
           working={working}
           field={field}
           onFocus={() => {
@@ -404,13 +406,20 @@ function GroceryListBody({ monday, demo }: { monday: string; demo: boolean }) {
 
 const actionsId = (key: string) => `grocery-actions-${key}`;
 
+// How long typing pauses before unmatched text asks the API which Store Category it goes under.
+export const SUGGEST_PAUSE_MS = 450;
+
 // Puts something on this week's list by hand. Text the Wording Cache knows joins its Canonical
-// Ingredient's item; anything else asks which Store Category it goes under first. While a write
-// runs only Add and the category are off, so the field keeps focus and a phone's keyboard stays up.
-// Extras are queued, so it stays on while offline or paused.
-function AddExtra({
+// Ingredient's item; anything else asks which Store Category it goes under first, with the one
+// the API suggests once typing pauses already chosen, and said to a screen reader, when `suggest`
+// holds; otherwise, as in a Demo, offline or paused, it only asks on Add, though a suggestion
+// already on screen stays. A category the editor picks wins over it, and changing the text drops
+// both. While a write runs only Add and the category are off, so the field keeps focus and a
+// phone's keyboard stays up. Extras are queued, so it stays on while offline or paused.
+export function AddExtra({
   categories,
   match,
+  suggest,
   working,
   field,
   onFocus,
@@ -418,6 +427,7 @@ function AddExtra({
 }: {
   categories: StoreCategory[];
   match: (text: string) => CanonicalIngredient | null;
+  suggest: boolean;
   working: boolean;
   field: RefObject<HTMLInputElement | null>;
   onFocus: () => void;
@@ -426,7 +436,12 @@ function AddExtra({
   const id = useId();
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
-  const [category, setCategory] = useState("");
+  const [picked, setPicked] = useState("");
+  const trimmed = text.trim();
+  const unknown = !!trimmed && !match(trimmed);
+  const suggestedId = useSuggestedCategory(trimmed, suggest && unknown);
+  const suggested = picked || !unknown ? undefined : categories.find((c) => c.id === suggestedId);
+  const category = picked || suggested?.id || "";
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (asking) select.current?.focus();
@@ -434,7 +449,6 @@ function AddExtra({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = text.trim();
     if (!trimmed) return;
     const found = match(trimmed);
     if (!found && !category) {
@@ -449,7 +463,7 @@ function AddExtra({
     // Anything typed while it saved stays.
     setText((now) => (now === text ? "" : now));
     setAsking(false);
-    setCategory("");
+    setPicked("");
   };
 
   return (
@@ -471,23 +485,23 @@ function AddExtra({
             onChange={(event) => {
               setText(event.target.value);
               setAsking(false);
-              setCategory("");
+              setPicked("");
             }}
           />
           <button type="submit" className="button" disabled={working}>
             Add
           </button>
         </div>
-        {asking && (
+        {(asking || category) && (
           <div className="grocery-add-category">
-            <label htmlFor={`${id}-category`}>Store Category for “{text.trim()}”</label>
+            <label htmlFor={`${id}-category`}>Store Category for “{trimmed}”</label>
             <select
               ref={select}
               id={`${id}-category`}
               className="text-input"
               disabled={working}
               value={category}
-              onChange={(event) => setCategory(event.target.value)}
+              onChange={(event) => setPicked(event.target.value)}
             >
               <option value="" disabled>
                 Choose one
@@ -501,8 +515,47 @@ function AddExtra({
           </div>
         )}
       </fieldset>
+      <p role="status" className="visually-hidden">
+        {suggested && `Suggested Store Category for “${trimmed}”: ${suggested.name}`}
+      </p>
     </form>
   );
+}
+
+// The Store Category id the API suggests for `text`, asked once typing pauses while `ask` holds,
+// or null until it answers, when it has none or when the call fails. `ask` gates only the call:
+// an answer for `text` stays once it turns false. The last answer, when it is a suggestion for
+// `text`, is kept without asking again (say, when `ask` turns true again); no suggestion or a
+// failed call is asked again. After an answer for other text, coming back to `text` asks again,
+// and that answer replaces the last even when it fails.
+function useSuggestedCategory(text: string, ask: boolean) {
+  const [suggested, setSuggested] = useState<{ text: string; id: string | null }>();
+  const last = useRef(suggested);
+  useEffect(() => {
+    if (!ask || (last.current?.text === text && last.current.id !== null)) return;
+    const controller = new AbortController();
+    const answered = (id: string | null) => {
+      if (controller.signal.aborted) return;
+      last.current = { text, id };
+      setSuggested(last.current);
+    };
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.POST("/api/extras/store-category", {
+          body: { text },
+          signal: controller.signal,
+        });
+        answered(data?.store_category_id ?? null);
+      } catch {
+        answered(null);
+      }
+    }, SUGGEST_PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [text, ask]);
+  return suggested?.text === text ? suggested.id : null;
 }
 
 // The Pantry Staples the week's recipes use, left off the list, each a tap from coming back on it.
