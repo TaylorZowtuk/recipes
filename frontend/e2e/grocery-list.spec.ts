@@ -18,7 +18,7 @@ const BEANS = { id: "01K7SEED000000000000000007", title: "Garlic Butter Green Be
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is two weeks wide, for › to reach the next. They start well
 // after the Week Plan spec's weeks.
-const SLOTS = 14;
+const SLOTS = 15;
 const FIRST_MONDAY = Date.UTC(2040, 0, 2);
 const DAY = 86_400_000;
 
@@ -431,6 +431,33 @@ test("offline, an Extra's text asks for no Store Category, and Add still saves i
   expect(asked).toEqual(["sponges"]);
   await page.reload();
   await expect(category(page, "Household")).toContainText("dish soap");
+});
+
+test("while Plateful updates, an Extra's text asks for no Store Category", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 14);
+  await placeElsewhere(page, monday, [OATS.id]);
+  const asked = await stubSuggestion(page, () => ({ json: { store_category_id: "household" } }));
+  await page.route("**/api/sync*", async (route) => {
+    const sync = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...sync, read_only: "updating" } });
+  });
+  await page.goto(`/week/${monday}/grocery`);
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+
+  await expect(page.getByText("Editing is paused while Plateful updates.")).toBeVisible();
+  await pauseTimers(page);
+  await field.fill("dish soap");
+  await pastThePause(page);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+
+  await page.clock.resume();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const choose = page.getByRole("combobox", { name: "Store Category for “dish soap”" });
+  await expect(choose).toBeFocused();
+  await expect(choose).toHaveValue("");
 });
 
 // Asking is for editors only, and the Demo sends nothing to the API.
