@@ -1,0 +1,292 @@
+"""Schema migrations: the upgrade chain, and `run` taking the table to this code's schema version
+inside the Updating window."""
+
+from typing import TYPE_CHECKING, Any
+
+import boto3
+import pytest
+from boto3.dynamodb.types import TypeDeserializer
+
+from recipes import migrate
+from recipes.store import SCHEMA_KEY, UPDATING_KEY, SchemaMismatch
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from types_boto3_dynamodb import DynamoDBClient
+
+
+def _v1_to_v2(item: dict[str, Any]) -> dict[str, Any]:
+    item["title"] = item.pop("name")
+    return item
+
+
+def _v2_to_v3(item: dict[str, Any]) -> dict[str, Any]:
+    # Reads the field the first step wrote, so it only works when the steps run in order.
+    item["title"] = f"{item['title']} (v3)"
+    return item
+
+
+CHAIN: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _v1_to_v2, 2: _v2_to_v3}
+WRITES = {"put_item", "update_item", "delete_item", "transact_write_items", "batch_write_item"}
+
+
+class Recorder:
+    """The moto client, counting writes, and failing the write after `fail_after` of them."""
+
+    def __init__(
+        self,
+        client: DynamoDBClient,
+        fail_after: int | None = None,
+        after_scan: Callable[[], None] | None = None,
+    ) -> None:
+        self.client = client
+        self.fail_after = fail_after
+        self.after_scan = after_scan
+        self.calls: list[str] = []
+        self.updating_at_first_scan: bool | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        method = getattr(self.client, name)
+
+        def call(**kwargs: Any) -> Any:
+            if name == "scan" and self.updating_at_first_scan is None:
+                found = self.client.get_item(TableName=kwargs["TableName"], Key=UPDATING_KEY)
+                self.updating_at_first_scan = "Item" in found
+            if name == "put_item" and self.fail_after is not None and self.puts == self.fail_after:
+                msg = "synthetic failure partway through"
+                raise RuntimeError(msg)
+            self.calls.append(name)
+            result = method(**kwargs)
+            if name == "scan" and self.after_scan is not None:
+                self.after_scan()
+            return result
+
+        return call
+
+    @property
+    def puts(self) -> int:
+        return self.calls.count("put_item")
+
+    @property
+    def writes(self) -> list[str]:
+        return [name for name in self.calls if name in WRITES]
+
+
+def seed(table: str, *, stored: int = 1, items: int = 5) -> DynamoDBClient:
+    """META#schema at `stored`, `items` synthetic items at v1, one already at v3 and the Updating
+    window's own kind of item: one without a schema version."""
+    client = boto3.client("dynamodb")
+    client.put_item(TableName=table, Item={**SCHEMA_KEY, "schema_version": {"N": str(stored)}})
+    for n in range(items):
+        client.put_item(
+            TableName=table,
+            Item={
+                "PK": {"S": f"TEST#{n}"},
+                "SK": {"S": "TEST"},
+                "schema_version": {"N": "1"},
+                "name": {"S": f"Synthetic soup {n}"},
+                "tags": {"SS": ["synthetic-a", "synthetic-b"]},
+                "portions": {"N": "2.5"},
+            },
+        )
+    client.put_item(
+        TableName=table,
+        Item={
+            "PK": {"S": "TEST#current"},
+            "SK": {"S": "TEST"},
+            "schema_version": {"N": "3"},
+            "title": {"S": "Already current"},
+        },
+    )
+    client.put_item(TableName=table, Item={"PK": {"S": "TEST#plain"}, "SK": {"S": "TEST"}})
+    return client
+
+
+def plain(client: DynamoDBClient, table: str) -> dict[str, dict[str, Any]]:
+    scanned = client.scan(TableName=table, ConsistentRead=True)["Items"]
+    out: dict[str, dict[str, Any]] = {}
+    for item in scanned:
+        out[item["PK"].get("S", "")] = {
+            k: TypeDeserializer().deserialize(v) for k, v in item.items()
+        }
+    return out
+
+
+def run(client: Any, table: str, sleeps: list[float]) -> int:
+    return migrate.run(
+        client, table, to=3, chain=CHAIN, drain_seconds=45, page_items=2, sleep=sleeps.append
+    )
+
+
+# The upgrade chain
+
+
+def test_upgrade_applies_each_step_in_order_and_sets_the_version() -> None:
+    item = {"PK": "TEST#1", "SK": "TEST", "schema_version": 1, "name": "Synthetic soup"}
+
+    upgraded = migrate.upgrade(item, to=3, chain=CHAIN)
+
+    assert upgraded == {
+        "PK": "TEST#1",
+        "SK": "TEST",
+        "schema_version": 3,
+        "title": "Synthetic soup (v3)",
+    }
+    assert item["name"] == "Synthetic soup", "the item passed in is left as it was"
+
+
+def test_upgrade_from_a_middle_version_runs_only_the_later_steps() -> None:
+    item = {"schema_version": 2, "title": "Synthetic stew"}
+
+    assert migrate.upgrade(item, to=3, chain=CHAIN) == {
+        "schema_version": 3,
+        "title": "Synthetic stew (v3)",
+    }
+
+
+def test_upgrade_leaves_an_item_at_the_target_untouched() -> None:
+    item = {"schema_version": 3, "title": "Already current"}
+
+    assert migrate.upgrade(item, to=3, chain=CHAIN) == item
+
+
+def test_upgrade_refuses_an_item_newer_than_the_target() -> None:
+    with pytest.raises(ValueError, match="newer"):
+        migrate.upgrade({"schema_version": 4}, to=3, chain=CHAIN)
+
+
+def test_the_chain_reaches_this_codes_schema_version() -> None:
+    assert set(migrate.UPGRADES) == set(range(1, migrate.SCHEMA_VERSION))
+
+
+# run
+
+
+def test_run_upgrades_every_older_item_then_bumps_the_schema_last(table: str) -> None:
+    client = Recorder(seed(table))
+    sleeps: list[float] = []
+
+    assert run(client, table, sleeps) == 5
+
+    items = plain(client.client, table)
+    for n in range(5):
+        assert items[f"TEST#{n}"]["schema_version"] == 3
+        assert items[f"TEST#{n}"]["title"] == f"Synthetic soup {n} (v3)"
+        assert "name" not in items[f"TEST#{n}"]
+        assert items[f"TEST#{n}"]["tags"] == {"synthetic-a", "synthetic-b"}
+    assert items["TEST#current"]["title"] == "Already current"
+    assert "schema_version" not in items["TEST#plain"]
+    assert items["META#schema"]["schema_version"] == 3
+    assert client.writes == ["put_item"] * 6 + ["update_item"], "the window, 5 items, the schema"
+    assert client.updating_at_first_scan, "the window is on before the Scan starts"
+    assert "META#updating" in items, "the window stays on until `end`"
+
+    migrate.end(client.client, table)
+
+    assert "META#updating" not in plain(client.client, table)
+
+
+def test_run_waits_out_writes_in_flight_before_scanning_and_paces(table: str) -> None:
+    client = Recorder(seed(table))
+    sleeps: list[float] = []
+
+    run(client, table, sleeps)
+
+    assert sleeps[0] == 45, "the drain wait comes first, through the injected sleep"
+    assert len(sleeps) > 1 + 5, "every page and every write is paced"
+
+
+def test_the_default_drain_outlasts_the_apis_timeout() -> None:
+    assert migrate.DRAIN_SECONDS > migrate.API_TIMEOUT_SECONDS
+
+
+def test_a_run_that_fails_partway_resumes_where_it_stopped(table: str) -> None:
+    failing = Recorder(seed(table), fail_after=1 + 2)  # the window, then two items
+
+    with pytest.raises(RuntimeError, match="partway"):
+        run(failing, table, [])
+
+    items = plain(failing.client, table)
+    assert items["META#schema"]["schema_version"] == 1, "unbumped until every item is upgraded"
+    assert sum(items[f"TEST#{n}"]["schema_version"] == 3 for n in range(5)) == 2
+    assert "META#updating" in items
+
+    again = Recorder(failing.client)
+    assert run(again, table, []) == 3
+    items = plain(again.client, table)
+    assert all(items[f"TEST#{n}"]["title"] == f"Synthetic soup {n} (v3)" for n in range(5))
+    assert items["META#schema"]["schema_version"] == 3
+
+
+def test_an_item_changed_since_the_scan_is_not_overwritten(table: str) -> None:
+    client = seed(table, items=1)
+
+    def another_run_writes_first() -> None:
+        client.put_item(
+            TableName=table,
+            Item={
+                "PK": {"S": "TEST#0"},
+                "SK": {"S": "TEST"},
+                "schema_version": {"N": "3"},
+                "title": {"S": "Written by another run"},
+            },
+        )
+
+    assert run(Recorder(client, after_scan=another_run_writes_first), table, []) == 0
+
+    items = plain(client, table)
+    assert items["TEST#0"]["title"] == "Written by another run"
+    assert items["META#schema"]["schema_version"] == 3
+
+
+def test_nothing_to_migrate_opens_no_window(table: str) -> None:
+    client = Recorder(seed(table, stored=3))
+
+    assert run(client, table, []) == 0
+
+    assert client.writes == []
+    assert "META#updating" not in plain(client.client, table)
+
+
+def test_a_fresh_table_without_a_schema_has_nothing_to_migrate(table: str) -> None:
+    client = Recorder(boto3.client("dynamodb"))
+
+    assert run(client, table, []) == 0
+
+    assert client.writes == []
+
+
+def test_a_table_newer_than_the_code_is_refused(table: str) -> None:
+    client = Recorder(seed(table, stored=4))
+
+    with pytest.raises(SchemaMismatch, match="newer"):
+        run(client, table, [])
+
+    assert client.writes == []
+
+
+def test_end_with_no_window_open_is_fine(table: str) -> None:
+    migrate.end(boto3.client("dynamodb"), table)
+
+    assert plain(boto3.client("dynamodb"), table) == {}
+
+
+def test_main_runs_and_ends_against_the_named_table(
+    table: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seed(table, stored=migrate.SCHEMA_VERSION)
+    boto3.client("dynamodb").put_item(TableName=table, Item=UPDATING_KEY)
+
+    migrate.main(["run", "--table", table])
+    assert "nothing to migrate" in capsys.readouterr().err
+
+    migrate.main(["end", "--table", table])
+    assert "META#updating" not in plain(boto3.client("dynamodb"), table)
+
+
+def test_main_exits_with_the_reason_when_the_table_is_newer(table: str) -> None:
+    seed(table, stored=migrate.SCHEMA_VERSION + 1)
+
+    with pytest.raises(SystemExit, match="newer"):
+        migrate.main(["run", "--table", table])
