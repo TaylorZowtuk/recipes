@@ -56,6 +56,8 @@ type Item = dict[str, Any]
 
 COLLECTION_KEY: Item = {"PK": {"S": "META#collection"}, "SK": {"S": "META"}}
 SCHEMA_KEY: Item = {"PK": {"S": "META#schema"}, "SK": {"S": "META"}}
+# Present only while Updating: a migration is running and the API refuses every write.
+UPDATING_KEY: Item = {"PK": {"S": "META#updating"}, "SK": {"S": "META"}}
 KITCHEN_KEY: Item = {"PK": {"S": "SETTINGS#kitchen"}, "SK": {"S": "SETTINGS"}}
 FAVORITE_SITES_KEY: Item = {"PK": {"S": "SETTINGS#favorite-sites"}, "SK": {"S": "SETTINGS"}}
 
@@ -231,6 +233,40 @@ class Store:
 
     def collection_version(self) -> int:
         return _from_item(CollectionMeta, self._get_bootstrapped(COLLECTION_KEY)).collection_version
+
+    def sync_meta(self) -> tuple[int, bool]:
+        """The collection version and whether the table is Updating, in one consistent read."""
+        wanted: dict[str, KeysAndAttributesUnionTypeDef] = {
+            self.table: {"Keys": [COLLECTION_KEY, UPDATING_KEY], "ConsistentRead": True}
+        }
+        found: list[Item] = []
+        for attempt in range(ATTEMPTS):
+            response = self.client.batch_get_item(RequestItems=wanted)
+            found += response.get("Responses", {}).get(self.table, [])
+            wanted = dict(response.get("UnprocessedKeys", {}))
+            if not wanted:
+                break
+            self.sleep(_backoff(attempt))
+        else:
+            msg = "DynamoDB kept leaving META unprocessed"
+            raise RuntimeError(msg)
+        by_pk = {item["PK"]["S"]: item for item in found}
+        collection = by_pk.get(COLLECTION_KEY["PK"]["S"])
+        if collection is None:
+            msg = "META#collection is missing: the table hasn't been bootstrapped"
+            raise LookupError(msg)
+        updating = UPDATING_KEY["PK"]["S"] in by_pk
+        return _from_item(CollectionMeta, collection).collection_version, updating
+
+    def updating(self) -> bool:
+        """Whether the table is Updating, read consistently so a write never slips in after."""
+        return self._get(UPDATING_KEY, consistent=True) is not None
+
+    def begin_updating(self) -> None:
+        self.client.put_item(TableName=self.table, Item=UPDATING_KEY)
+
+    def end_updating(self) -> None:
+        self.client.delete_item(TableName=self.table, Key=UPDATING_KEY)
 
     def _create_stack(self) -> None:
         settings = KitchenSettings(
