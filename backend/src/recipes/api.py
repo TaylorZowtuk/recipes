@@ -28,6 +28,7 @@ from recipes.auth import (
     AuthDep,
     CurrentEditor,
     EditorDep,
+    current_editor,
     require_editor,
 )
 from recipes.auth import router as auth_router
@@ -607,7 +608,22 @@ GroqDep = Annotated[StoreCategoryChooser, Depends(_groq)]
 # How a route loads the FDC Snapshot: only when it looks a food up, so reads never load it.
 SnapshotDep = Annotated["Callable[[], fdc.Snapshot]", Depends(_snapshot)]
 EDITORS_ONLY = [Depends(require_editor)]
-router = APIRouter(prefix="/api")
+RETRY_AFTER_SECONDS = 60
+
+
+def refuse_while_updating(request: Request, store: StoreDep, auth: AuthDep) -> None:
+    """While Updating, refuse an editor's every write with a 503 the phone retries later. A
+    visitor's write is left to its route's editor check, so it still gets a 403 to sign in.
+    """
+    if request.method == "GET" or current_editor(request, auth) is None:
+        return
+    if store.updating():
+        headers = {**NO_STORE, "Retry-After": str(RETRY_AFTER_SECONDS)}
+        raise HTTPException(503, "updating", headers=headers)
+
+
+# Every route here is guarded; signing in and out are on auth's router, so they stay open.
+router = APIRouter(prefix="/api", dependencies=[Depends(refuse_while_updating)])
 logger = logging.getLogger(__name__)
 
 
@@ -632,10 +648,11 @@ def get_sync(
     read or checked, so a visitor's answer is the same whatever it asks.
     """
     response.headers.update(NO_STORE)
+    collection_version, updating = store.sync_meta()
     return Sync(
-        collection_version=store.collection_version(),
+        collection_version=collection_version,
         schema_version=SCHEMA_VERSION,
-        read_only=None,
+        read_only="updating" if updating else None,
         weeks=None if editor is None else store.week_versions(_watched(weeks)),
     )
 
