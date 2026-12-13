@@ -864,6 +864,16 @@ export interface components {
             next: string | null;
         };
         /**
+         * BatchSize
+         * @description How much of a Ratio Recipe to make, e.g. 7 tsp.
+         */
+        BatchSize: {
+            /** Quantity */
+            quantity: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
          * CanonicalIngredient
          * @description `CANON` / `<id>`: the one name every wording of an ingredient maps to.
          */
@@ -1953,8 +1963,9 @@ export interface components {
         };
         /**
          * NewRecipe
-         * @description A recipe to add from a website: what ingest captured, plus the editor's own fields. Each
-         *     of its images was stored by POST /api/images, and its preview shows one of them.
+         * @description A recipe to add from its Source, a website's or a spreadsheet entry's: what ingest
+         *     captured, plus the editor's own fields. Each of its images was stored by POST /api/images, and
+         *     its preview shows one of them.
          */
         NewRecipe: {
             difficulty?: components["schemas"]["Difficulty"] | null;
@@ -1967,7 +1978,8 @@ export interface components {
             ingest_channel?: "add_a_recipe" | "bulk_import";
             original: components["schemas"]["Original-Input"];
             preview?: components["schemas"]["Preview"] | null;
-            source: components["schemas"]["WebsiteSource-Input"];
+            /** Source */
+            source: components["schemas"]["WebsiteSource-Input"] | components["schemas"]["SpreadsheetSource-Input"];
             /**
              * Tags
              * @default []
@@ -1976,17 +1988,27 @@ export interface components {
         };
         /**
          * Original
-         * @description The recipe exactly as captured from its Source.
+         * @description The recipe exactly as captured from its Source. A Ratio Recipe's amounts are parts, of
+         *     the volume or mass its `ratio_basis` says, with the Batch Size its Source gives, if any.
          */
         "Original-Input": {
+            /**
+             * Amounts
+             * @default absolute
+             * @enum {string}
+             */
+            amounts: "absolute" | "ratio";
             /** Author */
             author?: string | null;
+            default_batch?: components["schemas"]["BatchSize"] | null;
             /** Description */
             description?: string | null;
             /** Extractor */
             extractor: string;
             /** Ingredients */
             ingredients: components["schemas"]["IngredientLine-Input"][];
+            /** Ratio Basis */
+            ratio_basis?: ("volume" | "mass") | null;
             /** @default {} */
             stated_times: components["schemas"]["StatedTimes-Input"];
             /** Steps */
@@ -1997,17 +2019,27 @@ export interface components {
         };
         /**
          * Original
-         * @description The recipe exactly as captured from its Source.
+         * @description The recipe exactly as captured from its Source. A Ratio Recipe's amounts are parts, of
+         *     the volume or mass its `ratio_basis` says, with the Batch Size its Source gives, if any.
          */
         "Original-Output": {
+            /**
+             * Amounts
+             * @default absolute
+             * @enum {string}
+             */
+            amounts: "absolute" | "ratio";
             /** Author */
             author: string | null;
+            default_batch: components["schemas"]["BatchSize"] | null;
             /** Description */
             description: string | null;
             /** Extractor */
             extractor: string;
             /** Ingredients */
             ingredients: components["schemas"]["IngredientLine-Output"][];
+            /** Ratio Basis */
+            ratio_basis: ("volume" | "mass") | null;
             /** @default {} */
             stated_times: components["schemas"]["StatedTimes-Output"];
             /** Steps */
@@ -2361,7 +2393,7 @@ export interface components {
             /** Schema Version */
             schema_version: number;
             /** Source */
-            source: components["schemas"]["WebsiteSource-Output"] | components["schemas"]["SpreadsheetSource"];
+            source: components["schemas"]["WebsiteSource-Output"] | components["schemas"]["SpreadsheetSource-Output"];
             /**
              * State
              * @enum {string}
@@ -2420,7 +2452,7 @@ export interface components {
             /** Schema Version */
             schema_version: number;
             /** Source */
-            source: components["schemas"]["WebsiteSource-Output"] | components["schemas"]["SpreadsheetSource"];
+            source: components["schemas"]["WebsiteSource-Output"] | components["schemas"]["SpreadsheetSource-Output"];
             /**
              * Status
              * @enum {string}
@@ -2780,7 +2812,26 @@ export interface components {
             credential: string;
         };
         /** SpreadsheetSource */
-        SpreadsheetSource: {
+        "SpreadsheetSource-Input": {
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Entry Name */
+            entry_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "spreadsheet";
+            /** Sheet Id */
+            sheet_id: string;
+            /** Url */
+            url: string;
+        };
+        /** SpreadsheetSource */
+        "SpreadsheetSource-Output": {
             /**
              * Captured At
              * Format: date-time
@@ -3123,9 +3174,8 @@ export interface components {
              */
             captured_at: string;
             /**
-             * Kind
-             * @default website
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "website";
             /** Site Name */
