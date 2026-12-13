@@ -378,6 +378,28 @@ const pages: Shot[] = [
     shows: "No weight known for this ingredient yet",
   },
   {
+    name: "recipe-oats",
+    path: "/recipes/01K7SEED000000000000000003/overnight-oats",
+    ready: "Overnight Oats",
+    loaded: "rolled oats",
+  },
+  {
+    name: "recipe-oats-swapped",
+    path: "/recipes/01K7SEED000000000000000003/overnight-oats",
+    ready: "Overnight Oats",
+    loaded: "rolled oats",
+    click: "Swap milk for yogurt",
+    shows: "⇄ Swap back",
+  },
+  {
+    name: "recipe-oats-about",
+    path: "/recipes/01K7SEED000000000000000003/overnight-oats",
+    ready: "Overnight Oats",
+    loaded: "rolled oats",
+    tab: "About",
+    shows: "Nutrition per serving",
+  },
+  {
     name: "recipe-steps",
     path: "/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu",
     ready: "Sesame Noodles with Crispy Tofu",
