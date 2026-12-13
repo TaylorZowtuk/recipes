@@ -48,7 +48,7 @@ const UNDONE = "Undone.";
 const OFFLINE =
   "You’re offline. Ticks and added items sync later; the rest waits until you’re back.";
 const PAUSED_LIST =
-  "Editing is paused while Plateful updates. Ticks and added items sync later; the rest waits until it’s done.";
+  "Editing is paused. Ticks and added items sync later; the rest waits until it’s back.";
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 
 // One week's Grocery List, opened from its Week Plan. Week Plans are the household's, so a visitor

@@ -757,7 +757,9 @@ test("editing is off while Plateful is paused", async ({ page }) => {
   await page.goto("/kitchen-settings");
   await expect(editButton(page)).toBeDisabled();
   await expect(staple(page, RYE.name)).toBeDisabled();
-  await expect(page.getByRole("main")).toContainText("Editing is paused while Plateful updates.");
+  await expect(
+    page.getByRole("main").locator(".screen-note", { hasText: "Editing is paused." }).first(),
+  ).toBeVisible();
 });
 
 const SEEDED = ["Household", "Produce", "Meat", "Aisles", "Spices", "Dairy", "Frozen", "Bakery"];

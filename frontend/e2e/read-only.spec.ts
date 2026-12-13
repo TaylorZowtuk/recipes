@@ -100,7 +100,9 @@ test("once the sync poll fails online, as when the kill switch trips, edits are 
   throttled = true;
   await expect(banner(page)).toHaveText("Editing is paused.");
   await expect(actions(page, "berries")).toBeDisabled();
-  await expect(page.getByRole("main")).toContainText("Editing is paused while Plateful updates.");
+  await expect(
+    page.getByRole("main").locator(".screen-note", { hasText: "Editing is paused." }),
+  ).toBeVisible();
 });
 
 test("a write refused as Plateful starts updating shows the banner at once", async ({ page }) => {

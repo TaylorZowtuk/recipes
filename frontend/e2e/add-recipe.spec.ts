@@ -598,6 +598,8 @@ test.describe("while Plateful updates", () => {
     });
     await openAddRecipe(page);
     await expect(urlField(page)).toBeDisabled();
-    await expect(page.getByRole("main")).toContainText("Editing is paused while Plateful updates.");
+    await expect(
+      page.getByRole("main").locator(".screen-note", { hasText: "Editing is paused." }),
+    ).toBeVisible();
   });
 });
