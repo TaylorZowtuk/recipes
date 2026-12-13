@@ -501,7 +501,8 @@ function RecipeTabs({
 // line with facts is a marked Review Item, its amount plain text, and the substitutions follow the
 // lines. In Our Version, an edited or added line says so quietly under it, and is Our Version's
 // own Review Item. A line's Confirmed substitutions show under it to everyone; with `onSwap`, each
-// is a swap, and a swapped line shows its substitute with a swap back under it.
+// is a swap, and a swapped line shows its substitute with a swap back under it; not on a line that
+// is a Review Item still to check.
 export function Ingredients({
   original,
   facts,
@@ -526,10 +527,12 @@ export function Ingredients({
       <ul className="ingredients">
         {part.lines.map((line) => {
           const lineFacts = facts?.ingredients[line.id];
-          const shownFacts = swapped?.ingredients[line.id];
+          const item = review && shownItem(review, line.id, !!line.change);
+          // A line still to check shows the facts under review, never a swap, even one made before.
+          const swappable = !!onSwap && (!item || item.mark === "confirmed");
+          const shownFacts = swappable ? swapped?.ingredients[line.id] : lineFacts;
           const { parse, match } = shownFacts ?? {};
           const name = lineFacts?.parse?.name;
-          const item = review && shownItem(review, line.id, !!line.change);
           const note = lineNote(line, lineFacts, choices);
           const isNew = !!(item && match && review?.newCanonicals.has(match.canonical_id));
           // Every viewer sees a line's substitutions once they're Confirmed, Our Version's in
@@ -568,12 +571,12 @@ export function Ingredients({
               )}
               {note && <span className="our-version-note">{note}</span>}
               {substitutes.map((sub, n) => {
-                const isSwapped = swaps[line.id] === n;
+                const isSwapped = swappable && swaps[line.id] === n;
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a line's substitutes keep their order.
                   <span key={n} className="ingredient-substitute">
                     {isSwapped ? `in place of ${name}` : substituteText(sub)}
-                    {onSwap && name && (
+                    {swappable && name && (
                       <>
                         {" "}
                         <button
@@ -582,7 +585,7 @@ export function Ingredients({
                           aria-label={
                             isSwapped ? `Swap back to ${name}` : `Swap ${name} for ${sub.wording}`
                           }
-                          onClick={() => onSwap(line.id, isSwapped ? null : n)}
+                          onClick={() => onSwap?.(line.id, isSwapped ? null : n)}
                         >
                           {isSwapped ? "⇄ Swap back" : "⇄ Swap"}
                         </button>

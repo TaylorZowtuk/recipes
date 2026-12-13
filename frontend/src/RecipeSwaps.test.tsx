@@ -177,6 +177,18 @@ describe("swaps", () => {
     expect(buttons().filter((b) => named(b).startsWith("Swap"))).toEqual([]);
   });
 
+  it("offers an editor no swap on a line under review, and one on a line that isn’t", () => {
+    shown.editor = true;
+    const recipe = serving(2);
+    // The milk's conversion is unchecked, so the line is a Review Item.
+    recipe.facts.ingredients.d!.substitutions = recipe.facts.ingredients.a!.substitutions;
+    open(recipe);
+    const swaps = buttons()
+      .map(named)
+      .filter((name) => name.startsWith("Swap"));
+    expect(swaps).toEqual(["Swap flour for rice flour"]);
+  });
+
   it("swaps the line, its step text and the nutrition, and swaps back", () => {
     open();
     tap("Swap flour for rice flour");
