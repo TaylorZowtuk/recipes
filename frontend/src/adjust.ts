@@ -140,7 +140,8 @@ export function tidy(ml: Range, set: [number, string][], converted = false): str
   return fractions(ml.map((v) => toKitchen(v / size)) as Range, unit);
 }
 
-const trusted = (c: ConversionFact) =>
+// Whether a conversion clears the Confidence Threshold: confirmed, confident enough, not refused.
+export const trusted = (c: ConversionFact) =>
   c.confirmed && c.confidence >= CONFIDENCE_THRESHOLD && !c.refused;
 
 // Whether a portion counted in `countUnit` counts in a line's unit, ignoring case and plurals: a

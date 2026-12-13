@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { AS_WRITTEN, lineView } from "./adjust";
+import type { Recipe } from "./api/client";
+import { perServing } from "./nutrition";
+import { flour, nutrients, servings } from "./nutrition.fixtures";
+import { effective } from "./ourVersion";
+import { conversion } from "./review.fixtures";
+
+const perServingOf = (recipe: Recipe, version: "ours" | "original" = "ours") => {
+  const { original, facts } = effective(recipe, version);
+  return perServing(original, facts);
+};
+
+describe("perServing", () => {
+  it("sums the counted lines, optional ones too, over the servings", () => {
+    // 200 g flour and 2 × 50 g eggs, serving 2.
+    expect(perServingOf(servings(2))).toEqual({
+      ...nutrients(175, 16, 10, 20.5, 120),
+      notCounted: ["salt", "milk"],
+    });
+  });
+
+  it("leaves out a line with no amount or a conversion below the Confidence Threshold", () => {
+    const recipe = servings(2);
+    const facts = recipe.facts.ingredients;
+    facts.b = {
+      ...facts.b!,
+      conversion: conversion(true, { ...facts.b!.conversion, confidence: 0.5 }),
+    };
+    expect(perServingOf(recipe)?.notCounted).toEqual(["eggs", "salt", "milk"]);
+    expect(perServingOf(recipe)?.kcal).toBe(100);
+  });
+
+  it("names a line with no parse by its text", () => {
+    const recipe = servings(1);
+    recipe.facts.ingredients.c = {
+      parse: null,
+      match: null,
+      conversion: null,
+      substitutions: null,
+    };
+    expect(perServingOf(recipe)?.notCounted).toEqual(["salt to taste", "milk"]);
+  });
+
+  it("is unknown for a nutrient a counted line doesn't know", () => {
+    const recipe = servings(2);
+    const b = recipe.facts.ingredients.b!;
+    b.conversion = { ...b.conversion!, per_100g: { ...b.conversion!.per_100g, sodium_mg: null } };
+    const result = perServingOf(recipe);
+    expect(result?.sodium_mg).toBeNull();
+    expect(result?.kcal).toBe(175);
+  });
+
+  it("uses the middle of a range", () => {
+    const recipe = servings(1);
+    const a = recipe.facts.ingredients.a!;
+    a.parse = { ...a.parse!, quantity: { low: 100, high: 300 } };
+    expect(perServingOf(recipe)?.kcal).toBe(350);
+  });
+
+  it("follows Our Version", () => {
+    const recipe = servings(2, {
+      our_version: {
+        ingredients: {
+          edit: { a: { text: "100 g flour", component: null } },
+          remove: ["b"],
+          add: [],
+        },
+        steps: { edit: {}, remove: [], add: [] },
+        facts: { ingredients: { a: flour(true, 100) }, steps: {}, difficulty: null },
+        note: "Less flour, no eggs.",
+        edited_at: "2026-11-02T00:00:00Z",
+      },
+    });
+    expect(perServingOf(recipe, "original")?.kcal).toBe(175);
+    expect(perServingOf(recipe)).toEqual({
+      ...nutrients(50, 5, 2.5, 10, 25),
+      notCounted: ["salt", "milk"],
+    });
+  });
+
+  it("doesn't change with the scale, though the amounts do", () => {
+    const { original, facts } = effective(servings(2), "ours");
+    const line = facts.ingredients.a!;
+    expect(lineView(line, AS_WRITTEN).amount).toBe("200 g");
+    expect(lineView(line, { ...AS_WRITTEN, scale: 2 }).amount).toBe("400 g");
+    expect(perServing(original, facts)?.kcal).toBe(175);
+  });
+
+  it("is null with no servings or for a Ratio Recipe", () => {
+    expect(perServingOf(servings(null))).toBeNull();
+    expect(perServingOf(servings(0))).toBeNull();
+    const { original, facts } = effective(servings(2), "ours");
+    expect(perServing({ ...original, amounts: "ratio" }, facts)).toBeNull();
+  });
+});
