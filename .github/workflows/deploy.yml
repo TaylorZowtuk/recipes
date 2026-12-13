@@ -54,10 +54,20 @@ jobs:
           role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
+      # Schema migrations: `make migrate` upgrades the table to this build's schema version and leaves
+      # it Updating, so the API refuses writes until the new API is live and `make migrate-end`
+      # closes the window. A failed deploy leaves it Updating until a later deploy, or a
+      # `make migrate-end` by hand, closes it.
+      - run: make migrate STACK=staging
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       - id: deploy
         run: |
           make deploy STACK=staging
           cat .deploy/staging.env >>"$GITHUB_OUTPUT"
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - run: make migrate-end STACK=staging
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       - run: make smoke URL="$URL"
@@ -114,10 +124,16 @@ jobs:
       - run: make backup-snapshot STACK=prod
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - run: make migrate STACK=prod
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       - id: deploy
         run: |
           make deploy STACK=prod
           cat .deploy/prod.env >>"$GITHUB_OUTPUT"
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - run: make migrate-end STACK=prod
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       - run: make smoke URL="$URL"
