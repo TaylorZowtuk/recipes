@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Card, Recipe } from "./api/client";
+import { servings, substitutions } from "./nutrition.fixtures";
+import { RecipeScreen } from "./RecipeScreen";
+
+// Per-serving nutrition and swaps on the recipe page, tapped through in a DOM. The recipe serves 2:
+// 200 g flour with a Confirmed substitute (¾ as much rice flour), 2 eggs, salt and unweighed milk.
+const shown: { recipe?: Recipe; editor: boolean } = { editor: false };
+vi.mock("./collection", () => ({
+  useCollection: () => ({
+    state: "ready",
+    value: {
+      cards: [card, other],
+      canonical_ingredients: [],
+      kitchen_settings: { store_categories: [] },
+    },
+  }),
+  useRecipe: () => ({ state: "ready", value: shown.recipe }),
+  useSync: () => undefined,
+}));
+vi.mock("./session", () => ({
+  useIsEditor: () => shown.editor,
+  EditorOnly: ({ children }: { children: unknown }) => (shown.editor ? children : null),
+}));
+vi.mock("./online", () => ({ useOnline: () => true }));
+vi.mock("./AccountMenu", () => ({ AccountMenu: () => null }));
+vi.mock("./weeks", () => ({}));
+vi.mock("./timerSound", () => ({ unlockSound: () => {}, ring: () => {} }));
+
+const card: Card = {
+  id: "01K7TEST000000000000000001",
+  title: "Synthetic Test Beans",
+  site_name: "example.com",
+  stated_seconds: 2700,
+  status: "ready",
+  preview: null,
+  difficulty: null,
+  difficulty_suggested: false,
+  tags: [],
+  needs_review: { open_issues: 0, unconfirmed: 0, flagged: 0 },
+  recipe_version: 1,
+  host: null,
+  fridge: null,
+  our_version_status: null,
+  schema_version: 1,
+};
+const other: Card = { ...card, id: "01K7TEST000000000000000002", title: "Synthetic Other Beans" };
+
+const source = {
+  kind: "website",
+  url: "https://example.com/beans",
+  site_name: "example.com",
+  captured_at: "2026-11-01T00:00:00Z",
+} as const;
+const serving = (count: number | null, status: Recipe["status"] = "ready") =>
+  servings(count, { status, source });
+
+let go: (path: string) => void = () => {};
+function Navigator() {
+  const navigate = useNavigate();
+  go = (path) => {
+    navigate(path);
+  };
+  return null;
+}
+
+let root: Root | undefined;
+let host: HTMLDivElement;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  host.remove();
+  shown.editor = false;
+});
+
+function open(recipe: Recipe = serving(2)) {
+  shown.recipe = recipe;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() =>
+    root?.render(
+      <MemoryRouter initialEntries={[`/recipes/${card.id}/synthetic-test-beans`]}>
+        <Navigator />
+        <Routes>
+          <Route path="/recipes/:id/:slug?" element={<RecipeScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+}
+
+const buttons = (scope: ParentNode = host) => [...scope.querySelectorAll("button")];
+const named = (b: Element) => b.getAttribute("aria-label") ?? b.textContent ?? "";
+const button = (name: string) => {
+  const found = buttons().find((b) => named(b) === name);
+  if (!found) throw new Error(`No button ${name}`);
+  return found;
+};
+const tap = (name: string) => act(() => button(name).click());
+const heroTime = () => host.querySelector(".hero-time")?.textContent;
+const firstLine = () => host.querySelector(".ingredients li");
+const lineName = () => firstLine()?.querySelector(".ingredient-name")?.textContent;
+const lineAmount = () => firstLine()?.querySelector(".ingredient-amount")?.textContent;
+const step = () => host.querySelector(".steps li .step-body")?.textContent;
+const nutrition = () =>
+  [...host.querySelectorAll(".nutrition div")].map(
+    (row) => `${row.querySelector("dt")?.textContent} ${row.querySelector("dd")?.textContent}`,
+  );
+
+describe("nutrition per serving", () => {
+  it("shows the kcal on the hero's time line", () => {
+    open();
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+  });
+
+  it("shows the kcal alone without a time, and none without servings or while Pending", () => {
+    card.stated_seconds = null;
+    try {
+      open();
+      expect(heroTime()).toBe("≈ 175 kcal");
+    } finally {
+      card.stated_seconds = 2700;
+    }
+    act(() => root?.unmount());
+    host.remove();
+    open(serving(null));
+    expect(heroTime()).toBe("45 min");
+    expect(host.querySelector(".nutrition")).toBeNull();
+    act(() => root?.unmount());
+    host.remove();
+    open(serving(2, "pending"));
+    expect(heroTime()).toBe("45 min");
+  });
+
+  it("lists each nutrient as an estimate in About, with the lines not counted", () => {
+    open();
+    expect(nutrition()).toEqual([
+      "Calories ≈ 175 kcal",
+      "Protein ≈ 16 g",
+      "Fat ≈ 10 g",
+      "Carbs ≈ 21 g",
+      "Sodium ≈ 120 mg",
+    ]);
+    expect(host.querySelector(".nutrition-not-counted")?.textContent).toBe(
+      "Not counted: salt, milk",
+    );
+  });
+});
+
+describe("swaps", () => {
+  it("offers a swap for each Confirmed substitute only", () => {
+    open();
+    expect(button("Swap flour for rice flour").textContent).toBe("⇄ Swap");
+    expect(buttons().filter((b) => named(b).startsWith("Swap"))).toHaveLength(1);
+    act(() => root?.unmount());
+    host.remove();
+    shown.editor = true;
+    const recipe = serving(2);
+    recipe.facts.ingredients.a!.substitutions = substitutions(false);
+    open(recipe);
+    expect(buttons().filter((b) => named(b).startsWith("Swap"))).toEqual([]);
+  });
+
+  it("swaps the line, its step text and the nutrition, and swaps back", () => {
+    open();
+    tap("Swap flour for rice flour");
+    expect(lineName()).toBe("rice flour");
+    expect(lineAmount()).toBe("150 g");
+    expect(step()).toBe("Whisk in 150 g rice flour.");
+    expect(heroTime()).toBe("45 min · ≈ 225 kcal");
+    expect(nutrition()[0]).toBe("Calories ≈ 225 kcal");
+    tap("Swap back to flour");
+    expect(lineName()).toBe("flour");
+    expect(lineAmount()).toBe("200 g");
+    expect(step()).toBe("Whisk in 200 g flour.");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+  });
+
+  it("resets on leaving the recipe", () => {
+    open();
+    tap("Swap flour for rice flour");
+    act(() => go(`/recipes/${other.id}/synthetic-other-beans`));
+    act(() => go(`/recipes/${card.id}/synthetic-test-beans`));
+    expect(lineName()).toBe("flour");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+  });
+});

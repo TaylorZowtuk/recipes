@@ -10,6 +10,7 @@ import { DifficultyMeters } from "./DifficultyMeters";
 import { DELETED_ELSEWHERE, editing } from "./editRecipe";
 import { CheckIcon, ClockIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
+import { type PerServing, perServing } from "./nutrition";
 import {
   type EffectiveLine,
   type EffectiveOriginal,
@@ -17,6 +18,7 @@ import {
   lineNote,
   stepNote,
   substituteText,
+  type Version,
 } from "./ourVersion";
 import { Plate } from "./Plate";
 import { EditButton, focusEditHeading, RecipeEditor } from "./RecipeEditor";
@@ -44,6 +46,7 @@ import { recipePath, slug } from "./slug";
 import { formatStatedTime, statedTimeText } from "./statedTime";
 import { type DurationPiece, stepText } from "./stepText";
 import { stepTicks, useStepTicks } from "./stepTicks";
+import { applySwaps, type Swaps } from "./swaps";
 import { Tabs } from "./Tabs";
 import { TagList } from "./TagList";
 import { Toast, type ToastMessage } from "./Toast";
@@ -90,6 +93,12 @@ function RecipePage() {
   // Cooking mode lives here, not in the hero, so it stays open on what it opened with while the
   // page can't show the recipe: a newer version that failed to load, or the card gone.
   const [cooking, setCooking] = useState<Cooking | null>(null);
+  // The swaps live here too, on this device, until the recipe goes.
+  const [swaps, setSwaps] = useState<Swaps>({});
+  const version = choices.version ?? "ours";
+  // A Pending recipe has no Facts to estimate from.
+  const nutrition = ready && !pending ? nutritionOf(ready, version, swaps) : null;
+  const kcal = nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal`;
   const cookOpener = useRef<HTMLButtonElement>(null);
 
   // Focus moves with Edit, since the control that had it is gone: entering it, to the form's
@@ -157,10 +166,10 @@ function RecipePage() {
               ),
               below: (
                 <>
-                  {time && (
+                  {(time || kcal) && (
                     <p className="hero-time">
-                      <ClockIcon />
-                      {time}
+                      {time && <ClockIcon />}
+                      {[time, kcal].filter(Boolean).join(" · ")}
                     </p>
                   )}
                   {!draft && (
@@ -180,10 +189,14 @@ function RecipePage() {
                           />
                           <CookButton
                             recipe={ready}
-                            version={choices.version ?? "ours"}
+                            version={version}
                             opener={cookOpener}
                             onCook={() =>
-                              setCooking({ recipe: ready, choices: pending ? AS_WRITTEN : choices })
+                              setCooking(
+                                pending
+                                  ? { recipe: ready, choices: AS_WRITTEN, swaps: {} }
+                                  : { recipe: ready, choices, swaps },
+                              )
                             }
                           />
                           <EditorOnly>
@@ -251,10 +264,23 @@ function RecipePage() {
           onTap={(lineId, unit) =>
             setChoices((shown) => ({ ...shown, taps: { ...shown.taps, [lineId]: unit } }))
           }
+          swaps={pending ? {} : swaps}
+          onSwap={(lineId, index) =>
+            setSwaps(({ [lineId]: _, ...rest }) =>
+              index === null ? rest : { ...rest, [lineId]: index },
+            )
+          }
+          nutrition={nutrition}
         />
       )}
     </Screen>
   );
+}
+
+// A serving's nutrients in the version shown, with the swaps made.
+function nutritionOf(recipe: Recipe, version: Version, swaps: Swaps): PerServing | null {
+  const { original, facts } = effective(recipe, version);
+  return perServing(original, applySwaps(facts, swaps));
 }
 
 // The selected tab, where focus goes when the control that had it is gone.
@@ -276,12 +302,18 @@ function RecipeTabs({
   newerLoading,
   choices,
   onTap,
+  swaps,
+  onSwap,
+  nutrition,
 }: {
   recipe: Recipe;
   collection: Collection;
   newerLoading: boolean;
   choices: AdjustChoices;
   onTap: (lineId: string, unit: UnitChoice) => void;
+  swaps: Swaps;
+  onSwap: (lineId: string, index: number | null) => void;
+  nutrition: PerServing | null;
 }) {
   const isEditor = useIsEditor();
   const blocked = useEditBlock();
@@ -396,6 +428,8 @@ function RecipeTabs({
                   review={review}
                   choices={choices}
                   onTap={onTap}
+                  swaps={swaps}
+                  onSwap={onSwap}
                 />
                 {bar("ingredients")}
               </>
@@ -409,7 +443,7 @@ function RecipeTabs({
                 <Steps
                   recipeId={recipe.id}
                   original={shown.original}
-                  facts={shown.facts}
+                  facts={applySwaps(shown.facts, swaps)}
                   review={review}
                   choices={choices}
                   ticks={ticks}
@@ -427,6 +461,7 @@ function RecipeTabs({
                   recipe={recipe}
                   review={review}
                   note={version === "ours" ? recipe.our_version?.note : null}
+                  nutrition={nutrition}
                 />
                 {bar("about")}
               </>
@@ -465,27 +500,35 @@ function RecipeTabs({
 // on, and one that stays in its unit for want of a weight says why when tapped. To an editor, a
 // line with facts is a marked Review Item, its amount plain text, and the substitutions follow the
 // lines. In Our Version, an edited or added line says so quietly under it, and is Our Version's
-// own Review Item. A line's Confirmed substitutions show under it to everyone.
+// own Review Item. A line's Confirmed substitutions show under it to everyone; with `onSwap`, each
+// is a swap, and a swapped line shows its substitute with a swap back under it.
 export function Ingredients({
   original,
   facts,
   review,
   choices = AS_WRITTEN,
   onTap,
+  swaps = {},
+  onSwap,
 }: {
   original: EffectiveOriginal;
   facts?: RecipeFacts;
   review?: ReviewTarget;
   choices?: AdjustChoices;
   onTap?: (lineId: string, unit: UnitChoice) => void;
+  swaps?: Swaps;
+  onSwap?: (lineId: string, index: number | null) => void;
 }) {
+  const swapped = facts && applySwaps(facts, swaps);
   const parts = byComponent(original.ingredients).map((part) => (
     <section key={part.start} className="component">
       {part.component && <h2>{part.component}</h2>}
       <ul className="ingredients">
         {part.lines.map((line) => {
           const lineFacts = facts?.ingredients[line.id];
-          const { parse, match } = lineFacts ?? {};
+          const shownFacts = swapped?.ingredients[line.id];
+          const { parse, match } = shownFacts ?? {};
+          const name = lineFacts?.parse?.name;
           const item = review && shownItem(review, line.id, !!line.change);
           const note = lineNote(line, lineFacts, choices);
           const isNew = !!(item && match && review?.newCanonicals.has(match.canonical_id));
@@ -495,18 +538,18 @@ export function Ingredients({
           const substitutes = subs?.confirmed ? subs.items : [];
           const tapped = choices.taps?.[line.id];
           const amount =
-            lineFacts &&
+            shownFacts &&
             parse?.quantity &&
             (onTap && !review ? (
               <TappableAmount
-                view={lineView(lineFacts, choices, tapped)}
+                view={lineView(shownFacts, choices, tapped)}
                 adjusted={`${choices.scale} ${choices.units}`}
                 name={parse.name}
                 onTap={(unit) => onTap(line.id, unit)}
               />
             ) : (
               <span className="ingredient-amount">
-                {lineView(lineFacts, choices, tapped).amount}
+                {lineView(shownFacts, choices, tapped).amount}
               </span>
             ));
           const shown = parse ? (
@@ -524,12 +567,30 @@ export function Ingredients({
                 shown
               )}
               {note && <span className="our-version-note">{note}</span>}
-              {substitutes.map((sub, n) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a line's substitutes keep their order.
-                <span key={n} className="ingredient-substitute">
-                  {substituteText(sub)}
-                </span>
-              ))}
+              {substitutes.map((sub, n) => {
+                const isSwapped = swaps[line.id] === n;
+                return (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a line's substitutes keep their order.
+                  <span key={n} className="ingredient-substitute">
+                    {isSwapped ? `in place of ${name}` : substituteText(sub)}
+                    {onSwap && name && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="text-button ingredient-swap"
+                          aria-label={
+                            isSwapped ? `Swap back to ${name}` : `Swap ${name} for ${sub.wording}`
+                          }
+                          onClick={() => onSwap(line.id, isSwapped ? null : n)}
+                        >
+                          {isSwapped ? "⇄ Swap back" : "⇄ Swap"}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                );
+              })}
             </li>
           );
         })}
@@ -798,15 +859,18 @@ export function Facts({ original }: { original: Original }) {
 }
 
 // The Stated Times and yield, and a link back to the Source. In Our Version, its note first. To an
-// editor, enrichment's Suggested Difficulty too, as a Review Item.
+// editor, enrichment's Suggested Difficulty too, as a Review Item. A serving's estimated nutrients
+// when the recipe has servings to share them over.
 function About({
   recipe,
   review,
   note,
+  nutrition,
 }: {
   recipe: Recipe;
   review?: ReviewTarget;
   note?: string | null;
+  nutrition: PerServing | null;
 }) {
   const { source } = recipe;
   const sourceName = source.kind === "website" ? source.site_name : source.entry_name;
@@ -834,6 +898,7 @@ function About({
         </section>
       )}
       <Facts original={recipe.original} />
+      {nutrition && <Nutrition nutrition={nutrition} />}
       <p className="source">
         <span>Source</span>
         <a href={source.url} target="_blank" rel="noopener noreferrer">
@@ -842,5 +907,42 @@ function About({
         </a>
       </p>
     </>
+  );
+}
+
+// Whole numbers, and grams under 10 to one decimal.
+const estimate = (value: number, unit: string) =>
+  `≈ ${unit === "g" && value < 10 ? Math.round(value * 10) / 10 : Math.round(value)} ${unit}`;
+
+const NUTRIENTS = [
+  ["Calories", "kcal", "kcal"],
+  ["Protein", "protein_g", "g"],
+  ["Fat", "fat_g", "g"],
+  ["Carbs", "carbs_g", "g"],
+  ["Sodium", "sodium_mg", "mg"],
+] as const;
+
+// A serving's estimated nutrients, leaving out any unknown, and the lines that couldn't be weighed.
+function Nutrition({ nutrition }: { nutrition: PerServing }) {
+  return (
+    <section className="component">
+      <h2>Nutrition per serving</h2>
+      <dl className="facts nutrition">
+        {NUTRIENTS.map(([term, key, unit]) => {
+          const value = nutrition[key];
+          return (
+            value !== null && (
+              <div key={key}>
+                <dt>{term}</dt>
+                <dd>{estimate(value, unit)}</dd>
+              </div>
+            )
+          );
+        })}
+      </dl>
+      {nutrition.notCounted.length > 0 && (
+        <p className="nutrition-not-counted">Not counted: {nutrition.notCounted.join(", ")}</p>
+      )}
+    </section>
   );
 }

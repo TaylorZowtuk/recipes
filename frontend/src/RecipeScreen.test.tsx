@@ -836,7 +836,9 @@ describe("RecipeScreen review", () => {
     fdc,
   };
   const substitutes = (markup: string) =>
-    [...markup.matchAll(/<span class="ingredient-substitute">(.*?)<\/span>/g)].map(([, t]) => t);
+    [...markup.matchAll(/<span class="ingredient-substitute">(.*?)<\/span>/g)].map(([, t = ""]) =>
+      t.replace(/ <button.*<\/button>/, ""),
+    );
 
   it("shows every viewer a line's Confirmed substitutions under it, with any note", () => {
     const markup = render(false, "ready", confirmedOriginal);

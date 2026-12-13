@@ -950,6 +950,19 @@ h1:focus {
   font-size: var(--text-small);
 }
 
+/* A substitute's swap, or a swapped line's swap back, beside its words. */
+.ingredient-swap {
+  margin-left: var(--space);
+  font-size: inherit;
+}
+
+/* The lines a serving's nutrients leave out, under them. */
+.nutrition-not-counted {
+  margin: calc(var(--space) * 2) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+}
+
 .our-version-substitutes {
   margin: 0;
 }
