@@ -722,3 +722,113 @@ QUEUED: dict[str, Any] = {
     "reason": "blocked",
     "queued_at": "2026-10-01T12:00:00Z",
 }
+
+
+# Spreadsheet Sources
+
+SHEET_URL = "https://docs.example.com/spreadsheets/d/synthetic-sheet-1/edit"
+
+
+def sheet_recipe(
+    sheet_id: str = "synthetic-sheet-1",
+    entry_name: str = "Pantry Grill Rub",
+    original: dict[str, object] | None = None,
+) -> dict[str, Any]:
+    """A synthetic spice blend from a spreadsheet Source, as the bulk import saves it."""
+    return {
+        "source": {
+            "kind": "spreadsheet",
+            "url": SHEET_URL,
+            "sheet_id": sheet_id,
+            "entry_name": entry_name,
+            "captured_at": "2026-12-13T12:00:00Z",
+        },
+        "original": {
+            "title": entry_name,
+            "extractor": "spreadsheet",
+            "ingredients": [
+                {"id": "i1", "text": "1 Tbsp paprika"},
+                {"id": "i2", "text": "1 tsp garlic powder"},
+            ],
+            "steps": [],
+            "amounts": "ratio",
+            "ratio_basis": "volume",
+            "default_batch": {"quantity": 4, "unit": "tsp"},
+            **(original or {}),
+        },
+        "ingest_channel": "bulk_import",
+    }
+
+
+def test_a_spreadsheet_entry_is_saved_as_a_ratio_recipe_keyed_by_sheet_and_entry(
+    editor_client: TestClient, store: Store
+) -> None:
+    response = save(editor_client, sheet_recipe())
+
+    assert response.status_code == 201
+    recipe = response.json()
+    assert recipe["source"]["kind"] == "spreadsheet"
+    assert recipe["dedupe_key"] == "synthetic-sheet-1/Pantry Grill Rub"
+    assert recipe["original"]["amounts"] == "ratio"
+    assert recipe["original"]["ratio_basis"] == "volume"
+    assert recipe["original"]["default_batch"] == {"quantity": 4, "unit": "tsp"}
+    guard = store.source_guard("synthetic-sheet-1/Pantry Grill Rub")
+    assert guard is not None
+    assert guard.recipe_id == recipe["id"]
+
+
+def test_a_spreadsheet_entry_saved_twice_is_a_duplicate(
+    editor_client: TestClient, store: Store
+) -> None:
+    first = save(editor_client, sheet_recipe()).json()
+
+    response = save(editor_client, sheet_recipe())
+
+    assert response.status_code == 409
+    assert response.json()["recipe_id"] == first["id"]
+    assert [card.id for card in store.cards()] == [first["id"]]
+
+
+def test_an_entry_of_the_same_name_in_another_sheet_is_another_source(
+    editor_client: TestClient, store: Store
+) -> None:
+    save(editor_client, sheet_recipe())
+
+    response = save(editor_client, sheet_recipe(sheet_id="synthetic-sheet-2"))
+
+    assert response.status_code == 201
+    assert len(store.cards()) == 2
+
+
+@pytest.mark.parametrize(
+    "original",
+    [
+        pytest.param({"ratio_basis": None}, id="ratio without a basis"),
+        pytest.param({"amounts": "absolute", "default_batch": None}, id="a basis without ratio"),
+        pytest.param({"default_batch": {"quantity": 50, "unit": "g"}}, id="a mass batch by volume"),
+        pytest.param({"default_batch": {"quantity": 0, "unit": "tsp"}}, id="an empty batch"),
+    ],
+)
+def test_a_ratio_recipe_with_its_fields_out_of_place_is_refused(
+    editor_client: TestClient, store: Store, original: dict[str, object]
+) -> None:
+    response = save(editor_client, sheet_recipe(original=original))
+
+    assert response.status_code == 422
+    assert store.cards() == []
+
+
+def test_a_queued_ingests_recipe_is_never_a_spreadsheets(
+    editor_client: TestClient, web: FakeWeb, store: Store
+) -> None:
+    web.pages["https://plateful.test/blocked"] = (403, "Forbidden")
+    reserved = ingest(editor_client, "https://plateful.test/blocked").json()
+
+    response = editor_client.post(
+        f"/api/queued-ingests/{reserved['id']}/recipe",
+        json={**sheet_recipe(), "ingest_channel": "add_a_recipe"},
+        headers=EDITOR,
+    )
+
+    assert response.status_code == 422
+    assert store.cards() == []

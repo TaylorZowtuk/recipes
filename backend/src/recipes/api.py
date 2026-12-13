@@ -57,6 +57,7 @@ from recipes.ingest import (
     PageNotFound,
     PoliteFetcher,
     TooLarge,
+    dedupe_key,
     parse,
     website_dedupe_key,
 )
@@ -104,6 +105,7 @@ from recipes.models import (
     Recipe,
     RecipeFacts,
     ScaleAmount,
+    Source,
     StepFacts,
     StoreCategory,
     Substitution,
@@ -249,11 +251,12 @@ Tags = Annotated[list[Annotated[str, StringConstraints(max_length=100)]], Field(
 
 
 class NewRecipe(BaseModel):
-    """A recipe to add from a website: what ingest captured, plus the editor's own fields. Each
-    of its images was stored by POST /api/images, and its preview shows one of them.
+    """A recipe to add from its Source, a website's or a spreadsheet entry's: what ingest
+    captured, plus the editor's own fields. Each of its images was stored by POST /api/images, and
+    its preview shows one of them.
     """
 
-    source: WebsiteSource
+    source: Source
     original: Original
     difficulty: Difficulty | None = None
     tags: Tags = []
@@ -845,7 +848,10 @@ def post_recipe(
     """
     if body.ingest_channel == "bulk_import" and editor.name != SERVICE_TOKEN_EDITOR:
         raise HTTPException(403, "Only the bulk import CLI can save a recipe as the bulk import")
-    key = _dedupe_key(body.source.url)
+    try:
+        key = dedupe_key(body.source)
+    except InvalidUrl:
+        raise HTTPException(422, "That isn't a website's address") from None
     recipe = _new_recipe(body, key, store, images)
     try:
         return store.add_recipe(recipe)
@@ -2002,6 +2008,8 @@ def post_queued_ingest_recipe(
     # The fallback finishes an Add a recipe, so its recipe is never the bulk import's.
     if body.ingest_channel != "add_a_recipe":
         raise HTTPException(422, "A Queued Ingest's recipe is always Add a recipe's")
+    if not isinstance(body.source, WebsiteSource):
+        raise HTTPException(422, "A Queued Ingest's Source is always a website")
     queued = _queued_ingest(store, ingest_id)
     key = _dedupe_key(body.source.url)
     if key != queued.dedupe_key:

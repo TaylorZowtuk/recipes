@@ -389,6 +389,23 @@ def test_only_the_service_token_saves_a_recipe_as_the_bulk_import(client: TestCl
     assert saved.json()["ingest_channel"] == "add_a_recipe"
 
 
+def test_a_signed_in_editor_may_save_a_spreadsheet_entry_as_add_a_recipe(
+    client: TestClient,
+) -> None:
+    recipe = next(r for r in RECIPES if r.source.kind == "spreadsheet")
+    body = {
+        "source": recipe.source.model_dump(mode="json"),
+        "original": recipe.original.model_dump(mode="json"),
+    }
+
+    by_cookie = with_cookie(cookie_value(sign_in(client)))
+
+    saved = client.post("/api/recipes", json=body, headers=by_cookie)
+
+    assert saved.status_code == 201
+    assert saved.json()["ingest_channel"] == "add_a_recipe"
+
+
 # Backup download links
 
 
