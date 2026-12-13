@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { type Card, type Collection, fetchRaw, type Recipe, type Sync } from "./api/client";
+import { api, type Card, type Collection, fetchRaw, type Recipe, type Sync } from "./api/client";
 import { reloadForSchema, replayQueued } from "./schemaReload";
 import { session } from "./session";
 import { createSyncEngine, NotAvailableOffline, NotFound, type Store } from "./syncEngine";
@@ -59,6 +59,17 @@ export const engine = createSyncEngine({
   onSchemaChange: (sync) => reloadForSchema(sync.schema_version, replayQueued),
   storage: browserStorage(),
   watched: watchedWeeks,
+});
+
+// An edit refused as throttled or by a server error polls at once: Plateful may have started
+// updating, or the kill switch tripped, since the last poll, so the banner and greyed-out edits
+// show it now. Not ticks and Extras: they're queued, and a poll replays them, which would loop.
+const QUEUED = /^\/api\/weeks\/[^/]+\/(ticks|extras)/;
+api.use({
+  onResponse({ request, response }) {
+    if (request.method === "GET" || QUEUED.test(new URL(request.url).pathname)) return;
+    if (response.status === 429 || response.status >= 500) forgetCollection();
+  },
 });
 
 // An editor signing in starts the full prefetch.
