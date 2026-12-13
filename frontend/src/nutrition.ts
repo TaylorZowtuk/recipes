@@ -10,7 +10,6 @@ export type PerServing = Record<Nutrient, number | null> & { notCounted: string[
 type Recipe = {
   ingredients: { id: string; text: string }[];
   yield: Original["yield"];
-  amounts?: "absolute" | "ratio";
 };
 
 // Grams per one of the line's unit, when its conversion clears the Confidence Threshold.
@@ -22,10 +21,10 @@ function grams(line: IngredientFacts): number | undefined {
 
 // One serving's nutrients over the effective lines, optional ones too, from the middle of each
 // line's amount; never scaled. A line with no amount, trusted weight or FDC numbers is not
-// counted. Null without servings, and for a Ratio Recipe, which has no amounts without a batch.
+// counted. Null without servings.
 export function perServing(original: Recipe, facts: RecipeFacts): PerServing | null {
   const servings = original.yield?.servings;
-  if (!servings || original.amounts === "ratio") return null;
+  if (!servings) return null;
   const totals: Record<Nutrient, number | null> = {
     kcal: 0,
     protein_g: 0,

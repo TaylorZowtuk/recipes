@@ -87,10 +87,8 @@ describe("perServing", () => {
     expect(perServing(original, facts)?.kcal).toBe(175);
   });
 
-  it("is null with no servings or for a Ratio Recipe", () => {
+  it("is null with no servings", () => {
     expect(perServingOf(servings(null))).toBeNull();
     expect(perServingOf(servings(0))).toBeNull();
-    const { original, facts } = effective(servings(2), "ours");
-    expect(perServing({ ...original, amounts: "ratio" }, facts)).toBeNull();
   });
 });
