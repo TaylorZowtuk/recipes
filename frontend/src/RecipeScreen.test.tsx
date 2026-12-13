@@ -54,6 +54,9 @@ const original = (...lines: [string, string, string | null][]): Original => ({
   steps: [],
   yield: null,
   stated_times: { prep: null, cook: null, total: null },
+  amounts: "absolute",
+  ratio_basis: null,
+  default_batch: null,
 });
 
 const parse = (
