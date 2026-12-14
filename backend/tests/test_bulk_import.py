@@ -354,6 +354,7 @@ def test_the_sheet_export_is_fetched_for_the_tab_the_link_names(send: Send) -> N
     "answer",
     [
         pytest.param((401, "text/html", "Unauthorized"), id="401"),
+        pytest.param((403, "text/html", "Forbidden"), id="403"),
         pytest.param((200, "text/html; charset=utf-8", "<html>Sign in</html>"), id="sign-in page"),
     ],
 )
@@ -371,6 +372,19 @@ def test_a_sheet_that_isnt_link_shared_fails_with_why(
     assert [recipe["source"]["url"] for recipe in recipes(editor_client)] == [RECIPE]
     reason = "the sheet isn't shared as anyone with the link can view"
     assert f"  {SHEET}: {reason}" in capsys.readouterr().out
+
+
+def test_a_sheet_export_that_fails_says_what_it_answered(
+    send: Send, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served = sheets({EXPORT: (500, "text/html", "Internal Server Error")})
+
+    failed = run(
+        BASE_URL, send, io.StringIO(f"kind,location,notes\nspreadsheet,{SHEET},\n"), served
+    )
+
+    assert failed == 1
+    assert f"  {SHEET}: the sheet's export answered 500" in capsys.readouterr().out
 
 
 def test_a_location_that_isnt_a_google_sheet_fails(
