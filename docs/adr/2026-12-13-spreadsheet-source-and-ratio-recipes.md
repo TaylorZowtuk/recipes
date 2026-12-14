@@ -14,6 +14,7 @@ The export is one tab laid out as a grid of blocks. A block is a run of filled c
 - Any other block, such as a note at the top of the sheet, is left out, and the CLI says how many were.
 - A blend's lines are its Original's ingredient lines as written (each cell stripped of surrounding spaces), in order, with no steps. Its title and `entry_name` are its name cell, and its extractor is `spreadsheet`.
 - A second blend whose name an earlier one in the sheet has fails, and never replaces the first.
+- A blend that can't be saved as written, such as one with an amount that divides by zero, measures that total nothing, or a line too long to store, fails alone with why, and the other blends go on.
 
 Each blend is saved with the Source `{kind: spreadsheet, url: <location as given>, sheet_id, entry_name, captured_at}`. The Source Guard keys it `<sheet_id>/<entry_name>`, as the data model ADR says, so a re-run skips every blend already saved: a 201 is ingested, a 409 skipped, and anything else fails that blend alone.
 

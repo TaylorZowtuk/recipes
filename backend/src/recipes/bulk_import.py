@@ -112,7 +112,8 @@ def _import_sheet(
     base_url: str, send: Send, get: Get, location: str
 ) -> Iterator[tuple[str, tuple[Outcome, str] | Exception]]:
     """Ingest each blend in one spreadsheet Source: where (the Source, or one of its blends), and
-    its outcome or why it failed. A blend whose name an earlier blend has fails.
+    its outcome or why it failed. A blend whose name an earlier blend has fails, as does one that
+    can't be read, alone.
     """
     try:
         sheet_id, export = _sheet_export(location)
@@ -131,6 +132,8 @@ def _import_sheet(
             yield f"{location} [{original.title}]", error
     for name in sheet.duplicates:
         yield f"{location} [{name}]", ValueError("another blend in the sheet has this name")
+    for name, reason in sheet.failed:
+        yield f"{location} [{name}]", ValueError(reason)
     if sheet.ignored:
         _say(f"{location} → {sheet.ignored} blocks that aren't blends left out")
 

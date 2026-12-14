@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Literal
 
+from pydantic import ValidationError
+
 from recipes.models import BatchSize, IngredientLine, Original
 
 EXTRACTOR = "spreadsheet"
@@ -54,6 +56,7 @@ class Sheet:
     blends: list[Original]  # in reading order: down the sheet, then across
     ignored: int  # blocks that aren't blends
     duplicates: list[str]  # names a blend before them in the sheet already has
+    failed: list[tuple[str, str]]  # blends that can't be read: each name, and why
 
 
 def read_sheet(text: str) -> Sheet:
@@ -62,6 +65,7 @@ def read_sheet(text: str) -> Sheet:
     blends: list[Original] = []
     ignored = 0
     duplicates: list[str] = []
+    failed: list[tuple[str, str]] = []
     for block in sorted(_blocks(rows), key=lambda block: (block[0], block[1])):
         name, *lines = block[2]
         if not lines or not all(_LINE.match(line) for line in lines):
@@ -69,8 +73,13 @@ def read_sheet(text: str) -> Sheet:
         elif name in {blend.title for blend in blends}:
             duplicates.append(name)
         else:
-            blends.append(_blend(name, lines))
-    return Sheet(blends=blends, ignored=ignored, duplicates=duplicates)
+            try:
+                blends.append(_blend(name, lines))
+            except ZeroDivisionError:
+                failed.append((name, "a line's amount divides by zero"))
+            except ValidationError as error:
+                failed.append((name, "; ".join(problem["msg"] for problem in error.errors())))
+    return Sheet(blends=blends, ignored=ignored, duplicates=duplicates, failed=failed)
 
 
 def _blocks(rows: list[list[str]]) -> list[tuple[int, int, list[str]]]:

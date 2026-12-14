@@ -401,3 +401,19 @@ def test_a_second_blend_of_the_same_name_fails_and_never_replaces_the_first(
     assert recipe["original"]["ingredients"][0]["text"] == "1 part a"
     printed = capsys.readouterr().out
     assert f"  {SHEET} [Test Blend]: another blend in the sheet has this name" in printed
+
+
+def test_a_blend_that_cant_be_read_fails_alone_and_the_rest_are_saved(
+    editor_client: TestClient, send: Send, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served = sheets({EXPORT: (200, "text/csv", "Bad Blend,Good Blend\n1/0 tsp a,1 part b\n")})
+
+    failed = run(
+        BASE_URL, send, io.StringIO(f"kind,location,notes\nspreadsheet,{SHEET},\n"), served
+    )
+
+    assert failed == 1  # so main exits 1
+    assert [recipe["original"]["title"] for recipe in recipes(editor_client)] == ["Good Blend"]
+    printed = capsys.readouterr().out
+    assert f"  {SHEET} [Bad Blend]: a line's amount divides by zero" in printed
+    assert "Ingested 1, skipped 0, queued 0, failed 1" in printed

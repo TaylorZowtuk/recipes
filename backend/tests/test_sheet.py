@@ -127,3 +127,20 @@ def test_a_byte_order_mark_is_not_part_of_the_first_name() -> None:
     [blend] = read_sheet("﻿" + column("Test Blend", "1 part a")).blends
 
     assert blend.title == "Test Blend"
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        pytest.param("1/0 tsp a", "a line's amount divides by zero", id="divides by zero"),
+        pytest.param("0 tsp a", "Input should be greater than 0", id="an empty batch"),
+        pytest.param(f"1 part {'a' * 2001}", "String should have at most", id="an over-long line"),
+    ],
+)
+def test_a_blend_that_cant_be_read_fails_alone_with_why(line: str, reason: str) -> None:
+    sheet = read_sheet("Bad Blend,Good Blend\n" + f'"{line}",1 part b\n')
+
+    assert [blend.title for blend in sheet.blends] == ["Good Blend"]
+    [(name, why)] = sheet.failed
+    assert name == "Bad Blend"
+    assert reason in why
