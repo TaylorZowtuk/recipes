@@ -193,12 +193,12 @@ function writePlans(storage: WeekStorage | undefined, weeks: Map<string, WeekSta
 // One write at a time per week, at the version last read, so a rapid second tap can't go out stale.
 // `clear` ends the session's weeks, the kept ones included: nothing in flight can bring them back.
 // `onGone` hears of a write refused for naming what no longer exists. Queued Changes go out on
-// `queueApi`.
+// `queueApi`, never on `api`.
 export function createWeekStore(
   api: ReturnType<typeof createApi>,
+  queueApi: ReturnType<typeof createApi>,
   onGone: () => void,
   storage?: WeekStorage,
-  queueApi = api,
 ) {
   const weeks = readPlans(storage);
   const reads = new Map<string, Promise<boolean>>();

@@ -36,7 +36,7 @@ function browserStorage(): WeekStorage | undefined {
 // The app's one week store, kept on the device so an offline cold start shows the weeks last seen.
 // A write that names a missing recipe means this device's Collection is out of date, so it's
 // forgotten and the picker drops the recipe.
-const weeks = createWeekStore(api, forgetCollection, browserStorage(), queueApi);
+const weeks = createWeekStore(api, queueApi, forgetCollection, browserStorage());
 
 // The editor's ticks and Extras waiting to sync, kept on the device. `weeks.send` applies each one
 // saved to its week.
