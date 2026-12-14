@@ -4,9 +4,9 @@ import { AdjustButton } from "./AdjustSheet";
 import {
   type AdjustChoices,
   AS_WRITTEN,
-  counted,
   type LineView,
   lineView,
+  PARTS,
   type UnitChoice,
 } from "./adjust";
 import { formatAmount } from "./amount";
@@ -98,10 +98,10 @@ function RecipePage() {
     scale: linkedScale(search),
     units: "written",
   }));
-  const choices = pending
-    ? AS_WRITTEN
-    : ratio
-      ? { ...AS_WRITTEN, version: chosen.version }
+  const choices = ratio
+    ? { ...AS_WRITTEN, version: chosen.version, amounts: PARTS }
+    : pending
+      ? AS_WRITTEN
       : chosen;
   // Cooking mode lives here, not in the hero, so it stays open on what it opened with while the
   // page can't show the recipe: a newer version that failed to load, or the card gone.
@@ -192,7 +192,6 @@ function RecipePage() {
                             choices={choices}
                             onChange={setChoices}
                             pending={pending}
-                            ratio={ratio}
                             ourVersion={!!ready.our_version}
                           />
                           <CookButton
@@ -483,7 +482,7 @@ function RecipeTabs({
 // shows its raw text. With `onTap`, an amount with another unit to show is a button that moves it
 // on, and one that stays in its unit for want of a weight says why when tapped. To an editor, a
 // line with facts is a marked Review Item, its amount plain text, and the substitutions follow the
-// lines. A Ratio Recipe's amounts are its parts as written, plain text, a part where none is named. In Our Version, an edited or added line says so quietly under it, and is Our Version's
+// lines. In Our Version, an edited or added line says so quietly under it, and is Our Version's
 // own Review Item. A line's Confirmed substitutions show under it to everyone.
 export function Ingredients({
   original,
@@ -516,11 +515,7 @@ export function Ingredients({
           const amount =
             lineFacts &&
             parse?.quantity &&
-            (original.amounts === "ratio" ? (
-              <span className="ingredient-amount">
-                {formatAmount(parse.quantity, parse.unit ?? counted("part", parse.quantity.high))}
-              </span>
-            ) : onTap && !review ? (
+            (onTap && !review ? (
               <TappableAmount
                 view={lineView(lineFacts, choices, tapped)}
                 adjusted={`${choices.scale} ${choices.units}`}

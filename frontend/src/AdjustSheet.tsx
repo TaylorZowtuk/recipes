@@ -37,15 +37,14 @@ export function AdjustButton({
   choices,
   onChange,
   pending,
-  ratio = false,
   ourVersion = false,
 }: {
   choices: AdjustChoices;
   onChange: (choices: AdjustChoices) => void;
   pending: boolean;
-  ratio?: boolean;
   ourVersion?: boolean;
 }) {
+  const ratio = choices.amounts?.kind === "parts";
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const noteId = useId();

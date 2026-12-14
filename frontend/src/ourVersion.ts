@@ -173,7 +173,7 @@ export function lineNote(
     before.preparation === after.preparation &&
     before.comment === after.comment
   ) {
-    const plain = { scale: choices.scale, units: choices.units };
+    const plain = { scale: choices.scale, units: choices.units, amounts: choices.amounts };
     const amount = lineView(was, plain).amount;
     if (amount && facts && amount !== lineView(facts, plain).amount) return `was ${amount}`;
   }

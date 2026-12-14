@@ -393,6 +393,32 @@ describe("a tap on a line", () => {
   });
 });
 
+describe("a Ratio Recipe's parts", () => {
+  const parts = (units: Units, scale: Factor = 1): AdjustChoices => ({
+    scale,
+    units,
+    amounts: { kind: "parts" },
+  });
+
+  it("shows each line's parts as written, a part where no unit is named", () => {
+    expect(amountOf(line(0.125, null, null), parts("written"))).toBe("⅛ part");
+    expect(amountOf(line(3, null, null), parts("written"))).toBe("3 parts");
+    expect(amountOf(line(3, "parts", null), parts("written"))).toBe("3 parts");
+    expect(amountOf(line(1, "Tbsp", "volume"), parts("written"))).toBe("1 Tbsp");
+  });
+
+  it("never scales, converts, cycles or offers a weight", () => {
+    const flourCup = line(1, "cup", "volume", flour);
+    expect(lineView(flourCup, parts("metric", 2))).toEqual({ amount: "1 cup" });
+    expect(lineView(flourCup, parts("written", 2), "g")).toEqual({ amount: "1 cup" });
+    expect(amountOf(line(250, "g", "mass"), parts("us", 2))).toBe("250 g");
+  });
+
+  it("shows a step's portion of a line in parts", () => {
+    expect(lineView(line(3, null, null), parts("written"), undefined, 0.5).amount).toBe("1½ parts");
+  });
+});
+
 describe("a tiny amount", () => {
   const yeast = line(1 / 8, "tsp", "volume", conversion({ density_g_per_ml: 0.6 }));
 
