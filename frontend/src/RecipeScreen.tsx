@@ -183,7 +183,12 @@ function RecipePage() {
                         <div className="hero-actions">
                           <AdjustButton
                             choices={choices}
-                            onChange={setChoices}
+                            onChange={(next) => {
+                              // A swap is an index into the line's substitutes, which differ
+                              // between the versions, so a new version starts with none.
+                              if ((next.version ?? "ours") !== version) setSwaps({});
+                              setChoices(next);
+                            }}
                             pending={pending}
                             ourVersion={!!ready.our_version}
                           />

@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Card, Recipe } from "./api/client";
-import { servings, substitutions } from "./nutrition.fixtures";
+import { nutrients, parse, riceFlour, servings, substitutions } from "./nutrition.fixtures";
+import { stamp } from "./review.fixtures";
 import { RecipeScreen } from "./RecipeScreen";
 
 // Per-serving nutrition and swaps on the recipe page, tapped through in a DOM. The recipe serves 2:
@@ -103,6 +104,38 @@ function open(recipe: Recipe = serving(2)) {
       </MemoryRouter>,
     ),
   );
+}
+
+// Our Version holds its own substitute for the flour (as much oat flour) and makes the eggs 4.
+function withOurVersion(): Recipe {
+  const recipe = serving(2);
+  const oatFlour = {
+    ...riceFlour,
+    wording: "oat flour",
+    ratio: 1,
+    fdc_id: 4,
+    fdc: { ...riceFlour.fdc, per_100g: nutrients(300, 10, 5, 60, 0) },
+  };
+  const eggs = recipe.facts.ingredients.b!;
+  recipe.our_version = {
+    ingredients: {
+      edit: { b: { text: "4 large eggs (optional)", component: null } },
+      remove: [],
+      add: [],
+    },
+    steps: { edit: {}, remove: [], add: [] },
+    facts: {
+      ingredients: {
+        a: { ...recipe.facts.ingredients.a!, substitutions: { ...stamp(true), items: [oatFlour] } },
+        b: { ...eggs, parse: parse("eggs", 4, "large", { optional: true }) },
+      },
+      steps: {},
+      difficulty: null,
+    },
+    note: "More eggs.",
+    edited_at: "2026-11-02T00:00:00Z",
+  } as Recipe["our_version"];
+  return recipe;
 }
 
 const buttons = (scope: ParentNode = host) => [...scope.querySelectorAll("button")];
@@ -213,6 +246,26 @@ describe("swaps", () => {
     expect(lineAmount()).toBe("200 g");
     expect(step()).toBe("Whisk in 200 g flour.");
     expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+  });
+
+  it("clears the swaps when Adjust switches the version, and the nutrition follows the version", () => {
+    open(withOurVersion());
+    // 200 g flour and 4 × 50 g eggs, serving 2.
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal");
+    tap("Swap flour for oat flour");
+    expect(lineName()).toBe("oat flour");
+    expect(heroTime()).toBe("45 min · ≈ 450 kcal");
+    tap("Adjust");
+    tap("Original");
+    expect(lineName()).toBe("flour");
+    expect(step()).toBe("Whisk in 200 g flour.");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+    expect(nutrition()[0]).toBe("Calories ≈ 175 kcal");
+    expect(button("Swap flour for rice flour").textContent).toBe("⇄ Swap");
+    tap("Our Version");
+    expect(lineName()).toBe("flour");
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal");
+    expect(nutrition()[0]).toBe("Calories ≈ 250 kcal");
   });
 
   it("resets on leaving the recipe", () => {
