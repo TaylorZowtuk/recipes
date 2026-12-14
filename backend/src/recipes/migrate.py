@@ -70,11 +70,6 @@ def upgrade(
     return upgraded
 
 
-def _stored_version(client: DynamoDBClient, table: str) -> int | None:
-    found = client.get_item(TableName=table, Key=SCHEMA_KEY, ConsistentRead=True).get("Item")
-    return None if found is None else int(found["schema_version"].get("N", ""))
-
-
 def run(
     client: DynamoDBClient,
     table: str,
@@ -92,7 +87,8 @@ def run(
     A missing `META#schema` (a fresh stack, which the API bootstraps) or one at `to` needs
     nothing and opens no window. One newer than `to` raises SchemaMismatch, writing nothing.
     """
-    stored = _stored_version(client, table)
+    store = Store(table, client, sleep=sleep)
+    stored = store.schema_version()
     if stored is None or stored == to:
         at = "no schema version yet" if stored is None else f"schema version {stored}"
         _say(f"{table} is at {at}: nothing to migrate")
@@ -104,7 +100,7 @@ def run(
     # The window stays on until `end`, after the new API has deployed. Once META#schema is
     # bumped the old API refuses to cold-start, and the new one isn't live yet, so neither must
     # be asked to write; a write started before the window opened lands within the drain.
-    Store(table, client, sleep=sleep).begin_updating()
+    store.begin_updating()
     _say(f"{table} is Updating; waiting {drain_seconds:g} s for writes in flight")
     sleep(drain_seconds)
 
@@ -128,13 +124,7 @@ def run(
                 upgraded += 1
         _say(f"scanned {scanned} items, upgraded {upgraded}")
 
-    client.update_item(
-        TableName=table,
-        Key=SCHEMA_KEY,
-        UpdateExpression="SET schema_version = :to",
-        ConditionExpression="schema_version = :from",
-        ExpressionAttributeValues={":to": {"N": str(to)}, ":from": {"N": str(stored)}},
-    )
+    store.set_schema_version(stored, to)
     _say(f"{table} is at schema version {to}: {upgraded} items upgraded from {stored}")
     return upgraded
 
