@@ -148,6 +148,17 @@ describe("nutrition per serving", () => {
     expect(heroTime()).toBe("45 min");
   });
 
+  it("shows no kcal and no nutrition in About when no line is counted", () => {
+    const recipe = serving(2);
+    for (const id of ["a", "b"]) {
+      const line = recipe.facts.ingredients[id]!;
+      line.conversion = { ...line.conversion!, confirmed: false };
+    }
+    open(recipe);
+    expect(heroTime()).toBe("45 min");
+    expect(host.querySelector(".nutrition")).toBeNull();
+  });
+
   it("lists each nutrient as an estimate in About, with the lines not counted", () => {
     open();
     expect(nutrition()).toEqual([

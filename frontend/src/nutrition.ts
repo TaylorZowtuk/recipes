@@ -25,7 +25,7 @@ function grams(line: IngredientFacts): number | undefined {
 
 // One serving's nutrients over the effective lines, optional ones too, from the middle of each
 // line's amount; never scaled. A line with no amount, trusted weight or FDC numbers is not
-// counted. Null without servings.
+// counted. Null without servings, or when no line is counted: 0 kcal from nothing isn't an estimate.
 export function perServing(original: Recipe, facts: RecipeFacts): PerServing | null {
   const servings = original.yield?.servings;
   if (!servings) return null;
@@ -54,6 +54,7 @@ export function perServing(original: Recipe, facts: RecipeFacts): PerServing | n
       totals[n] = value === null || total === null ? null : total + (weight / 100) * value;
     }
   }
+  if (notCounted.length === original.ingredients.length) return null;
   const each = Object.fromEntries(
     NUTRIENTS.map((n) => [n, totals[n] === null ? null : (totals[n] as number) / servings]),
   ) as Record<Nutrient, number | null>;

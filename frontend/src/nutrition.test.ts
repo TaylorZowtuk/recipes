@@ -107,6 +107,15 @@ describe("perServing", () => {
     expect(perServing(original, facts)?.kcal).toBe(175);
   });
 
+  it("is null when no line is counted", () => {
+    const recipe = servings(2);
+    for (const id of ["a", "b"]) {
+      const line = recipe.facts.ingredients[id]!;
+      line.conversion = { ...line.conversion!, confirmed: false };
+    }
+    expect(perServingOf(recipe)).toBeNull();
+  });
+
   it("is null with no servings", () => {
     expect(perServingOf(servings(null))).toBeNull();
     expect(perServingOf(servings(0))).toBeNull();
