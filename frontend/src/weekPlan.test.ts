@@ -592,6 +592,28 @@ describe("the week store", () => {
       expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e1: oil });
     });
 
+    it("sends ticks and Extras on the queue client, never the plain one", async () => {
+      const plain = fakeApi();
+      const queue = fakeApi();
+      const store = createWeekStore(plain.api, queue.api, vi.fn());
+      plain.GET.mockResolvedValueOnce(ok(plan(4)));
+      await store.load(MONDAY);
+      for (const fake of [plain, queue]) {
+        fake.POST.mockResolvedValue(ok(plan(4)));
+        fake.PUT.mockResolvedValue(ok(plan(4)));
+        fake.DELETE.mockResolvedValue(ok(plan(4)));
+      }
+      await store.send(ticked(tick));
+      await store.send(extra("e1", oil));
+      await store.send(extra("e1", null));
+      expect(queue.POST).toHaveBeenCalledTimes(1);
+      expect(queue.PUT).toHaveBeenCalledTimes(1);
+      expect(queue.DELETE).toHaveBeenCalledTimes(1);
+      expect(plain.POST).not.toHaveBeenCalled();
+      expect(plain.PUT).not.toHaveBeenCalled();
+      expect(plain.DELETE).not.toHaveBeenCalled();
+    });
+
     it("removes an Extra from the held map, keeping the others", async () => {
       const { store, DELETE } = await loaded(withExtras(4, { e1: oil, e2: towels }));
       DELETE.mockResolvedValueOnce(ok({ ...withExtras(4, { e2: towels }), grocery_version: 1 }));
