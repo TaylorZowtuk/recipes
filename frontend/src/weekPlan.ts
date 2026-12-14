@@ -192,11 +192,13 @@ function writePlans(storage: WeekStorage | undefined, weeks: Map<string, WeekSta
 // `storage` so they outlast a reload. `plan` is always the server's copy as last read or written.
 // One write at a time per week, at the version last read, so a rapid second tap can't go out stale.
 // `clear` ends the session's weeks, the kept ones included: nothing in flight can bring them back.
-// `onGone` hears of a write refused for naming what no longer exists.
+// `onGone` hears of a write refused for naming what no longer exists. Queued Changes go out on
+// `queueApi`.
 export function createWeekStore(
   api: ReturnType<typeof createApi>,
   onGone: () => void,
   storage?: WeekStorage,
+  queueApi = api,
 ) {
   const weeks = readPlans(storage);
   const reads = new Map<string, Promise<boolean>>();
@@ -282,7 +284,7 @@ export function createWeekStore(
     try {
       const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
       if ("tick" in change)
-        answer = await api.POST("/api/weeks/{monday}/ticks", {
+        answer = await queueApi.POST("/api/weeks/{monday}/ticks", {
           params: { path: { monday } },
           body: change.tick,
           signal,
@@ -290,12 +292,15 @@ export function createWeekStore(
       else {
         const path = { monday, extra_id: change.extraId };
         answer = change.extra
-          ? await api.PUT("/api/weeks/{monday}/extras/{extra_id}", {
+          ? await queueApi.PUT("/api/weeks/{monday}/extras/{extra_id}", {
               params: { path },
               body: change.extra,
               signal,
             })
-          : await api.DELETE("/api/weeks/{monday}/extras/{extra_id}", { params: { path }, signal });
+          : await queueApi.DELETE("/api/weeks/{monday}/extras/{extra_id}", {
+              params: { path },
+              signal,
+            });
       }
     } catch {
       return undefined;

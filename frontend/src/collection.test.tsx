@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Card, Recipe } from "./api/client";
+import { api, type Card, queueApi, type Recipe } from "./api/client";
 import { engine, reloadCollection, rememberRecipe, useRecipe } from "./collection";
 import { SCHEMA_VERSION } from "./schemaVersion";
 
@@ -126,5 +126,46 @@ describe("reloadCollection", () => {
     expect(await reloadCollection()).toBe(true);
     expect((await engine.collection()).collection_version).toBe(21);
     await engine.settled();
+  });
+});
+
+describe("an edit refused as throttled or by a server error", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const MONDAY = "2026-11-30";
+  // Records each poll, which never answers.
+  const spyOnPolls = () => vi.spyOn(engine, "refresh").mockReturnValue(new Promise(() => {}));
+  const refused = (status: number) => ({
+    baseUrl: "https://plateful.test",
+    fetch: async () => new Response(null, { status }),
+  });
+
+  it("polls at once", async () => {
+    for (const status of [429, 500, 503]) {
+      const refresh = spyOnPolls();
+      await api.PATCH("/api/weeks/{monday}", {
+        params: { path: { monday: MONDAY } },
+        body: { version: 1, operations: [] },
+        ...refused(status),
+      });
+      expect(refresh, `status ${status}`).toHaveBeenCalledOnce();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("doesn't poll for a read, or for a Queued Change, which a poll would replay", async () => {
+    const refresh = spyOnPolls();
+    await api.GET("/api/weeks/{monday}", { params: { path: { monday: MONDAY } }, ...refused(500) });
+    await queueApi.POST("/api/weeks/{monday}/ticks", {
+      params: { path: { monday: MONDAY } },
+      body: { op: "tick", tick: "c:onion|count:3" },
+      ...refused(500),
+    });
+    await queueApi.PUT("/api/weeks/{monday}/extras/{extra_id}", {
+      params: { path: { monday: MONDAY, extra_id: "01K7TESTEXTRA0000000000001" } },
+      body: { text: "lemons", canonical_id: null, store_category_id: "produce" },
+      ...refused(503),
+    });
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

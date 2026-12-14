@@ -63,11 +63,10 @@ export const engine = createSyncEngine({
 
 // An edit refused as throttled or by a server error polls at once: Plateful may have started
 // updating, or the kill switch tripped, since the last poll, so the banner and greyed-out edits
-// show it now. Not ticks and Extras: they're queued, and a poll replays them, which would loop.
-const QUEUED = /^\/api\/weeks\/[^/]+\/(ticks|extras)/;
+// show it now. Queued Changes don't go through this client.
 api.use({
   onResponse({ request, response }) {
-    if (request.method === "GET" || QUEUED.test(new URL(request.url).pathname)) return;
+    if (request.method === "GET") return;
     if (response.status === 429 || response.status >= 500) forgetCollection();
   },
 });
