@@ -6,7 +6,6 @@ import boto3
 import pytest
 from conftest import EDITOR
 from fake_web import page
-from fastapi.routing import _IncludedRouter
 
 from recipes.api import create_app, refuse_while_updating
 from recipes.ingest import parse
@@ -142,10 +141,10 @@ def test_reads_stay_open_while_updating(
 
 
 def _endpoints(routes: Iterable[Any]) -> Iterator[Any]:
-    """Every endpoint under `routes`, as served: an included router's routes carry its prefix
-    and the dependencies it was included with."""
+    """Every endpoint under `routes`, as served: FastAPI wraps each included router, whose routes
+    then carry its prefix and the dependencies it was included with."""
     for route in routes:
-        if isinstance(route, _IncludedRouter):
+        if hasattr(route, "effective_candidates"):
             yield from _endpoints(route.effective_candidates())
         elif getattr(route, "dependant", None) is not None:
             yield route
