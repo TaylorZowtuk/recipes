@@ -2,7 +2,7 @@ import type { IngredientFacts, Recipe } from "./api/client";
 import { conversion, recipe, parse as reviewParse, stamp } from "./review.fixtures";
 
 // A synthetic recipe serving 2, for the nutrition and swaps tests: 200 g flour (with a Confirmed
-// substitute, 3/4 as much rice flour), 2 large eggs (optional), salt to taste and 1 cup milk whose
+// substitute, 3/4 as much rice flour; its conversion refused, as the API refuses every mass line's), 2 large eggs (optional), salt to taste and 1 cup milk whose
 // conversion hasn't been checked. Step s1 whisks in the flour.
 
 export const nutrients = (
@@ -53,11 +53,13 @@ export const substitutions = (confirmed: boolean) => ({
   items: [riceFlour],
 });
 
+export const MASS_REFUSED = "g is a mass, which gives no conversion";
+
 export const flour = (confirmedSubstitutions = true, quantity = 200): IngredientFacts =>
   ({
     parse: parse("flour", quantity, "g"),
     match: null,
-    conversion: conversion(true, { per_100g: nutrients(100, 10, 5, 20, 50) }),
+    conversion: conversion(true, { per_100g: nutrients(100, 10, 5, 20, 50), refused: MASS_REFUSED }),
     substitutions: substitutions(confirmedSubstitutions),
   }) as IngredientFacts;
 

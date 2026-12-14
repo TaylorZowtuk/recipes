@@ -1,4 +1,4 @@
-import { gramsPerUnit, measure, trusted } from "./adjust";
+import { CONFIDENCE_THRESHOLD, gramsPerUnit, measure, trusted } from "./adjust";
 import type { IngredientFacts, Original, RecipeFacts } from "./api/client";
 
 type Nutrient = "kcal" | "protein_g" | "fat_g" | "carbs_g" | "sodium_mg";
@@ -12,11 +12,15 @@ type Recipe = {
   yield: Original["yield"];
 };
 
-// Grams per one of the line's unit, when its conversion clears the Confidence Threshold.
+// Grams per one of the line's unit, when its conversion clears the Confidence Threshold. A mass
+// line's conversion is always refused, for want of a portion it doesn't need, so it needs only to
+// be Confirmed and confident enough.
 function grams(line: IngredientFacts): number | undefined {
-  if (!line.conversion || !trusted(line.conversion)) return undefined;
+  const c = line.conversion;
+  if (!c) return undefined;
   const m = measure(line.parse?.unit ?? null);
-  return m?.kind === "mass" ? m.base : gramsPerUnit(line);
+  if (m?.kind === "mass") return c.confirmed && c.confidence >= CONFIDENCE_THRESHOLD ? m.base : undefined;
+  return trusted(c) ? gramsPerUnit(line) : undefined;
 }
 
 // One serving's nutrients over the effective lines, optional ones too, from the middle of each

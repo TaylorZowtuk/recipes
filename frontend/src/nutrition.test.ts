@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { AS_WRITTEN, lineView } from "./adjust";
 import type { Recipe } from "./api/client";
 import { perServing } from "./nutrition";
-import { flour, nutrients, servings } from "./nutrition.fixtures";
+import { flour, MASS_REFUSED, nutrients, servings } from "./nutrition.fixtures";
 import { effective } from "./ourVersion";
 import { conversion } from "./review.fixtures";
+import { applySwaps } from "./swaps";
 
 const perServingOf = (recipe: Recipe, version: "ours" | "original" = "ours") => {
   const { original, facts } = effective(recipe, version);
@@ -18,6 +19,25 @@ describe("perServing", () => {
       ...nutrients(175, 16, 10, 20.5, 120),
       notCounted: ["salt", "milk"],
     });
+  });
+
+  it("counts a mass line, though the API refuses its conversion for want of a portion", () => {
+    const recipe = servings(2);
+    expect(recipe.facts.ingredients.a?.conversion?.refused).toBe(MASS_REFUSED);
+    expect(perServingOf(recipe)?.notCounted).not.toContain("flour");
+    expect(perServingOf(recipe)?.kcal).toBe(175);
+  });
+
+  it("counts a mass line or not whether or not it's swapped", () => {
+    const recipe = servings(2);
+    const { original, facts } = effective(recipe, "ours");
+    expect(perServing(original, applySwaps(facts, { a: 0 }))?.notCounted).not.toContain(
+      "rice flour",
+    );
+    const a = facts.ingredients.a!;
+    a.conversion = { ...a.conversion!, confidence: 0.5 };
+    expect(perServing(original, facts)?.notCounted).toContain("flour");
+    expect(perServing(original, applySwaps(facts, { a: 0 }))?.notCounted).toContain("rice flour");
   });
 
   it("leaves out a line with no amount or a conversion below the Confidence Threshold", () => {
