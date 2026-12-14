@@ -82,24 +82,14 @@ def _import(base_url: str, send: Send, url: str) -> tuple[Outcome, str]:
     source = WebsiteSource.model_validate(answer["source"])
     original = Original.model_validate(answer["original"])
     images = stored_photos(base_url, send, answer["candidate_photos"])
-    recipe = {**new_recipe(source, original, images=images), "ingest_channel": "bulk_import"}
-    status, answer = _post(send, f"{base_url}/api/recipes", recipe)
-    if status == HTTPStatus.CONFLICT:
-        return "skipped", f"skipped ({_detail(answer)})"
-    if status != HTTPStatus.CREATED:
-        raise Refused(status, answer)
-    return "ingested", "ingested"
+    return _save(base_url, send, new_recipe(source, original, images=images))
 
 
-def _save(
-    base_url: str, send: Send, source: SpreadsheetSource, original: Original
-) -> tuple[Outcome, str]:
-    """Save one spreadsheet entry as the bulk import: its outcome and how to say it."""
-    recipe = {
-        "source": source.model_dump(mode="json"),
-        "original": original.model_dump(mode="json"),
-        "ingest_channel": "bulk_import",
-    }
+def _save(base_url: str, send: Send, recipe: dict[str, Any]) -> tuple[Outcome, str]:
+    """Save one captured recipe (what `new_recipe` sends) as the bulk import: its outcome and how
+    to say it.
+    """
+    recipe = {**recipe, "ingest_channel": "bulk_import"}
     status, answer = _post(send, f"{base_url}/api/recipes", recipe)
     if status == HTTPStatus.CONFLICT:
         return "skipped", f"skipped ({_detail(answer)})"
@@ -127,7 +117,10 @@ def _import_sheet(
             source = SpreadsheetSource(
                 url=location, sheet_id=sheet_id, entry_name=original.title, captured_at=captured_at
             )
-            yield f"{location} [{original.title}]", _save(base_url, send, source, original)
+            yield (
+                f"{location} [{original.title}]",
+                _save(base_url, send, new_recipe(source, original)),
+            )
         except Exception as error:
             yield f"{location} [{original.title}]", error
     for name in sheet.duplicates:
