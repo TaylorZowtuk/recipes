@@ -96,7 +96,7 @@ Structured facts added to a recipe once, after it is ingested, and stored with i
 _Avoid_: AI processing, augmentation
 
 **Substitution**:
-A substitute for an ingredient line that the recipe itself states, such as "butter or margarine", with an estimated ratio and the FDC numbers for the substitute. Enrichment records only what the recipe states, as unconfirmed. A household's own substitutions for a line go in Our Version, Confirmed with provenance `editor`, and replace the recipe-stated ones on that line without marking it changed; removing them all shows none there. The recipe view shows a line's Confirmed effective substitutions under it to every viewer. Only a Confirmed substitution is used, as a **swap**: fridge matching shows one, and the recipe view lets someone cook with one for now, the line showing the substitute (its amount the line's × the ratio) in the ingredients, the steps, the nutrition and Cooking mode. A swap stays on the device and resets on leaving the recipe. The stored fact is a Substitution; "swap" is only how one is shown or cooked with. An editor can change a substitute's FDC food and FDC portion; unlike a line's, that reaches no other line or recipe.
+A substitute for an ingredient line that the recipe itself states, such as "butter or margarine", with an estimated ratio and the FDC numbers for the substitute. Enrichment records only what the recipe states, as unconfirmed. A household's own substitutions for a line go in Our Version, Confirmed with provenance `editor`, and replace the recipe-stated ones on that line without marking it changed; removing them all shows none there. The recipe view shows a line's Confirmed effective substitutions under it to every viewer. Only a Confirmed substitution is used, as a **swap**: fridge matching shows one, and the recipe view lets someone cook with one for now, the line showing the substitute (its amount the line's × the ratio) in the ingredients, the steps, the nutrition and Cooking mode. A swap stays on the device and resets on leaving the recipe or switching between Our Version and the Original. The stored fact is a Substitution; "swap" is only how one is shown or cooked with. An editor can change a substitute's FDC food and FDC portion; unlike a line's, that reaches no other line or recipe.
 _Avoid_: Swap (for the stored fact), alternative, replacement
 
 **Fact**:
@@ -232,7 +232,7 @@ A recipe shown full-screen, one step at a time, for cooking from: its effective 
 _Avoid_: Cook view, step-by-step mode
 
 **Nutrition per serving**:
-A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted.
+A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate.
 _Avoid_: Macros, nutrition facts
 
 **Confidence Threshold**:
