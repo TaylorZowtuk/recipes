@@ -89,21 +89,27 @@ afterEach(() => {
   shown.editor = false;
 });
 
+const page = () => (
+  <MemoryRouter initialEntries={[`/recipes/${card.id}/synthetic-test-beans`]}>
+    <Navigator />
+    <Routes>
+      <Route path="/recipes/:id/:slug?" element={<RecipeScreen />} />
+    </Routes>
+  </MemoryRouter>
+);
+
 function open(recipe: Recipe = serving(2)) {
   shown.recipe = recipe;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() =>
-    root?.render(
-      <MemoryRouter initialEntries={[`/recipes/${card.id}/synthetic-test-beans`]}>
-        <Navigator />
-        <Routes>
-          <Route path="/recipes/:id/:slug?" element={<RecipeScreen />} />
-        </Routes>
-      </MemoryRouter>,
-    ),
-  );
+  act(() => root?.render(page()));
+}
+
+// The page with a newer recipe, as when a sync brings one.
+function load(recipe: Recipe) {
+  shown.recipe = recipe;
+  act(() => root?.render(page()));
 }
 
 // Our Version holds its own substitute for the flour (as much oat flour) and makes the eggs 4.
@@ -221,7 +227,7 @@ describe("swaps", () => {
     expect(buttons().filter((b) => named(b).startsWith("Swap"))).toEqual([]);
   });
 
-  it("offers an editor no swap on a line under review, and one on a line that isn’t", () => {
+  it("offers an editor no new swap on a line still to review, and one on a line that isn’t", () => {
     shown.editor = true;
     const recipe = serving(2);
     // The milk's conversion is unchecked, so the line is a Review Item.
@@ -231,6 +237,24 @@ describe("swaps", () => {
       .map(named)
       .filter((name) => name.startsWith("Swap"));
     expect(swaps).toEqual(["Swap flour for rice flour"]);
+  });
+
+  it("keeps a swap, and its swap back, on a line that becomes one still to review", () => {
+    shown.editor = true;
+    open();
+    tap("Swap flour for rice flour");
+    const newer = serving(2);
+    newer.facts.ingredients.a!.parse!.confirmed = false;
+    load(newer);
+    expect(lineName()).toBe("rice flour");
+    expect(lineAmount()).toBe("150 g");
+    expect(step()).toMatch(/Whisk in 150 g rice flour\.$/);
+    expect(heroTime()).toBe("45 min · ≈ 225 kcal");
+    tap("Swap back to flour");
+    expect(lineName()).toBe("flour");
+    expect(step()).toMatch(/Whisk in 200 g flour\.$/);
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+    expect(buttons().filter((b) => named(b).startsWith("Swap"))).toEqual([]);
   });
 
   it("swaps the line, its step text and the nutrition, and swaps back", () => {

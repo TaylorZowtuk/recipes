@@ -18,7 +18,6 @@ import {
   lineNote,
   stepNote,
   substituteText,
-  type Version,
 } from "./ourVersion";
 import { Plate } from "./Plate";
 import { EditButton, focusEditHeading, RecipeEditor } from "./RecipeEditor";
@@ -96,8 +95,11 @@ function RecipePage() {
   // The swaps live here too, on this device, until the recipe goes.
   const [swaps, setSwaps] = useState<Swaps>({});
   const version = choices.version ?? "ours";
+  // The version shown with the swaps made, worked out once so every view shows the same recipe.
+  const shown = ready && effective(ready, version);
+  const swapped = shown && (pending ? shown.facts : applySwaps(shown.facts, swaps));
   // A Pending recipe has no Facts to estimate from.
-  const nutrition = ready && !pending ? nutritionOf(ready, version, swaps) : null;
+  const nutrition = shown && swapped && !pending ? perServing(shown.original, swapped) : null;
   const kcal = nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal`;
   const cookOpener = useRef<HTMLButtonElement>(null);
 
@@ -260,9 +262,9 @@ function RecipePage() {
           dispatch={dispatch}
         />
       )}
-      {card && recipe.state === "ready" && !draft && collection.state === "ready" && (
+      {card && ready && swapped && !draft && collection.state === "ready" && (
         <RecipeTabs
-          recipe={recipe.value}
+          recipe={ready}
           collection={collection.value}
           newerLoading={!!recipe.newerLoading}
           choices={pending ? AS_WRITTEN : choices}
@@ -270,6 +272,7 @@ function RecipePage() {
             setChoices((shown) => ({ ...shown, taps: { ...shown.taps, [lineId]: unit } }))
           }
           swaps={pending ? {} : swaps}
+          swapped={swapped}
           onSwap={(lineId, index) =>
             setSwaps(({ [lineId]: _, ...rest }) =>
               index === null ? rest : { ...rest, [lineId]: index },
@@ -280,12 +283,6 @@ function RecipePage() {
       )}
     </Screen>
   );
-}
-
-// A serving's nutrients in the version shown, with the swaps made.
-function nutritionOf(recipe: Recipe, version: Version, swaps: Swaps): PerServing | null {
-  const { original, facts } = effective(recipe, version);
-  return perServing(original, applySwaps(facts, swaps));
 }
 
 // The selected tab, where focus goes when the control that had it is gone.
@@ -308,6 +305,7 @@ function RecipeTabs({
   choices,
   onTap,
   swaps,
+  swapped,
   onSwap,
   nutrition,
 }: {
@@ -317,6 +315,7 @@ function RecipeTabs({
   choices: AdjustChoices;
   onTap: (lineId: string, unit: UnitChoice) => void;
   swaps: Swaps;
+  swapped: RecipeFacts;
   onSwap: (lineId: string, index: number | null) => void;
   nutrition: PerServing | null;
 }) {
@@ -434,6 +433,7 @@ function RecipeTabs({
                   choices={choices}
                   onTap={onTap}
                   swaps={swaps}
+                  swapped={swapped}
                   onSwap={onSwap}
                 />
                 {bar("ingredients")}
@@ -448,7 +448,7 @@ function RecipeTabs({
                 <Steps
                   recipeId={recipe.id}
                   original={shown.original}
-                  facts={applySwaps(shown.facts, swaps)}
+                  facts={swapped}
                   review={review}
                   choices={choices}
                   ticks={ticks}
@@ -506,8 +506,8 @@ function RecipeTabs({
 // line with facts is a marked Review Item, its amount plain text, and the substitutions follow the
 // lines. In Our Version, an edited or added line says so quietly under it, and is Our Version's
 // own Review Item. A line's Confirmed substitutions show under it to everyone; with `onSwap`, each
-// is a swap, and a swapped line shows its substitute with a swap back under it; not on a line that
-// is a Review Item still to check.
+// is a swap, and a line swapped in `swapped` (the facts with the swaps made) shows its substitute
+// with a swap back under it. A line still to check offers no new swap.
 export function Ingredients({
   original,
   facts,
@@ -515,6 +515,7 @@ export function Ingredients({
   choices = AS_WRITTEN,
   onTap,
   swaps = {},
+  swapped = facts,
   onSwap,
 }: {
   original: EffectiveOriginal;
@@ -523,9 +524,9 @@ export function Ingredients({
   choices?: AdjustChoices;
   onTap?: (lineId: string, unit: UnitChoice) => void;
   swaps?: Swaps;
+  swapped?: RecipeFacts;
   onSwap?: (lineId: string, index: number | null) => void;
 }) {
-  const swapped = facts && applySwaps(facts, swaps);
   const parts = byComponent(original.ingredients).map((part) => (
     <section key={part.start} className="component">
       {part.component && <h2>{part.component}</h2>}
@@ -533,9 +534,9 @@ export function Ingredients({
         {part.lines.map((line) => {
           const lineFacts = facts?.ingredients[line.id];
           const item = review && shownItem(review, line.id, !!line.change);
-          // A line still to check shows the facts under review, never a swap, even one made before.
+          // A line still to check offers no new swap, but one made before stays, with its swap back.
           const swappable = !!onSwap && (!item || item.mark === "confirmed");
-          const shownFacts = swappable ? swapped?.ingredients[line.id] : lineFacts;
+          const shownFacts = swapped?.ingredients[line.id];
           const { parse, match } = shownFacts ?? {};
           const name = lineFacts?.parse?.name;
           const note = lineNote(line, lineFacts, choices);
@@ -576,12 +577,12 @@ export function Ingredients({
               )}
               {note && <span className="our-version-note">{note}</span>}
               {substitutes.map((sub, n) => {
-                const isSwapped = swappable && swaps[line.id] === n;
+                const isSwapped = !!onSwap && swaps[line.id] === n;
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a line's substitutes keep their order.
                   <span key={n} className="ingredient-substitute">
                     {isSwapped ? `in place of ${name}` : substituteText(sub)}
-                    {swappable && name && (
+                    {(swappable || isSwapped) && name && (
                       <>
                         {" "}
                         <button
