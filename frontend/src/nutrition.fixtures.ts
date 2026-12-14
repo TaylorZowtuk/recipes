@@ -59,7 +59,10 @@ export const flour = (confirmedSubstitutions = true, quantity = 200): Ingredient
   ({
     parse: parse("flour", quantity, "g"),
     match: null,
-    conversion: conversion(true, { per_100g: nutrients(100, 10, 5, 20, 50), refused: MASS_REFUSED }),
+    conversion: conversion(true, {
+      per_100g: nutrients(100, 10, 5, 20, 50),
+      refused: MASS_REFUSED,
+    }),
     substitutions: substitutions(confirmedSubstitutions),
   }) as IngredientFacts;
 

@@ -19,7 +19,8 @@ function grams(line: IngredientFacts): number | undefined {
   const c = line.conversion;
   if (!c) return undefined;
   const m = measure(line.parse?.unit ?? null);
-  if (m?.kind === "mass") return c.confirmed && c.confidence >= CONFIDENCE_THRESHOLD ? m.base : undefined;
+  if (m?.kind === "mass")
+    return c.confirmed && c.confidence >= CONFIDENCE_THRESHOLD ? m.base : undefined;
   return trusted(c) ? gramsPerUnit(line) : undefined;
 }
 

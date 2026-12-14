@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Card, Recipe } from "./api/client";
 import { nutrients, parse, riceFlour, servings, substitutions } from "./nutrition.fixtures";
-import { stamp } from "./review.fixtures";
 import { RecipeScreen } from "./RecipeScreen";
+import { stamp } from "./review.fixtures";
 
 // Per-serving nutrition and swaps on the recipe page, tapped through in a DOM. The recipe serves 2:
 // 200 g flour with a Confirmed substitute (¾ as much rice flour), 2 eggs, salt and unweighed milk.

@@ -107,7 +107,10 @@ function RecipePage() {
   const now = lastSwap && swapped?.ingredients[lastSwap.lineId]?.parse?.name;
   const swapSaid =
     lastSwap &&
-    [lastSwap.back ? `Swapped back to ${was}.` : `Swapped ${was} for ${now}.`, kcal && `${kcal} per serving`]
+    [
+      lastSwap.back ? `Swapped back to ${was}.` : `Swapped ${was} for ${now}.`,
+      kcal && `${kcal} per serving`,
+    ]
       .filter(Boolean)
       .join(" ");
   const cookOpener = useRef<HTMLButtonElement>(null);
@@ -277,9 +280,9 @@ function RecipePage() {
           dispatch={dispatch}
         />
       )}
-      {card && ready && swapped && !draft && collection.state === "ready" && (
+      {card && swapped && recipe.state === "ready" && !draft && collection.state === "ready" && (
         <RecipeTabs
-          recipe={ready}
+          recipe={recipe.value}
           collection={collection.value}
           newerLoading={!!recipe.newerLoading}
           choices={pending ? AS_WRITTEN : choices}
