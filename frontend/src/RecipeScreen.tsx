@@ -306,9 +306,6 @@ const BLOCKED_REVIEW = "You’re offline. Review the recipe once you’re back o
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 const STEPS_TAB = 1;
 
-// The Ingredients, Steps and About tabs. To an editor, each tab counts what is left to check on
-// it, its Review Items are marked buttons that open their sheet, and a review bar confirms the
-// tab's unchecked items. Every confirm shows a toast with Undo; writes are never queued.
 // What a swap or swap back says: the line's name and its substitute, with the kcal per serving
 // the recipe has with `swaps` made.
 function swapAnnouncement(
@@ -327,6 +324,9 @@ function swapAnnouncement(
     .join(" ");
 }
 
+// The Ingredients, Steps and About tabs. To an editor, each tab counts what is left to check on
+// it, its Review Items are marked buttons that open their sheet, and a review bar confirms the
+// tab's unchecked items. Every confirm shows a toast with Undo; writes are never queued.
 function RecipeTabs({
   recipe,
   collection,
