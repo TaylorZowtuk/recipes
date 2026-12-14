@@ -198,6 +198,16 @@ describe("nutrition per serving", () => {
     expect(host.querySelector(".nutrition")).toBeNull();
   });
 
+  it("doesn't change with the scale, though the amounts do", () => {
+    open();
+    const about = nutrition();
+    tap("Adjust");
+    tap("2×");
+    expect(lineAmount()).toBe("400 g");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+    expect(nutrition()).toEqual(about);
+  });
+
   it("lists each nutrient as an estimate in About, with the lines not counted", () => {
     open();
     expect(nutrition()).toEqual([
