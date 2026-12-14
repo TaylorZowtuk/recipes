@@ -262,7 +262,7 @@ def test_an_item_upgraded_by_another_run_since_the_scan_is_not_overwritten(table
 
 
 def test_a_throttled_put_backs_off_and_is_retried(table: str) -> None:
-    client = Recorder(seed(table, items=1), throttle_first_put=True)
+    client: Any = Recorder(seed(table, items=1), throttle_first_put=True)
 
     def sleep(seconds: float) -> None:
         client.calls.append("sleep")
