@@ -41,8 +41,10 @@ UPGRADES: dict[int, Upgrade] = {}
 # Updating window opened can land later than this. The drain waits it out, plus a margin.
 API_TIMEOUT_SECONDS = 30
 DRAIN_SECONDS = API_TIMEOUT_SECONDS + 15
-# Staging's table has 5 read and 5 write units, prod's 10. The API still serves reads during the
-# window, so the Scan takes under half of staging's; nothing else writes while Updating.
+# Paced against the smallest stack's table (5 read and 5 write units today): the API still serves
+# reads during the window, so the Scan takes under half the reads; nothing else writes while
+# Updating. The nightly Backup Snapshot (10:00 UTC, which may use all of staging's read units) can
+# overlap a migration; that only slows both, as each backs off when throttled.
 READ_UNITS = 2.0
 WRITE_UNITS = 4.0
 
