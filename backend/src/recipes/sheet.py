@@ -12,11 +12,12 @@ import io
 import re
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import ValidationError
 
-from recipes.models import BatchSize, IngredientLine, Original
+from recipes.fdc import unit_registry
+from recipes.models import BatchSize, IngredientLine, Original, unit_kind
 
 EXTRACTOR = "spreadsheet"
 
@@ -24,31 +25,12 @@ _AMOUNT = (
     r"(?P<whole>\d+)\s+(?P<num>\d+)/(?P<den>\d+)|(?P<fraction>\d+/\d+)|(?P<decimal>\d*\.\d+|\d+)"
 )
 # A line's amount, then any measure: `T` is a tablespoon and `t` a teaspoon, so case matters.
-_LINE = re.compile(rf"^(?:{_AMOUNT})(?=\s|$)(?:\s+(?P<unit>[A-Za-z]+)\.?(?=\s|$))?")
-# Each measure in teaspoons or grams, a single letter as written and a word in lower case.
-_TEASPOONS = {
-    "t": Fraction(1),
-    "tsp": Fraction(1),
-    "teaspoon": Fraction(1),
-    "teaspoons": Fraction(1),
-    "T": Fraction(3),
-    "tbsp": Fraction(3),
-    "tablespoon": Fraction(3),
-    "tablespoons": Fraction(3),
-    "cup": Fraction(48),
-    "cups": Fraction(48),
-}
-_GRAMS = {
-    "g": Fraction(1),
-    "gram": Fraction(1),
-    "grams": Fraction(1),
-    "kg": Fraction(1000),
-    "oz": Fraction("28.349523125"),
-    "ounce": Fraction("28.349523125"),
-    "ounces": Fraction("28.349523125"),
-    "lb": Fraction("453.59237"),
-    "lbs": Fraction("453.59237"),
-}
+# `fl oz` is one measure (pint reads a bare `fl` as a femtolitre).
+_LINE = re.compile(rf"^(?:{_AMOUNT})(?=\s|$)(?:\s+(?P<unit>fl\.?\s*oz|[A-Za-z]+)\.?(?=\s|$))?")
+# A measured blend's default batch: by mass in g, by volume in tsp, each total to 3 places, which
+# drops pint's float noise.
+_TOTALS: tuple[tuple[Literal["volume", "mass"], str], ...] = (("mass", "g"), ("volume", "tsp"))
+_PLACES = 3
 
 
 @dataclass(frozen=True)
@@ -115,26 +97,33 @@ def _measured(lines: list[str]) -> tuple[Literal["volume", "mass"], BatchSize | 
     """By volume unless every line is weighed, with the measures' total as the default batch when
     every line has a measure of that kind.
     """
-    teaspoons, grams = Fraction(0), Fraction(0)
-    volumes = masses = 0
-    for line in lines:
-        match = _LINE.match(line)
-        if match is None:  # never, as a blend's lines all start with an amount
-            return "volume", None
-        unit = match["unit"] or ""
-        unit = unit if len(unit) == 1 else unit.lower()
-        amount = _amount(match)
-        if unit in _TEASPOONS:
-            teaspoons += amount * _TEASPOONS[unit]
-            volumes += 1
-        elif unit in _GRAMS:
-            grams += amount * _GRAMS[unit]
-            masses += 1
-    if masses == len(lines):
-        return "mass", BatchSize(quantity=float(grams), unit="g")
-    if volumes == len(lines):
-        return "volume", BatchSize(quantity=float(teaspoons), unit="tsp")
+    # Every line matches, as a blend's lines all start with an amount.
+    matches = [match for line in lines if (match := _LINE.match(line))]
+    units = [_unit(match["unit"] or "") for match in matches]
+    kinds = {unit_kind(unit) for unit in units}
+    for kind, total_unit in _TOTALS:
+        if kinds == {kind}:
+            total = sum(
+                float(_amount(match)) * _per(unit, total_unit)
+                for match, unit in zip(matches, units, strict=True)
+            )
+            return kind, BatchSize(quantity=round(total, _PLACES), unit=total_unit)
     return "volume", None
+
+
+def _unit(written: str) -> str:
+    """A measure as `unit_kind` and pint spell it: `T` and `t` as tbsp and tsp, `fl oz` as `floz`,
+    a bare `fl` as no measure, and any other in lower case.
+    """
+    if written in {"T", "t"}:
+        return "tbsp" if written == "T" else "tsp"
+    unit = re.sub(r"[.\s]", "", written.lower())
+    return "" if unit == "fl" else unit
+
+
+def _per(unit: str, total_unit: str) -> float:
+    """How many of `total_unit` one `unit` is."""
+    return cast("float", unit_registry().Quantity(1, unit).m_as(total_unit))
 
 
 def _amount(match: re.Match[str]) -> Fraction:

@@ -28,7 +28,7 @@ An Original stored before this has none of the fields and loads as `absolute`. L
 
 ## The default batch comes from a measured blend
 
-Most blends are in parts (`2 parts garlic powder`, `1 part cumin`, or `.125 cardamom`, the part implied), and have no `default_batch`. Some are measured, every line with a volume measure (`1 Tbsp paprika`, `1 1/4 tsp salt`, `1 T onion powder`, `1 t garlic powder`, where `T` is a tablespoon and `t` a teaspoon). Such a blend's `default_batch` is the total of its measures in tsp, a tbsp being 3 tsp and a cup 48. A blend whose every line is weighed (g, kg, oz, lb) is by mass, with its total in g as its `default_batch`; any other blend is by volume.
+Most blends are in parts (`2 parts garlic powder`, `1 part cumin`, or `.125 cardamom`, the part implied), and have no `default_batch`. Some are measured, every line with a volume measure (`1 Tbsp paprika`, `1 1/4 tsp salt`, `1 T onion powder`, `1 t garlic powder`, where `T` is a tablespoon and `t` a teaspoon). Such a blend's `default_batch` is the total of its measures in tsp, a tbsp being 3 tsp and a cup 48. A blend whose every line is weighed (`1 oz`, `250 g`) is by mass, with its total in g as its `default_batch`; any other blend is by volume. A line's measure is a mass or a volume as the ingredient parser's vocabulary (`models.unit_kind`) says, so a blend in mL, L, mg, kg or pounds is measured too, and pint converts each to tsp or g; a total is rounded to 3 decimal places, which drops pint's float noise. `T` and `t` are the one place case matters.
 
 ## What this leaves to the Batch Size ticket
 
