@@ -6,16 +6,16 @@ import boto3
 import pytest
 from conftest import EDITOR
 from fake_web import page
-from fastapi.routing import APIRoute
+from fastapi.routing import _IncludedRouter
 
-from recipes.api import refuse_while_updating
-from recipes.api import router as api_router
-from recipes.auth import router as auth_router
+from recipes.api import create_app, refuse_while_updating
 from recipes.ingest import parse
 from recipes.models import SCHEMA_VERSION, QueuedIngest
 from recipes.seed import RECIPES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+
     from fastapi.testclient import TestClient
 
     from recipes.store import Store
@@ -141,10 +141,19 @@ def test_reads_stay_open_while_updating(
     assert response.status_code in {200, 307}, response.text
 
 
+def _endpoints(routes: Iterable[Any]) -> Iterator[Any]:
+    """Every endpoint under `routes`, as served: an included router's routes carry its prefix
+    and the dependencies it was included with."""
+    for route in routes:
+        if isinstance(route, _IncludedRouter):
+            yield from _endpoints(route.effective_candidates())
+        elif getattr(route, "dependant", None) is not None:
+            yield route
+
+
 def test_every_write_route_but_signing_in_and_out_is_refused_while_updating() -> None:
-    # The app nests its routers, so this walks the routers create_app includes.
-    routes = [r for r in [*api_router.routes, *auth_router.routes] if isinstance(r, APIRoute)]
-    writes = [route for route in routes if (route.methods or set()) - {"GET"}]
+    app = create_app()
+    writes = [r for r in _endpoints(app.routes) if (r.methods or set()) - {"GET", "HEAD"}]
 
     assert len(writes) > 20
     for route in writes:
