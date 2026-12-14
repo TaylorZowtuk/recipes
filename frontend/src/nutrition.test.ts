@@ -31,13 +31,15 @@ describe("perServing", () => {
   it("counts a mass line or not whether or not it's swapped", () => {
     const recipe = servings(2);
     const { original, facts } = effective(recipe, "ours");
-    expect(perServing(original, applySwaps(facts, { a: 0 }))?.notCounted).not.toContain(
+    expect(perServing(original, applySwaps(facts, { a: "rice flour" }))?.notCounted).not.toContain(
       "rice flour",
     );
     const a = facts.ingredients.a!;
     a.conversion = { ...a.conversion!, confidence: 0.5 };
     expect(perServing(original, facts)?.notCounted).toContain("flour");
-    expect(perServing(original, applySwaps(facts, { a: 0 }))?.notCounted).toContain("rice flour");
+    expect(perServing(original, applySwaps(facts, { a: "rice flour" }))?.notCounted).toContain(
+      "rice flour",
+    );
   });
 
   it("leaves out a line with no amount or a conversion below the Confidence Threshold", () => {

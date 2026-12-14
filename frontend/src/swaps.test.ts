@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AS_WRITTEN, lineView } from "./adjust";
+import type { RecipeFacts } from "./api/client";
 import { perServing } from "./nutrition";
 import { flour, nutrients, riceFlour, servings, substitutions } from "./nutrition.fixtures";
 import { effective } from "./ourVersion";
@@ -10,7 +11,7 @@ describe("applySwaps", () => {
   it("swaps a line for its Confirmed substitute: name, amount, step text and nutrition", () => {
     const recipe = servings(2);
     const { original, facts } = effective(recipe, "ours");
-    const swapped = applySwaps(facts, { a: 0 });
+    const swapped = applySwaps(facts, { a: "rice flour" });
     const line = swapped.ingredients.a!;
     expect(line.parse?.name).toBe("rice flour");
     expect(line.parse?.quantity).toEqual({ low: 150, high: 150 });
@@ -31,7 +32,7 @@ describe("applySwaps", () => {
   it("shows the substitute's name in step text over the line's short name", () => {
     const { facts } = effective(servings(2), "ours");
     facts.ingredients.a!.parse!.short_name = "flour";
-    expect(applySwaps(facts, { a: 0 }).ingredients.a?.parse?.short_name).toBeNull();
+    expect(applySwaps(facts, { a: "rice flour" }).ingredients.a?.parse?.short_name).toBeNull();
   });
 
   it("leaves a line with no conversion and no amount Not counted when swapped", () => {
@@ -41,21 +42,53 @@ describe("applySwaps", () => {
       items: [{ ...riceFlour, wording: "celery salt" }],
     };
     const { original, facts } = effective(recipe, "ours");
-    const line = applySwaps(facts, { c: 0 }).ingredients.c!;
+    const line = applySwaps(facts, { c: "celery salt" }).ingredients.c!;
     expect(line.parse?.name).toBe("celery salt");
     expect(line.parse?.quantity).toBeNull();
     expect(line.conversion).toBeNull();
-    expect(perServing(original, applySwaps(facts, { c: 0 }))?.notCounted).toEqual([
+    expect(perServing(original, applySwaps(facts, { c: "celery salt" }))?.notCounted).toEqual([
       "celery salt",
       "milk",
     ]);
   });
 
-  it("ignores an unconfirmed substitution, a stale index and a line with none", () => {
+  it("ignores an unconfirmed substitution, an unknown wording and a line with none", () => {
     const { facts } = effective(servings(2), "ours");
     const unconfirmed = { ...facts, ingredients: { ...facts.ingredients, a: flour(false) } };
-    expect(applySwaps(unconfirmed, { a: 0 }).ingredients.a).toBe(unconfirmed.ingredients.a);
-    expect(applySwaps(facts, { a: 1 }).ingredients.a).toBe(facts.ingredients.a);
-    expect(applySwaps(facts, { b: 0, gone: 0 }).ingredients.b).toBe(facts.ingredients.b);
+    expect(applySwaps(unconfirmed, { a: "rice flour" }).ingredients.a).toBe(
+      unconfirmed.ingredients.a,
+    );
+    expect(applySwaps(facts, { a: "oat flour" }).ingredients.a).toBe(facts.ingredients.a);
+    expect(applySwaps(facts, { b: "rice flour", gone: "rice flour" }).ingredients.b).toBe(
+      facts.ingredients.b,
+    );
+  });
+
+  it("finds the chosen substitute by its wording after the substitutes are reordered", () => {
+    const { facts } = effective(servings(2), "ours");
+    const swapped = applySwaps(withSubstitutes(facts, ["oat flour", "rice flour"]), {
+      a: "rice flour",
+    });
+    expect(swapped.ingredients.a?.parse?.name).toBe("rice flour");
+    expect(swapped.ingredients.a?.parse?.quantity).toEqual({ low: 150, high: 150 });
+  });
+
+  it("leaves the line as it is when the chosen wording is no longer a substitute", () => {
+    const { facts } = effective(servings(2), "ours");
+    const changed = withSubstitutes(facts, ["oat flour"]);
+    expect(applySwaps(changed, { a: "rice flour" }).ingredients.a).toBe(changed.ingredients.a);
   });
 });
+
+// The facts with the flour's Confirmed substitutes worded as given, in that order.
+function withSubstitutes(facts: RecipeFacts, wordings: string[]): RecipeFacts {
+  const a = facts.ingredients.a!;
+  const items = wordings.map((wording) => ({ ...riceFlour, wording }));
+  return {
+    ...facts,
+    ingredients: {
+      ...facts.ingredients,
+      a: { ...a, substitutions: { ...substitutions(true), items } },
+    },
+  };
+}

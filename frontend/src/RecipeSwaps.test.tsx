@@ -313,6 +313,38 @@ describe("swaps", () => {
     expect(region?.textContent).toBe("Swapped back to flour. ≈ 175 kcal per serving");
   });
 
+  it("keeps the chosen substitute when a newer recipe reorders the substitutes", () => {
+    open();
+    tap("Swap flour for rice flour");
+    load(withFlourSubstitutes(["oat flour", "rice flour"]));
+    expect(lineName()).toBe("rice flour");
+    expect(button("Swap back to flour").textContent).toBe("⇄ Swap back");
+    expect(button("Swap flour for oat flour").textContent).toBe("⇄ Swap");
+  });
+
+  it("drops a swap whose substitute a newer recipe no longer has", () => {
+    open();
+    tap("Swap flour for rice flour");
+    load(withFlourSubstitutes(["oat flour"]));
+    expect(lineName()).toBe("flour");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal");
+    expect(button("Swap flour for oat flour").textContent).toBe("⇄ Swap");
+  });
+
+  it("doesn't re-announce a swap when the kcal changes for another reason", () => {
+    open();
+    const region = host.querySelector(".swap-announcement");
+    tap("Swap flour for rice flour");
+    const said = "Swapped flour for rice flour. ≈ 225 kcal per serving";
+    expect(region?.textContent).toBe(said);
+    // The eggs' numbers change, as when an editor confirms another line.
+    const newer = serving(2);
+    newer.facts.ingredients.b!.conversion!.per_100g = nutrients(300, 12, 10, 1, 140);
+    load(newer);
+    expect(heroTime()).not.toBe("45 min · ≈ 225 kcal");
+    expect(region?.textContent).toBe(said);
+  });
+
   it("resets on leaving the recipe", () => {
     open();
     tap("Swap flour for rice flour");
@@ -322,3 +354,11 @@ describe("swaps", () => {
     expect(heroTime()).toBe("45 min · ≈ 175 kcal");
   });
 });
+
+// The recipe with the flour's Confirmed substitutes worded as given, in that order.
+function withFlourSubstitutes(wordings: string[]): Recipe {
+  const recipe = serving(2);
+  const items = wordings.map((wording) => ({ ...riceFlour, wording }));
+  recipe.facts.ingredients.a!.substitutions = { ...substitutions(true), items };
+  return recipe;
+}
