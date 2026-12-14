@@ -1,8 +1,8 @@
-"""The bulk import CLI: ingests each website Source in a sources file through the API, saving what
-a plain fetch captures as the bulk import, so enrichment takes it straight to Ready. A Source the
-fetch can't read is left as a Queued Ingest for the fallback, which finishes it as Add a recipe.
-Each blend in a spreadsheet Source is saved as a Ratio Recipe, from the sheet's CSV export, which
-needs the sheet shared as anyone with the link can view.
+"""The bulk import CLI: ingests each website and spreadsheet Source in a sources file through the
+API as the bulk import, so enrichment takes each recipe straight to Ready. A website is saved as a
+plain fetch captures it; one the fetch can't read is left as a Queued Ingest for the fallback, which
+finishes it as Add a recipe. Each blend in a spreadsheet Source is saved as a Ratio Recipe, from
+the sheet's CSV export, which needs the sheet shared as anyone with the link can view.
 
 PLATEFUL_SERVICE_TOKEN=… uv run python -m recipes.bulk_import <API base URL> <sources.csv | ->
 
