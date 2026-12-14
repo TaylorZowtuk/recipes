@@ -341,7 +341,8 @@ export interface paths {
         /**
          * Post Recipe
          * @description Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard.
-         *     Only the service token, which the bulk import CLI sends, may save it as the bulk import.
+         *     Only the service token, which the bulk import CLI sends, may save it as the bulk import or
+         *     save a spreadsheet Source.
          */
         post: operations["post_recipe_api_recipes_post"];
         delete?: never;
@@ -4007,7 +4008,7 @@ export interface operations {
                     "application/json": components["schemas"]["Recipe"];
                 };
             };
-            /** @description Not an editor, or the bulk import without the service token */
+            /** @description Not an editor, or the bulk import or a spreadsheet Source without the service token */
             403: {
                 headers: {
                     [name: string]: unknown;

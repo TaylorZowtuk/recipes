@@ -127,3 +127,56 @@ def test_a_byte_order_mark_is_not_part_of_the_first_name() -> None:
     [blend] = read_sheet("﻿" + column("Test Blend", "1 part a")).blends
 
     assert blend.title == "Test Blend"
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        pytest.param("1/0 tsp a", "a line's amount divides by zero", id="divides by zero"),
+        pytest.param("0 tsp a", "Input should be greater than 0", id="an empty batch"),
+        pytest.param(f"1 part {'a' * 2001}", "String should have at most", id="an over-long line"),
+    ],
+)
+def test_a_blend_that_cant_be_read_fails_alone_with_why(line: str, reason: str) -> None:
+    sheet = read_sheet("Bad Blend,Good Blend\n" + f'"{line}",1 part b\n')
+
+    assert [blend.title for blend in sheet.blends] == ["Good Blend"]
+    [(name, why)] = sheet.failed
+    assert name == "Bad Blend"
+    assert reason in why
+
+
+@pytest.mark.parametrize(
+    ("lines", "grams"),
+    [
+        (["1 lb a", "2 oz b", ".5 kg c"], 1010.291),  # 453.59237 + 56.69904625 + 500, to 3 places
+        (["2 pounds a", "1 ounce b", "500 mg c"], 936.034),
+        (["10 G a", "1 kilogram b"], 1010),
+    ],
+)
+def test_a_weighed_blend_totals_in_grams_whatever_it_is_weighed_in(
+    lines: list[str], grams: float
+) -> None:
+    [blend] = read_sheet(column("Test Blend", *lines)).blends
+
+    assert (blend.ratio_basis, blend.default_batch) == ("mass", BatchSize(quantity=grams, unit="g"))
+
+
+@pytest.mark.parametrize(
+    ("lines", "teaspoons"),
+    [
+        (["15 ml a", "5 mL b"], 4.058),  # 20 mL is 4.0577 tsp, to 3 places
+        (["1 L a"], 202.884),
+        (["1 fl oz a", "1 fl. oz b", "1 floz c"], 18),
+        (["1 cup a", "1 pint b"], 144),
+    ],
+)
+def test_a_blend_measured_in_any_volume_has_a_default_batch_in_teaspoons(
+    lines: list[str], teaspoons: float
+) -> None:
+    [blend] = read_sheet(column("Test Blend", *lines)).blends
+
+    assert (blend.ratio_basis, blend.default_batch) == (
+        "volume",
+        BatchSize(quantity=teaspoons, unit="tsp"),
+    )

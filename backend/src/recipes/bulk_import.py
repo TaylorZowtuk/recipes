@@ -1,8 +1,8 @@
-"""The bulk import CLI: ingests each website Source in a sources file through the API, saving what
-a plain fetch captures as the bulk import, so enrichment takes it straight to Ready. A Source the
-fetch can't read is left as a Queued Ingest for the fallback, which finishes it as Add a recipe.
-Each blend in a spreadsheet Source is saved as a Ratio Recipe, from the sheet's CSV export, which
-needs the sheet shared as anyone with the link can view.
+"""The bulk import CLI: ingests each website and spreadsheet Source in a sources file through the
+API as the bulk import, so enrichment takes each recipe straight to Ready. A website is saved as a
+plain fetch captures it; one the fetch can't read is left as a Queued Ingest for the fallback, which
+finishes it as Add a recipe. Each blend in a spreadsheet Source is saved as a Ratio Recipe, from
+the sheet's CSV export, which needs the sheet shared as anyone with the link can view.
 
 PLATEFUL_SERVICE_TOKEN=… uv run python -m recipes.bulk_import <API base URL> <sources.csv | ->
 
@@ -82,24 +82,14 @@ def _import(base_url: str, send: Send, url: str) -> tuple[Outcome, str]:
     source = WebsiteSource.model_validate(answer["source"])
     original = Original.model_validate(answer["original"])
     images = stored_photos(base_url, send, answer["candidate_photos"])
-    recipe = {**new_recipe(source, original, images=images), "ingest_channel": "bulk_import"}
-    status, answer = _post(send, f"{base_url}/api/recipes", recipe)
-    if status == HTTPStatus.CONFLICT:
-        return "skipped", f"skipped ({_detail(answer)})"
-    if status != HTTPStatus.CREATED:
-        raise Refused(status, answer)
-    return "ingested", "ingested"
+    return _save(base_url, send, new_recipe(source, original, images=images))
 
 
-def _save(
-    base_url: str, send: Send, source: SpreadsheetSource, original: Original
-) -> tuple[Outcome, str]:
-    """Save one spreadsheet entry as the bulk import: its outcome and how to say it."""
-    recipe = {
-        "source": source.model_dump(mode="json"),
-        "original": original.model_dump(mode="json"),
-        "ingest_channel": "bulk_import",
-    }
+def _save(base_url: str, send: Send, recipe: dict[str, Any]) -> tuple[Outcome, str]:
+    """Save one captured recipe (what `new_recipe` sends) as the bulk import: its outcome and how
+    to say it.
+    """
+    recipe = {**recipe, "ingest_channel": "bulk_import"}
     status, answer = _post(send, f"{base_url}/api/recipes", recipe)
     if status == HTTPStatus.CONFLICT:
         return "skipped", f"skipped ({_detail(answer)})"
@@ -112,7 +102,8 @@ def _import_sheet(
     base_url: str, send: Send, get: Get, location: str
 ) -> Iterator[tuple[str, tuple[Outcome, str] | Exception]]:
     """Ingest each blend in one spreadsheet Source: where (the Source, or one of its blends), and
-    its outcome or why it failed. A blend whose name an earlier blend has fails.
+    its outcome or why it failed. A blend whose name an earlier blend has fails, as does one that
+    can't be read, alone.
     """
     try:
         sheet_id, export = _sheet_export(location)
@@ -126,11 +117,16 @@ def _import_sheet(
             source = SpreadsheetSource(
                 url=location, sheet_id=sheet_id, entry_name=original.title, captured_at=captured_at
             )
-            yield f"{location} [{original.title}]", _save(base_url, send, source, original)
+            yield (
+                f"{location} [{original.title}]",
+                _save(base_url, send, new_recipe(source, original)),
+            )
         except Exception as error:
             yield f"{location} [{original.title}]", error
     for name in sheet.duplicates:
         yield f"{location} [{name}]", ValueError("another blend in the sheet has this name")
+    for name, reason in sheet.failed:
+        yield f"{location} [{name}]", ValueError(reason)
     if sheet.ignored:
         _say(f"{location} → {sheet.ignored} blocks that aren't blends left out")
 

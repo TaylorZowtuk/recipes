@@ -14,8 +14,11 @@ The export is one tab laid out as a grid of blocks. A block is a run of filled c
 - Any other block, such as a note at the top of the sheet, is left out, and the CLI says how many were.
 - A blend's lines are its Original's ingredient lines as written (each cell stripped of surrounding spaces), in order, with no steps. Its title and `entry_name` are its name cell, and its extractor is `spreadsheet`.
 - A second blend whose name an earlier one in the sheet has fails, and never replaces the first.
+- A blend that can't be saved as written, such as one with an amount that divides by zero, measures that total nothing, or a line too long to store, fails alone with why, and the other blends go on.
 
 Each blend is saved with the Source `{kind: spreadsheet, url: <location as given>, sheet_id, entry_name, captured_at}`. The Source Guard keys it `<sheet_id>/<entry_name>`, as the data model ADR says, so a re-run skips every blend already saved: a 201 is ingested, a 409 skipped, and anything else fails that blend alone.
+
+Only the service token, which the bulk import CLI sends, may save a spreadsheet Source; `POST /api/recipes` answers anyone else 403. A spreadsheet Source's `url` can be any link, so an editor could otherwise save a website already in the Collection under a sheet's key, past the website Source Guard, or claim a blend's key before the bulk import reaches it.
 
 ## Ratio fields are on the Original
 
@@ -25,7 +28,7 @@ An Original stored before this has none of the fields and loads as `absolute`. L
 
 ## The default batch comes from a measured blend
 
-Most blends are in parts (`2 parts garlic powder`, `1 part cumin`, or `.125 cardamom`, the part implied), and have no `default_batch`. Some are measured, every line with a volume measure (`1 Tbsp paprika`, `1 1/4 tsp salt`, `1 T onion powder`, `1 t garlic powder`, where `T` is a tablespoon and `t` a teaspoon). Such a blend's `default_batch` is the total of its measures in tsp, a tbsp being 3 tsp and a cup 48. A blend whose every line is weighed (g, kg, oz, lb) is by mass, with its total in g as its `default_batch`; any other blend is by volume.
+Most blends are in parts (`2 parts garlic powder`, `1 part cumin`, or `.125 cardamom`, the part implied), and have no `default_batch`. Some are measured, every line with a volume measure (`1 Tbsp paprika`, `1 1/4 tsp salt`, `1 T onion powder`, `1 t garlic powder`, where `T` is a tablespoon and `t` a teaspoon). Such a blend's `default_batch` is the total of its measures in tsp, a tbsp being 3 tsp and a cup 48. A blend whose every line is weighed (`1 oz`, `250 g`) is by mass, with its total in g as its `default_batch`; any other blend is by volume. A line's measure is a mass or a volume as the ingredient parser's vocabulary (`models.unit_kind`) says, so a blend in mL, L, mg, kg or pounds is measured too, and pint converts each to tsp or g; a total is rounded to 3 decimal places, which drops pint's float noise. `T` and `t` are the one place case matters.
 
 ## What this leaves to the Batch Size ticket
 
