@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import boto3
 import pytest
 from boto3.dynamodb.types import TypeDeserializer
+from botocore.exceptions import ClientError
 
 from recipes import migrate
 from recipes.store import SCHEMA_KEY, UPDATING_KEY, SchemaMismatch
@@ -35,17 +36,21 @@ WRITES = {"put_item", "update_item", "delete_item", "transact_write_items", "bat
 
 class Recorder:
     """The moto client, counting writes, failing the write after `fail_after` of them, and
-    calling `before_put` with each item just before it is put."""
+    calling `before_put` with each item just before it is put, and throttling the first put of an
+    item when `throttle_first_put`."""
 
     def __init__(
         self,
         client: DynamoDBClient,
         fail_after: int | None = None,
         before_put: Callable[[Item], None] | None = None,
+        *,
+        throttle_first_put: bool = False,
     ) -> None:
         self.client = client
         self.fail_after = fail_after
         self.before_put = before_put
+        self.throttle_first_put = throttle_first_put
         self.calls: list[str] = []
         self.updating_at_first_scan: bool | None = None
 
@@ -61,6 +66,15 @@ class Recorder:
                 raise RuntimeError(msg)
             if name == "put_item" and self.before_put is not None:
                 self.before_put(kwargs["Item"])
+            if self.throttle_first_put and kwargs.get("Item", {}).get("PK", {}).get(
+                "S", ""
+            ).startswith("TEST#"):
+                self.throttle_first_put = False
+                self.calls.append("throttled")
+                raise ClientError(
+                    {"Error": {"Code": "ProvisionedThroughputExceededException", "Message": ""}},
+                    "PutItem",
+                )
             self.calls.append(name)
             return method(**kwargs)
 
@@ -245,6 +259,23 @@ def test_an_item_upgraded_by_another_run_since_the_scan_is_not_overwritten(table
     items = plain(client, table)
     assert items["TEST#0"]["title"] == "Written by another run"
     assert items["META#schema"]["schema_version"] == 3
+
+
+def test_a_throttled_put_backs_off_and_is_retried(table: str) -> None:
+    client = Recorder(seed(table, items=1), throttle_first_put=True)
+
+    def sleep(seconds: float) -> None:
+        client.calls.append("sleep")
+
+    assert (
+        migrate.run(client, table, to=3, chain=CHAIN, drain_seconds=45, page_items=2, sleep=sleep)
+        == 1
+    )
+
+    calls = client.calls
+    at = calls.index("throttled")
+    assert calls[at : at + 3] == ["throttled", "sleep", "put_item"], "it backed off, then retried"
+    assert plain(client.client, table)["TEST#0"]["schema_version"] == 3
 
 
 def test_nothing_to_migrate_opens_no_window(table: str) -> None:
