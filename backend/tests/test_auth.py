@@ -389,9 +389,10 @@ def test_only_the_service_token_saves_a_recipe_as_the_bulk_import(client: TestCl
     assert saved.json()["ingest_channel"] == "add_a_recipe"
 
 
-def test_a_signed_in_editor_may_save_a_spreadsheet_entry_as_add_a_recipe(
-    client: TestClient,
-) -> None:
+def test_only_the_service_token_may_save_a_spreadsheet_source(client: TestClient) -> None:
+    """A spreadsheet Source's link can be any page, so an editor could otherwise save a website
+    under a sheet's key, past the website Source Guard.
+    """
     recipe = next(r for r in RECIPES if r.source.kind == "spreadsheet")
     body = {
         "source": recipe.source.model_dump(mode="json"),
@@ -400,10 +401,12 @@ def test_a_signed_in_editor_may_save_a_spreadsheet_entry_as_add_a_recipe(
 
     by_cookie = with_cookie(cookie_value(sign_in(client)))
 
-    saved = client.post("/api/recipes", json=body, headers=by_cookie)
+    refused = client.post("/api/recipes", json=body, headers=by_cookie)
+    saved = client.post("/api/recipes", json=body, headers={SERVICE_TOKEN_HEADER: SERVICE_TOKEN})
 
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "Only the bulk import CLI can save a spreadsheet Source"
     assert saved.status_code == 201
-    assert saved.json()["ingest_channel"] == "add_a_recipe"
 
 
 # Backup download links

@@ -17,6 +17,8 @@ The export is one tab laid out as a grid of blocks. A block is a run of filled c
 
 Each blend is saved with the Source `{kind: spreadsheet, url: <location as given>, sheet_id, entry_name, captured_at}`. The Source Guard keys it `<sheet_id>/<entry_name>`, as the data model ADR says, so a re-run skips every blend already saved: a 201 is ingested, a 409 skipped, and anything else fails that blend alone.
 
+Only the service token, which the bulk import CLI sends, may save a spreadsheet Source; `POST /api/recipes` answers anyone else 403. A spreadsheet Source's `url` can be any link, so an editor could otherwise save a website already in the Collection under a sheet's key, past the website Source Guard, or claim a blend's key before the bulk import reaches it.
+
 ## Ratio fields are on the Original
 
 An Original gains `amounts` (`absolute` or `ratio`, `absolute` by default), `ratio_basis` (`volume` or `mass`) and an optional `default_batch`, a Batch Size `{quantity, unit}`. A Ratio Recipe, and only one, has a `ratio_basis`; only a Ratio Recipe has a `default_batch`, in a unit of its basis's kind. These are captured from the Source, not enriched, so they belong on the Original rather than among the facts, and an editor never confirms them. The data model ADR listed `ratio_basis` as a per-recipe fact; this replaces that.
