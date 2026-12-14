@@ -9,7 +9,6 @@ uv run python -m recipes.migrate end --table <table>   (after it has)
 
 import argparse
 import copy
-import random
 import sys
 import time
 from typing import TYPE_CHECKING, Any
@@ -18,7 +17,7 @@ import boto3
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
-from recipes.backup import ATTEMPTS, BACKOFF_SECONDS, THROTTLED, scan_pages
+from recipes.backup import retry_throttled, scan_pages
 from recipes.models import SCHEMA_VERSION
 from recipes.store import SCHEMA_KEY, SchemaMismatch, Store
 
@@ -157,20 +156,14 @@ def _write(
         "ExpressionAttributeValues": {":old": {"N": str(old)}},
         "ReturnConsumedCapacity": "TOTAL",
     }
-    for attempt in range(ATTEMPTS):
-        try:
-            response = client.put_item(**request)
-        except ClientError as error:
-            code = error.response.get("Error", {}).get("Code")
-            if code == "ConditionalCheckFailedException":
-                return False
-            if code not in THROTTLED or attempt == ATTEMPTS - 1:
-                raise
-            sleep(random.SystemRandom().uniform(0, BACKOFF_SECONDS * 2**attempt))
-            continue
-        sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
-        return True
-    raise AssertionError  # unreachable: the last attempt returns or raises
+    try:
+        response = retry_throttled(lambda: client.put_item(**request), sleep)
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            return False
+        raise
+    sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
+    return True
 
 
 def end(client: DynamoDBClient, table: str) -> None:
