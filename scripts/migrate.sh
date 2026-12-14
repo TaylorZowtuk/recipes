@@ -32,4 +32,4 @@ if [[ -z $table ]]; then
 fi
 
 cd "$repo/backend"
-uv run --locked --quiet python -m recipes.migrate "$action" --table "$table"
+uv run --locked --no-dev --quiet python -m recipes.migrate "$action" --table "$table"

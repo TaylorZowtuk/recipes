@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 
     from types_boto3_dynamodb import DynamoDBClient
 
+    from recipes.store import Item
+
 
 def _v1_to_v2(item: dict[str, Any]) -> dict[str, Any]:
     item["title"] = item.pop("name")
@@ -32,17 +34,18 @@ WRITES = {"put_item", "update_item", "delete_item", "transact_write_items", "bat
 
 
 class Recorder:
-    """The moto client, counting writes, and failing the write after `fail_after` of them."""
+    """The moto client, counting writes, failing the write after `fail_after` of them, and
+    calling `before_put` with each item just before it is put."""
 
     def __init__(
         self,
         client: DynamoDBClient,
         fail_after: int | None = None,
-        after_scan: Callable[[], None] | None = None,
+        before_put: Callable[[Item], None] | None = None,
     ) -> None:
         self.client = client
         self.fail_after = fail_after
-        self.after_scan = after_scan
+        self.before_put = before_put
         self.calls: list[str] = []
         self.updating_at_first_scan: bool | None = None
 
@@ -56,11 +59,10 @@ class Recorder:
             if name == "put_item" and self.fail_after is not None and self.puts == self.fail_after:
                 msg = "synthetic failure partway through"
                 raise RuntimeError(msg)
+            if name == "put_item" and self.before_put is not None:
+                self.before_put(kwargs["Item"])
             self.calls.append(name)
-            result = method(**kwargs)
-            if name == "scan" and self.after_scan is not None:
-                self.after_scan()
-            return result
+            return method(**kwargs)
 
         return call
 
@@ -219,10 +221,14 @@ def test_a_run_that_fails_partway_resumes_where_it_stopped(table: str) -> None:
     assert items["META#schema"]["schema_version"] == 3
 
 
-def test_an_item_changed_since_the_scan_is_not_overwritten(table: str) -> None:
+def test_an_item_upgraded_by_another_run_since_the_scan_is_not_overwritten(table: str) -> None:
     client = seed(table, items=1)
+    raced: list[str] = []
 
-    def another_run_writes_first() -> None:
+    def another_run_upgrades_it_first(item: Item) -> None:
+        if item["PK"] != {"S": "TEST#0"} or raced:
+            return
+        raced.append("TEST#0")
         client.put_item(
             TableName=table,
             Item={
@@ -233,8 +239,9 @@ def test_an_item_changed_since_the_scan_is_not_overwritten(table: str) -> None:
             },
         )
 
-    assert run(Recorder(client, after_scan=another_run_writes_first), table, []) == 0
+    assert run(Recorder(client, before_put=another_run_upgrades_it_first), table, []) == 0
 
+    assert raced == ["TEST#0"], "the Scan saw TEST#0 at v1, and the put raced the other run"
     items = plain(client, table)
     assert items["TEST#0"]["title"] == "Written by another run"
     assert items["META#schema"]["schema_version"] == 3

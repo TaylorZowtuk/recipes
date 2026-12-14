@@ -115,9 +115,15 @@ def scan_pages(
 def _scan_page(
     client: DynamoDBClient, request: ScanInputTypeDef, sleep: Callable[[float], None]
 ) -> ScanOutputTypeDef:
+    return retry_throttled(lambda: client.scan(**request), sleep)
+
+
+def retry_throttled[T](call: Callable[[], T], sleep: Callable[[float], None]) -> T:
+    """`call`'s result, calling it again after a jittered, growing backoff while DynamoDB
+    throttles it, up to ATTEMPTS times. Any other error, or the last throttle, is raised."""
     for attempt in range(ATTEMPTS):
         try:
-            return client.scan(**request)
+            return call()
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") not in THROTTLED:
                 raise

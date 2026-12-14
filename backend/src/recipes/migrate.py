@@ -9,7 +9,6 @@ uv run python -m recipes.migrate end --table <table>   (after it has)
 
 import argparse
 import copy
-import random
 import sys
 import time
 from typing import TYPE_CHECKING, Any
@@ -18,7 +17,7 @@ import boto3
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
-from recipes.backup import ATTEMPTS, BACKOFF_SECONDS, THROTTLED, scan_pages
+from recipes.backup import retry_throttled, scan_pages
 from recipes.models import SCHEMA_VERSION
 from recipes.store import SCHEMA_KEY, SchemaMismatch, Store
 
@@ -41,8 +40,10 @@ UPGRADES: dict[int, Upgrade] = {}
 # Updating window opened can land later than this. The drain waits it out, plus a margin.
 API_TIMEOUT_SECONDS = 30
 DRAIN_SECONDS = API_TIMEOUT_SECONDS + 15
-# Staging's table has 5 read and 5 write units, prod's 10. The API still serves reads during the
-# window, so the Scan takes under half of staging's; nothing else writes while Updating.
+# Paced against the smallest stack's table (5 read and 5 write units today): the API still serves
+# reads during the window, so the Scan takes under half the reads; nothing else writes while
+# Updating. The nightly Backup Snapshot (10:00 UTC, which may use all of staging's read units) can
+# overlap a migration; that only slows both, as each backs off when throttled.
 READ_UNITS = 2.0
 WRITE_UNITS = 4.0
 
@@ -68,11 +69,6 @@ def upgrade(
     return upgraded
 
 
-def _stored_version(client: DynamoDBClient, table: str) -> int | None:
-    found = client.get_item(TableName=table, Key=SCHEMA_KEY, ConsistentRead=True).get("Item")
-    return None if found is None else int(found["schema_version"].get("N", ""))
-
-
 def run(
     client: DynamoDBClient,
     table: str,
@@ -90,7 +86,8 @@ def run(
     A missing `META#schema` (a fresh stack, which the API bootstraps) or one at `to` needs
     nothing and opens no window. One newer than `to` raises SchemaMismatch, writing nothing.
     """
-    stored = _stored_version(client, table)
+    store = Store(table, client, sleep=sleep)
+    stored = store.schema_version()
     if stored is None or stored == to:
         at = "no schema version yet" if stored is None else f"schema version {stored}"
         _say(f"{table} is at {at}: nothing to migrate")
@@ -102,7 +99,7 @@ def run(
     # The window stays on until `end`, after the new API has deployed. Once META#schema is
     # bumped the old API refuses to cold-start, and the new one isn't live yet, so neither must
     # be asked to write; a write started before the window opened lands within the drain.
-    Store(table, client, sleep=sleep).begin_updating()
+    store.begin_updating()
     _say(f"{table} is Updating; waiting {drain_seconds:g} s for writes in flight")
     sleep(drain_seconds)
 
@@ -126,13 +123,7 @@ def run(
                 upgraded += 1
         _say(f"scanned {scanned} items, upgraded {upgraded}")
 
-    client.update_item(
-        TableName=table,
-        Key=SCHEMA_KEY,
-        UpdateExpression="SET schema_version = :to",
-        ConditionExpression="schema_version = :from",
-        ExpressionAttributeValues={":to": {"N": str(to)}, ":from": {"N": str(stored)}},
-    )
+    store.set_schema_version(stored, to)
     _say(f"{table} is at schema version {to}: {upgraded} items upgraded from {stored}")
     return upgraded
 
@@ -156,7 +147,7 @@ def _write(
     sleep: Callable[[float], None],
 ) -> bool:
     """Put the upgraded item if it is still at `old`, then sleep to keep to `write_units` per
-    second. False when it changed since the Scan, as when another run upgraded it first.
+    second. False when it was upgraded since the Scan, as by another run.
     """
     request: PutItemInputTypeDef = {
         "TableName": table,
@@ -165,20 +156,14 @@ def _write(
         "ExpressionAttributeValues": {":old": {"N": str(old)}},
         "ReturnConsumedCapacity": "TOTAL",
     }
-    for attempt in range(ATTEMPTS):
-        try:
-            response = client.put_item(**request)
-        except ClientError as error:
-            code = error.response.get("Error", {}).get("Code")
-            if code == "ConditionalCheckFailedException":
-                return False
-            if code not in THROTTLED or attempt == ATTEMPTS - 1:
-                raise
-            sleep(random.SystemRandom().uniform(0, BACKOFF_SECONDS * 2**attempt))
-            continue
-        sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
-        return True
-    raise AssertionError  # unreachable: the last attempt returns or raises
+    try:
+        response = retry_throttled(lambda: client.put_item(**request), sleep)
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            return False
+        raise
+    sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
+    return True
 
 
 def end(client: DynamoDBClient, table: str) -> None:

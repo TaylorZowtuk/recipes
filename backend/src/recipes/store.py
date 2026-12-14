@@ -235,7 +235,8 @@ class Store:
         return _from_item(CollectionMeta, self._get_bootstrapped(COLLECTION_KEY)).collection_version
 
     def sync_meta(self) -> tuple[int, bool]:
-        """The collection version and whether the table is Updating, in one consistent read."""
+        """The collection version and whether the table is Updating, in one BatchGet, each item
+        read consistently."""
         wanted: dict[str, KeysAndAttributesUnionTypeDef] = {
             self.table: {"Keys": [COLLECTION_KEY, UPDATING_KEY], "ConsistentRead": True}
         }
@@ -267,6 +268,17 @@ class Store:
 
     def end_updating(self) -> None:
         self.client.delete_item(TableName=self.table, Key=UPDATING_KEY)
+
+    def set_schema_version(self, from_: int, to: int) -> None:
+        """Move `META#schema` from `from_` to `to`; DynamoDB's ConditionalCheckFailedException if
+        it isn't at `from_`."""
+        self.client.update_item(
+            TableName=self.table,
+            Key=SCHEMA_KEY,
+            UpdateExpression="SET schema_version = :to",
+            ConditionExpression="schema_version = :from",
+            ExpressionAttributeValues={":to": {"N": str(to)}, ":from": {"N": str(from_)}},
+        )
 
     def _create_stack(self) -> None:
         settings = KitchenSettings(

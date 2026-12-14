@@ -215,8 +215,8 @@ backup-snapshot:
 	mkdir -p $$TF_PLUGIN_CACHE_DIR
 	scripts/backup-snapshot.sh '$(STACK)'
 
-# Only the backend's dependencies: `uv run --locked` in the script syncs them. The stack's
-# table_name output names the table.
+# Only the backend's runtime dependencies, no dev group: `uv run --locked --no-dev` in the script
+# syncs them. The stack's table_name output names the table.
 migrate migrate-end: export TF_PLUGIN_CACHE_DIR := $(XDG_CACHE_HOME)/terraform-plugins
 migrate migrate-end:
 	mkdir -p $$TF_PLUGIN_CACHE_DIR

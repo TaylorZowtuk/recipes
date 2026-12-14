@@ -29,5 +29,6 @@ Running it in CI ties the migration to the build that needs it, so no human has 
 ## Consequences
 
 - A big migration is slow: at 4 WCU, roughly a second per 4 KB item. The deploy job's timeout bounds one run, and the next run resumes.
+- A migration can overlap the nightly Backup Snapshot at 10:00 UTC. Both share the table's read units, so both slow down, backing off when throttled, but neither fails.
 - A future restore must not bring `META#updating` back from a Backup Snapshot taken while Updating, or must end the window afterwards.
 - The upgrade chain, `UPGRADES` in `migrate.py`, is kept forever, and the restore CLI will reuse its `upgrade()`.
