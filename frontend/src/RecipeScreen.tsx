@@ -101,6 +101,15 @@ function RecipePage() {
   // A Pending recipe has no Facts to estimate from.
   const nutrition = shown && swapped && !pending ? perServing(shown.original, swapped) : null;
   const kcal = nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal`;
+  // The last swap or swap back, read out with the kcal it gives, since neither moves focus.
+  const [lastSwap, setLastSwap] = useState<{ lineId: string; back: boolean } | null>(null);
+  const was = lastSwap && shown?.facts.ingredients[lastSwap.lineId]?.parse?.name;
+  const now = lastSwap && swapped?.ingredients[lastSwap.lineId]?.parse?.name;
+  const swapSaid =
+    lastSwap &&
+    [lastSwap.back ? `Swapped back to ${was}.` : `Swapped ${was} for ${now}.`, kcal && `${kcal} per serving`]
+      .filter(Boolean)
+      .join(" ");
   const cookOpener = useRef<HTMLButtonElement>(null);
 
   // Focus moves with Edit, since the control that had it is gone: entering it, to the form's
@@ -188,7 +197,10 @@ function RecipePage() {
                             onChange={(next) => {
                               // A swap is an index into the line's substitutes, which differ
                               // between the versions, so a new version starts with none.
-                              if ((next.version ?? "ours") !== version) setSwaps({});
+                              if ((next.version ?? "ours") !== version) {
+                                setSwaps({});
+                                setLastSwap(null);
+                              }
                               setChoices(next);
                             }}
                             pending={pending}
@@ -233,6 +245,9 @@ function RecipePage() {
         {gone && "This recipe is no longer in the Collection."}
         {missing && !edit.notice && "There’s no recipe at this address."}
       </p>
+      <p aria-live="polite" className="visually-hidden swap-announcement">
+        {swapSaid}
+      </p>
       {failed && (
         <LoadFailed
           what="The recipe"
@@ -273,11 +288,12 @@ function RecipePage() {
           }
           swaps={pending ? {} : swaps}
           swapped={swapped}
-          onSwap={(lineId, index) =>
+          onSwap={(lineId, index) => {
             setSwaps(({ [lineId]: _, ...rest }) =>
               index === null ? rest : { ...rest, [lineId]: index },
-            )
-          }
+            );
+            setLastSwap({ lineId, back: index === null });
+          }}
           nutrition={nutrition}
         />
       )}

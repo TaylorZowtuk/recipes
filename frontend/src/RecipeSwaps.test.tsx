@@ -302,6 +302,17 @@ describe("swaps", () => {
     expect(nutrition()[0]).toBe("Calories ≈ 250 kcal");
   });
 
+  it("announces a swap and a swap back, with the kcal", () => {
+    open();
+    const region = host.querySelector(".swap-announcement");
+    expect(region?.getAttribute("aria-live")).toBe("polite");
+    expect(region?.textContent).toBe("");
+    tap("Swap flour for rice flour");
+    expect(region?.textContent).toBe("Swapped flour for rice flour. ≈ 225 kcal per serving");
+    tap("Swap back to flour");
+    expect(region?.textContent).toBe("Swapped back to flour. ≈ 175 kcal per serving");
+  });
+
   it("resets on leaving the recipe", () => {
     open();
     tap("Swap flour for rice flour");
