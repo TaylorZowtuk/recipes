@@ -156,7 +156,7 @@ def _write(
     sleep: Callable[[float], None],
 ) -> bool:
     """Put the upgraded item if it is still at `old`, then sleep to keep to `write_units` per
-    second. False when it changed since the Scan, as when another run upgraded it first.
+    second. False when it was upgraded since the Scan, as by another run.
     """
     request: PutItemInputTypeDef = {
         "TableName": table,
