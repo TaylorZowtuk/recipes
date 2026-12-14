@@ -92,8 +92,15 @@ def test_measures_add_up_with_tbsp_and_cup_in_teaspoons(lines: list[str], teaspo
     assert blend.default_batch == BatchSize(quantity=teaspoons, unit="tsp")
 
 
-def test_a_blend_mixing_measures_and_parts_has_no_default_batch() -> None:
-    [blend] = read_sheet(column("Test Blend", "1 tsp a", "2 parts b", "5 g c")).blends
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["1 tsp a", "2 parts b", "5 g c"],
+        ["1 fl a", "1 tsp b"],  # a bare fl is no measure, so it's counted as parts
+    ],
+)
+def test_a_blend_mixing_measures_and_parts_has_no_default_batch(lines: list[str]) -> None:
+    [blend] = read_sheet(column("Test Blend", *lines)).blends
 
     assert (blend.ratio_basis, blend.default_batch) == ("volume", None)
 

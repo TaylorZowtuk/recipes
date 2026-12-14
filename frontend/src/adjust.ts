@@ -288,7 +288,9 @@ function parts(line: Line, portion: number): string {
   const parse = line.parse;
   if (!parse?.quantity) return parse?.unit ?? "";
   const q: Range = [parse.quantity.low * portion, parse.quantity.high * portion];
-  return fractions(q, parse.unit ?? counted("part", q[1]));
+  // Only "part" is counted: counted() would turn a measure like "Tbsp" into "Tbsps".
+  const unit = parse.unit ?? "part";
+  return fractions(q, /^parts?$/i.test(unit) ? counted(unit, q[1]) : unit);
 }
 
 // A step's temperature as written when it's already in the unit system's scale (an F scale is

@@ -414,6 +414,18 @@ describe("a Ratio Recipe's parts", () => {
     expect(amountOf(line(250, "g", "mass"), parts("us", 2))).toBe("250 g");
   });
 
+  it("counts a step's portion of a line in parts, leaving a measure's unit as written", () => {
+    const twoParts = line(2, "parts", null);
+    expect(lineView(twoParts, parts("written"), undefined, 0.5).amount).toBe("1 part");
+    expect(lineView(twoParts, parts("written"), undefined, 1).amount).toBe("2 parts");
+    expect(lineView(line(1, "Tbsp", "volume"), parts("written"), undefined, 1).amount).toBe(
+      "1 Tbsp",
+    );
+    expect(lineView(line(2, "Tbsp", "volume"), parts("written"), undefined, 1).amount).toBe(
+      "2 Tbsp",
+    );
+  });
+
   it("shows a step's portion of a line in parts", () => {
     expect(lineView(line(3, null, null), parts("written"), undefined, 0.5).amount).toBe("1½ parts");
   });
