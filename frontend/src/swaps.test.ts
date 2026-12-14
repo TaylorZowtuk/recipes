@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AS_WRITTEN, lineView } from "./adjust";
 import { perServing } from "./nutrition";
-import { flour, nutrients, servings } from "./nutrition.fixtures";
+import { flour, nutrients, riceFlour, servings, substitutions } from "./nutrition.fixtures";
 import { effective } from "./ourVersion";
 import { stepText } from "./stepText";
 import { applySwaps } from "./swaps";
@@ -32,6 +32,23 @@ describe("applySwaps", () => {
     const { facts } = effective(servings(2), "ours");
     facts.ingredients.a!.parse!.short_name = "flour";
     expect(applySwaps(facts, { a: 0 }).ingredients.a?.parse?.short_name).toBeNull();
+  });
+
+  it("leaves a line with no conversion and no amount Not counted when swapped", () => {
+    const recipe = servings(2);
+    recipe.facts.ingredients.c!.substitutions = {
+      ...substitutions(true),
+      items: [{ ...riceFlour, wording: "celery salt" }],
+    };
+    const { original, facts } = effective(recipe, "ours");
+    const line = applySwaps(facts, { c: 0 }).ingredients.c!;
+    expect(line.parse?.name).toBe("celery salt");
+    expect(line.parse?.quantity).toBeNull();
+    expect(line.conversion).toBeNull();
+    expect(perServing(original, applySwaps(facts, { c: 0 }))?.notCounted).toEqual([
+      "celery salt",
+      "milk",
+    ]);
   });
 
   it("ignores an unconfirmed substitution, a stale index and a line with none", () => {
