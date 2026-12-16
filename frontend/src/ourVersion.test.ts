@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AS_WRITTEN } from "./adjust";
+import { AS_WRITTEN, PARTS } from "./adjust";
 import type { Recipe } from "./api/client";
 import { effective, lineNote, stepNote } from "./ourVersion";
 import { recipe as awaitingReview, parse } from "./review.fixtures";
@@ -186,6 +186,29 @@ describe("lineNote", () => {
       facts: { ingredients: { i4: facts("salt", 1, "tsp") }, steps: {}, difficulty: null },
     });
     expect(shown(recipe, "i4")).toBe("was salt");
+  });
+
+  it("says a Ratio Recipe's old amount in parts when the choices ask for parts", () => {
+    const base = ours();
+    const recipe = {
+      ...base,
+      facts: {
+        ...base.facts,
+        ingredients: { ...base.facts.ingredients, i4: facts("cardamom", 0.125, null) },
+      },
+      our_version: {
+        ...base.our_version!,
+        ingredients: {
+          ...base.our_version!.ingredients,
+          edit: { i4: { text: ".25 cardamom", component: null } },
+        },
+        facts: {
+          ...base.our_version!.facts,
+          ingredients: { i4: facts("cardamom", 0.25, null) },
+        },
+      },
+    };
+    expect(shown(recipe, "i4", { ...AS_WRITTEN, amounts: PARTS })).toBe("was ⅛ part");
   });
 
   it("says an added line was added, and nothing for an unchanged one", () => {

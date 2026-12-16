@@ -907,6 +907,8 @@ RECIPES = [
                 "1/2 part cayenne",
             ),
             steps=_steps("Mix well and store in an airtight jar."),
+            amounts="ratio",
+            ratio_basis="volume",
         ),
         tags=["spice blend"],
         status="ready",

@@ -1,5 +1,7 @@
 # Only the service token saves a recipe as the bulk import, which queues what it can't read for the fallback
 
+Partly superseded by [The bulk import reads a spreadsheet Source's blends from its CSV export, each a Ratio Recipe with its ratio fields on the Original](2026-12-13-spreadsheet-source-and-ratio-recipes.md): a `spreadsheet` row is ingested, each blend in the sheet saved as a Ratio Recipe, rather than skipped.
+
 The bulk import is a local CLI, `python -m recipes.bulk_import <API base URL> <sources file, or - for stdin>` (`make bulk-import ARGS='<base URL> -' < sources.csv` from the host). It reads a CSV sources file with the header `kind,location,notes` and ingests each `website` row through the API with the service token. Any other kind is skipped, and `notes` is ignored. This settles what the [enrichment pipeline ADR](2026-09-26-enrichment-pipeline.md) and the [ingest fallback chain ADR](2026-11-05-ingest-fallback-chain.md) left open about the bulk import. Everything else in them stands.
 
 ## Who may set the Ingest Channel

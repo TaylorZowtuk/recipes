@@ -1,7 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AdjustButton } from "./AdjustSheet";
-import { type AdjustChoices, AS_WRITTEN, type LineView, lineView, type UnitChoice } from "./adjust";
+import {
+  type AdjustChoices,
+  AS_WRITTEN,
+  type LineView,
+  lineView,
+  PARTS,
+  type UnitChoice,
+} from "./adjust";
+import { formatAmount } from "./amount";
 import type { Collection, Factor, Original, ParseFact, Recipe, RecipeFacts } from "./api/client";
 import { CookButton, type Cooking, CookingMode } from "./CookingMode";
 import { useCollection, useRecipe } from "./collection";
@@ -84,11 +92,19 @@ function RecipePage() {
   const ready = card && recipe.state === "ready" ? recipe.value : undefined;
   // A Pending recipe has no Facts, so nothing on it scales or converts: it shows as written.
   const pending = recipe.state === "ready" && recipe.value.status === "pending";
+  // A Ratio Recipe's parts only become amounts with a Batch Size, so they never scale or convert
+  // either: only the version can change.
+  const ratio = recipe.state === "ready" && recipe.value.original.amounts === "ratio";
   // The Adjust choices live only here, on this device, so they go when the recipe does.
-  const [choices, setChoices] = useState<AdjustChoices>(() => ({
+  const [chosen, setChoices] = useState<AdjustChoices>(() => ({
     scale: linkedScale(search),
     units: "written",
   }));
+  const choices = ratio
+    ? { ...AS_WRITTEN, version: chosen.version, amounts: PARTS }
+    : pending
+      ? AS_WRITTEN
+      : chosen;
   // Cooking mode lives here, not in the hero, so it stays open on what it opened with while the
   // page can't show the recipe: a newer version that failed to load, or the card gone.
   const [cooking, setCooking] = useState<Cooking | null>(null);
@@ -211,11 +227,7 @@ function RecipePage() {
                             version={version}
                             opener={cookOpener}
                             onCook={() =>
-                              setCooking(
-                                pending
-                                  ? { recipe: ready, choices: AS_WRITTEN, swaps: {} }
-                                  : { recipe: ready, choices, swaps },
-                              )
+                              setCooking({ recipe: ready, choices, swaps: pending ? {} : swaps })
                             }
                           />
                           <EditorOnly>
@@ -282,7 +294,7 @@ function RecipePage() {
           recipe={recipe.value}
           collection={collection.value}
           newerLoading={!!recipe.newerLoading}
-          choices={pending ? AS_WRITTEN : choices}
+          choices={choices}
           onTap={(lineId, unit) =>
             setChoices((shown) => ({ ...shown, taps: { ...shown.taps, [lineId]: unit } }))
           }
@@ -474,14 +486,18 @@ function RecipeTabs({
             count: counts?.steps,
             panel: (
               <>
-                <Steps
-                  recipeId={recipe.id}
-                  original={shown.original}
-                  facts={swapped}
-                  review={review}
-                  choices={choices}
-                  ticks={ticks}
-                />
+                {shown.original.steps.length ? (
+                  <Steps
+                    recipeId={recipe.id}
+                    original={shown.original}
+                    facts={swapped}
+                    review={review}
+                    choices={choices}
+                    ticks={ticks}
+                  />
+                ) : (
+                  <p className="screen-note">This recipe has no steps.</p>
+                )}
                 {bar("steps")}
               </>
             ),
@@ -873,15 +889,21 @@ export function Steps({
   ));
 }
 
-// The Stated Times (an ISO duration humanized, other text as written) and the yield as written.
+// The Stated Times (an ISO duration humanized, other text as written) and the yield as written. A
+// Ratio Recipe's parts by volume or weight, and its default Batch Size when its Source gives one.
 export function Facts({ original }: { original: Original }) {
-  const { stated_times: times, yield: recipeYield } = original;
+  const { stated_times: times, yield: recipeYield, ratio_basis: basis, default_batch } = original;
   const time = (stated: { text: string } | null) => stated && statedTimeText(stated.text);
+  const batch =
+    default_batch &&
+    formatAmount({ low: default_batch.quantity, high: default_batch.quantity }, default_batch.unit);
   const facts = [
     ["Prep", time(times.prep)],
     ["Cook", time(times.cook)],
     ["Total", time(times.total)],
     ["Yield", recipeYield?.text],
+    ["Parts", basis && (basis === "mass" ? "by weight" : "by volume")],
+    ["Default batch", batch],
   ].filter((fact): fact is [string, string] => !!fact[1]);
   if (facts.length === 0) return null;
   return (

@@ -66,11 +66,15 @@ class WebsiteSource(Model):
     captured_at: datetime
 
 
+# A spreadsheet's id, as in a Google Sheets link's `/d/<id>/`, which keys its entries' guards.
+SheetId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=MAX_LABEL)]
+
+
 class SpreadsheetSource(Model):
     kind: Literal["spreadsheet"] = "spreadsheet"
     url: WebUrl
-    sheet_id: str
-    entry_name: str
+    sheet_id: SheetId
+    entry_name: Annotated[str, StringConstraints(min_length=1, max_length=MAX_LABEL)]
     captured_at: datetime
 
 
@@ -108,8 +112,17 @@ class StatedTimes(Model):
     total: StatedTime | None = None
 
 
+class BatchSize(Model):
+    """How much of a Ratio Recipe to make, e.g. 7 tsp."""
+
+    quantity: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    unit: Label
+
+
 class Original(Model):
-    """The recipe exactly as captured from its Source."""
+    """The recipe exactly as captured from its Source. A Ratio Recipe's amounts are parts, of
+    the volume or mass its `ratio_basis` says, with the Batch Size its Source gives, if any.
+    """
 
     # `yield` is a Python keyword, so the field has another name in code only.
     model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
@@ -124,6 +137,20 @@ class Original(Model):
         default=None, validation_alias="yield", serialization_alias="yield"
     )
     stated_times: StatedTimes = StatedTimes()
+    amounts: Literal["absolute", "ratio"] = "absolute"
+    ratio_basis: Literal["volume", "mass"] | None = None
+    default_batch: BatchSize | None = None
+
+    @model_validator(mode="after")
+    def _ratio_fields_only_on_a_ratio_recipe(self) -> Original:
+        if (self.amounts == "ratio") != (self.ratio_basis is not None):
+            msg = "A Ratio Recipe, and only one, has a ratio_basis"
+            raise ValueError(msg)
+        batch = self.default_batch
+        if batch and unit_kind(batch.unit) != self.ratio_basis:
+            msg = "A default_batch is a Ratio Recipe's, in a unit of its ratio_basis"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _fits_an_item(self) -> Original:

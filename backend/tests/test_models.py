@@ -170,3 +170,100 @@ def test_a_stored_card_without_a_flagged_count_still_loads() -> None:
     stored = card_for(RECIPES[0]).model_dump(mode="json", exclude={"needs_review": {"flagged"}})
 
     assert Card.model_validate(stored).needs_review.flagged == 0
+
+
+def blend(**fields: object) -> dict[str, object]:
+    """A synthetic Ratio Recipe's Original, as a spreadsheet Source captures it."""
+    return {
+        "title": "Pantry Grill Rub",
+        "extractor": "spreadsheet",
+        "ingredients": [{"id": "i1", "text": "2 parts paprika"}],
+        "steps": [],
+        "amounts": "ratio",
+        "ratio_basis": "volume",
+        **fields,
+    }
+
+
+def test_a_stored_original_without_its_amounts_loads_as_absolute() -> None:
+    stored = RECIPES[0].original.model_dump(
+        mode="json", exclude={"amounts", "ratio_basis", "default_batch"}
+    )
+
+    original = Original.model_validate(stored)
+
+    assert (original.amounts, original.ratio_basis, original.default_batch) == (
+        "absolute",
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"ratio_basis": "mass"},
+        {"default_batch": {"quantity": 7, "unit": "tsp"}},
+        {"default_batch": {"quantity": 0.5, "unit": "cup"}},
+        {"ratio_basis": "mass", "default_batch": {"quantity": 100, "unit": "g"}},
+    ],
+)
+def test_a_ratio_recipe_has_its_basis_and_may_have_a_default_batch(
+    fields: dict[str, object],
+) -> None:
+    original = Original.model_validate(blend(**fields))
+
+    assert original.amounts == "ratio"
+    assert original.ratio_basis == fields.get("ratio_basis", "volume")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"ratio_basis": None}, id="ratio without a basis"),
+        pytest.param({"amounts": "absolute"}, id="a basis without ratio"),
+        pytest.param(
+            {
+                "amounts": "absolute",
+                "ratio_basis": None,
+                "default_batch": {"quantity": 1, "unit": "tsp"},
+            },
+            id="a batch without ratio",
+        ),
+        pytest.param(
+            {"default_batch": {"quantity": 100, "unit": "g"}}, id="a mass batch by volume"
+        ),
+        pytest.param(
+            {"ratio_basis": "mass", "default_batch": {"quantity": 1, "unit": "tbsp"}},
+            id="a volume batch by mass",
+        ),
+        pytest.param({"default_batch": {"quantity": 2, "unit": "cloves"}}, id="a counted batch"),
+        pytest.param({"default_batch": {"quantity": 0, "unit": "tsp"}}, id="no batch"),
+        pytest.param({"default_batch": {"quantity": float("inf"), "unit": "tsp"}}, id="infinite"),
+        pytest.param({"ratio_basis": "count"}, id="an unknown basis"),
+    ],
+)
+def test_a_ratio_recipes_fields_out_of_place_are_refused(fields: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Original.model_validate(blend(**fields))
+
+
+@pytest.mark.parametrize(
+    ("sheet_id", "entry_name"),
+    [("", "Grill Rub"), ("sheet/1", "Grill Rub"), ("sheet", ""), ("sheet", "x" * 201)],
+)
+def test_a_spreadsheet_source_names_its_sheet_and_entry(sheet_id: str, entry_name: str) -> None:
+    with pytest.raises(ValidationError):
+        SpreadsheetSource(
+            url="https://docs.example.com/d/sheet",
+            sheet_id=sheet_id,
+            entry_name=entry_name,
+            captured_at=CAPTURED_AT,
+        )
+
+
+def test_the_seeds_spreadsheet_recipe_is_a_ratio_recipe() -> None:
+    spreadsheet = next(r for r in RECIPES if isinstance(r.source, SpreadsheetSource))
+
+    assert (spreadsheet.original.amounts, spreadsheet.original.ratio_basis) == ("ratio", "volume")

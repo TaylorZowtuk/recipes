@@ -50,6 +50,7 @@ from recipes.models import (
     Preview,
     QueuedIngest,
     QueuedIngestReason,
+    Source,
     Ulid,
     WebsiteSource,
 )
@@ -267,17 +268,18 @@ def stored_photos(base_url: str, send: Send, urls: list[str]) -> tuple[Image, ..
 
 
 def new_recipe(
-    source: WebsiteSource,
+    source: Source,
     original: Original,
     site_name: str | None = None,
     images: tuple[Image, ...] = (),
 ) -> dict[str, Any]:
     """What saving a captured recipe sends, here and in the bulk import. The first photo is its
-    preview, centred, as Add a recipe's default is.
+    preview, centred, as Add a recipe's default is. `site_name` names a website Source's site.
     """
-    source = source.model_copy(
-        update={"site_name": site_name or source.site_name, "captured_at": datetime.now(UTC)}
-    )
+    update: dict[str, object] = {"captured_at": datetime.now(UTC)}
+    if isinstance(source, WebsiteSource):
+        update["site_name"] = site_name or source.site_name
+    source = source.model_copy(update=update)
     preview = Preview(image_id=images[0].id, focal_x=0.5, focal_y=0.5) if images else None
     return {
         "source": source.model_dump(mode="json"),
