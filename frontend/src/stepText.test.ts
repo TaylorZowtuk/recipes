@@ -187,6 +187,17 @@ describe("stepText", () => {
     });
   });
 
+  it("shows a Ratio Recipe's portion of a line in parts, never scaled", () => {
+    const chili = parse({ quantity: { low: 3, high: 3 }, name: "chili powder" });
+    expect(
+      stepText(step, facts({ i1: chili }, halfTheGarlic(0.5)), {
+        scale: 2,
+        units: "metric",
+        amounts: { kind: "parts" },
+      })[1],
+    ).toEqual({ amount: "1½ parts", name: "chili powder" });
+  });
+
   it("shows the raw text of a step with no segments", () => {
     expect(stepText(step, facts({ i1: garlic }, stepFacts(null, { i1: 1 })), AS_WRITTEN)).toEqual([
       step.text,

@@ -145,3 +145,17 @@ test("a Pending recipe's Adjust is disabled, saying why, and ignores a link's sc
     "Scaling and units are ready once this recipe is enriched",
   );
 });
+
+test("a Ratio Recipe shows its parts as written, with no Adjust, even at a link's scale", async ({
+  page,
+}) => {
+  await page.goto("/recipes/01K7SEED000000000000000006/smoky-taco-seasoning?scale=2");
+  await expect(amount(line(page, "chili powder"))).toHaveText("3 parts");
+  await expect(amount(line(page, "cayenne"))).toHaveText("½ part");
+  await expect(adjust(page)).toHaveCount(0);
+  await page.getByRole("tab", { name: "About" }).click();
+  const parts = page.getByRole("tabpanel", { name: "About" }).locator(".facts div", {
+    has: page.locator("dt", { hasText: "Parts" }),
+  });
+  await expect(parts.locator("dd")).toHaveText("by volume");
+});

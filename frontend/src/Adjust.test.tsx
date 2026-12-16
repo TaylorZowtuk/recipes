@@ -127,6 +127,10 @@ function open(
   ourVersion: Recipe["our_version"] = null,
 ) {
   shown.recipe = { ...adjustRecipe(status), our_version: ourVersion };
+  mount(search, slug);
+}
+
+function mount(search = "", slug = "synthetic-test-beans") {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -446,5 +450,84 @@ describe("Our Version", () => {
     act(() => butter?.click());
     expect(host.querySelector("dialog[open] h2")?.textContent).toBe("1 tbsp butter");
     expect(lineOf("flour")?.querySelector(".review-item")).not.toBeNull();
+  });
+});
+
+// A Ratio Recipe by volume with a default batch and no steps: butter (i1) still weighs, flour (i3)
+// is in cups, chili powder (i5) in parts and cardamom (i6) a part implied.
+function ratioRecipe(ourVersion: Recipe["our_version"] = null): Recipe {
+  const r = adjustRecipe();
+  r.original = {
+    ...r.original,
+    ingredients: [
+      ...r.original.ingredients,
+      { id: "i5", text: "3 parts chili powder", component: null },
+      { id: "i6", text: ".125 cardamom", component: null },
+    ],
+    steps: [],
+    amounts: "ratio",
+    ratio_basis: "volume",
+    default_batch: { quantity: 7, unit: "tsp" },
+  };
+  r.facts.ingredients.i5 = ourFacts("chili powder", 3, "parts");
+  r.facts.ingredients.i6 = ourFacts("cardamom", 0.125, null);
+  r.facts.steps = {};
+  return { ...r, our_version: ourVersion };
+}
+const openRatio = (search = "", ourVersion: Recipe["our_version"] = null) => {
+  shown.recipe = ratioRecipe(ourVersion);
+  mount(search);
+};
+const OUR_RATIO: Recipe["our_version"] = {
+  ingredients: { edit: { i1: { text: "1 tbsp butter", component: null } }, remove: [], add: [] },
+  steps: { edit: {}, remove: [], add: [] },
+  facts: { ingredients: { i1: ourFacts("butter", 1, "tbsp") }, steps: {}, difficulty: null },
+  note: null,
+  edited_at: "2026-11-02T00:00:00Z",
+};
+
+describe("a Ratio Recipe", () => {
+  it("shows its parts as written, never scaled, converted or tappable", () => {
+    openRatio("?scale=2");
+    expect(amount("butter")).toBe("2 tbsp");
+    expect(amount("flour")).toBe("2 cups");
+    expect(amount("chili powder")).toBe("3 parts");
+    expect(amount("cardamom")).toBe("⅛ part");
+    expect(host.querySelector(".ingredient-tap")).toBeNull();
+  });
+
+  it("has no Adjust or Cook without Our Version, and says it has no steps", () => {
+    openRatio();
+    expect(() => button(/^Adjust/)).toThrow();
+    expect(() => button(/^(Cook|Resume)$/)).toThrow();
+    tab("Steps");
+    expect(host.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toBe(
+      "This recipe has no steps.",
+    );
+  });
+
+  it("offers only the version in Adjust, and claims no scale", () => {
+    openRatio("?scale=2", OUR_RATIO);
+    expect(button(/^Adjust/).textContent).toBe("Adjust");
+    expect(amount("butter")).toBe("1 tbsp");
+    tap(/^Adjust/);
+    expect(() => button("2×")).toThrow();
+    expect(() => button("Metric")).toThrow();
+    tap("Original");
+    expect(amount("butter")).toBe("2 tbsp");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · Original");
+  });
+
+  it("shows its ratio basis and default batch in About", () => {
+    openRatio();
+    tab("About");
+    const facts = [...host.querySelectorAll(".facts div")].map((fact) => [
+      fact.querySelector("dt")?.textContent,
+      fact.querySelector("dd")?.textContent,
+    ]);
+    expect(facts).toEqual([
+      ["Parts", "by volume"],
+      ["Default batch", "7 tsp"],
+    ]);
   });
 });

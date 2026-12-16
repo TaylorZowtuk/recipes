@@ -58,6 +58,7 @@ from recipes.ingest import (
     PageNotFound,
     PoliteFetcher,
     TooLarge,
+    dedupe_key,
     parse,
     website_dedupe_key,
 )
@@ -105,6 +106,7 @@ from recipes.models import (
     Recipe,
     RecipeFacts,
     ScaleAmount,
+    Source,
     StepFacts,
     StoreCategory,
     Substitution,
@@ -250,11 +252,12 @@ Tags = Annotated[list[Annotated[str, StringConstraints(max_length=100)]], Field(
 
 
 class NewRecipe(BaseModel):
-    """A recipe to add from a website: what ingest captured, plus the editor's own fields. Each
-    of its images was stored by POST /api/images, and its preview shows one of them.
+    """A recipe to add from its Source, a website's or a spreadsheet entry's: what ingest
+    captured, plus the editor's own fields. Each of its images was stored by POST /api/images, and
+    its preview shows one of them.
     """
 
-    source: WebsiteSource
+    source: Source
     original: Original
     difficulty: Difficulty | None = None
     tags: Tags = []
@@ -850,7 +853,10 @@ def get_backup_links(backups: BackupsDep, after: str | None = None) -> BackupLin
     dependencies=EDITORS_ONLY,
     responses={
         **DUPLICATE,
-        403: {"description": "Not an editor, or the bulk import without the service token"},
+        403: {
+            "description": "Not an editor, or the bulk import or a spreadsheet Source without "
+            "the service token"
+        },
         422: {"description": "Not a valid recipe, or an image isn't stored"},
     },
 )
@@ -858,11 +864,19 @@ def post_recipe(
     body: NewRecipe, editor: EditorDep, store: StoreDep, images: ImagesDep
 ) -> Recipe | Response:
     """Add the recipe an editor reviewed, Pending enrichment, with its card and Source guard.
-    Only the service token, which the bulk import CLI sends, may save it as the bulk import.
+    Only the service token, which the bulk import CLI sends, may save it as the bulk import or
+    save a spreadsheet Source.
     """
     if body.ingest_channel == "bulk_import" and editor.name != SERVICE_TOKEN_EDITOR:
         raise HTTPException(403, "Only the bulk import CLI can save a recipe as the bulk import")
-    key = _dedupe_key(body.source.url)
+    # A spreadsheet Source's link can be any page: an editor could save a website already in the
+    # Collection under a sheet's key, past the website Source Guard, or claim a blend's key.
+    if body.source.kind == "spreadsheet" and editor.name != SERVICE_TOKEN_EDITOR:
+        raise HTTPException(403, "Only the bulk import CLI can save a spreadsheet Source")
+    try:
+        key = dedupe_key(body.source)
+    except InvalidUrl:
+        raise HTTPException(422, "That isn't a website's address") from None
     recipe = _new_recipe(body, key, store, images)
     try:
         return store.add_recipe(recipe)
@@ -2019,6 +2033,8 @@ def post_queued_ingest_recipe(
     # The fallback finishes an Add a recipe, so its recipe is never the bulk import's.
     if body.ingest_channel != "add_a_recipe":
         raise HTTPException(422, "A Queued Ingest's recipe is always Add a recipe's")
+    if not isinstance(body.source, WebsiteSource):
+        raise HTTPException(422, "A Queued Ingest's Source is always a website")
     queued = _queued_ingest(store, ingest_id)
     key = _dedupe_key(body.source.url)
     if key != queued.dedupe_key:
