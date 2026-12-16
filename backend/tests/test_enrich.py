@@ -611,7 +611,10 @@ def test_a_wording_an_editor_confirmed_is_used_and_not_learned_again(
         schema_version=SCHEMA_VERSION,
     )
     confirmed = Wording(
-        wording="glimmer oil", canonical_id=glimmer.id, confirmed=True, schema_version=1
+        wording="glimmer oil",
+        canonical_id=glimmer.id,
+        confirmed=True,
+        schema_version=SCHEMA_VERSION,
     )
     api_store.enrich_recipe(add(api_store, "Ready Stew", status="ready"), [glimmer], [confirmed])
     recipe = add(api_store, "Garlic Tofu")
@@ -868,7 +871,10 @@ def test_apply_prints_each_written_recipes_enrichment_issues_under_its_line(
         schema_version=SCHEMA_VERSION,
     )
     confirmed = Wording(
-        wording="glimmer oil", canonical_id=glimmer.id, confirmed=True, schema_version=1
+        wording="glimmer oil",
+        canonical_id=glimmer.id,
+        confirmed=True,
+        schema_version=SCHEMA_VERSION,
     )
     api_store.enrich_recipe(add(api_store, "Ready Stew", status="ready"), [glimmer], [confirmed])
     add(api_store, "Garlic Tofu")

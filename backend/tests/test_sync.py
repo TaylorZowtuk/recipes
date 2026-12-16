@@ -4,6 +4,7 @@ import pytest
 from conftest import EDITOR
 from fastapi.testclient import TestClient
 
+from recipes.models import SCHEMA_VERSION
 from recipes.seed import RECIPES
 from recipes.store import week_key
 
@@ -26,7 +27,7 @@ def test_sync_reports_the_collection_and_schema_versions(client: TestClient, sto
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {
         "collection_version": store.collection_version(),
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "read_only": None,
         "weeks": None,
     }

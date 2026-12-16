@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from recipes.api import create_app
 from recipes.auth import SESSION_COOKIE, Auth, AuthSettings
 from recipes.groq import GROQ_MODEL, GROQ_URL, Groq
-from recipes.models import KitchenSettings, StoreCategory
+from recipes.models import SCHEMA_VERSION, KitchenSettings, StoreCategory
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -135,7 +135,7 @@ def test_with_no_store_categories_groq_isnt_asked(
     suggesting: Callable[..., Any], api_store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     groq = StubGroq("household")
-    empty = KitchenSettings(schema_version=1, version=1, store_categories=[])
+    empty = KitchenSettings(schema_version=SCHEMA_VERSION, version=1, store_categories=[])
     with suggesting(groq) as client:
         monkeypatch.setattr(api_store, "kitchen_settings", lambda: empty)
         response = ask(client)

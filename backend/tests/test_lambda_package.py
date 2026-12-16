@@ -19,6 +19,7 @@ import pytest
 from moto.server import ThreadedMotoServer
 
 from recipes import fdc
+from recipes.models import SCHEMA_VERSION
 from recipes.store import create_table
 
 if TYPE_CHECKING:
@@ -97,7 +98,7 @@ def test_run_sh_serves_the_api_on_port_with_the_stack_variables_set(
                 assert time.monotonic() < deadline, "run.sh never started listening"
                 time.sleep(0.1)
         assert status == 200
-        assert b'"schema_version":1' in body
+        assert f'"schema_version":{SCHEMA_VERSION}'.encode() in body
         assert b'"collection_version":1' in body, "the lifespan should bootstrap the empty table"
     finally:
         server.terminate()

@@ -63,6 +63,7 @@ from recipes.ingest import (
     website_dedupe_key,
 )
 from recipes.models import (
+    BATCH_UNITS,
     MAX_EXTRA_TEXT,
     MAX_FAVORITE_SITES,
     MAX_LABEL,
@@ -72,6 +73,7 @@ from recipes.models import (
     OUR_VERSION,
     PORTION_TOLERANCE,
     SCHEMA_VERSION,
+    BatchAmount,
     CanonicalIngredient,
     Card,
     ConversionFact,
@@ -343,6 +345,7 @@ class PlaceEntry(BaseModel):
     op: Literal["place"]
     day: Annotated[int, Field(ge=0, le=6)]
     recipe_id: Ulid
+    # Sent or not, never null. With none, the recipe's default batch if it has one, else scale 1.
     # A factory, not a default, so the schema leaves it optional for clients that send none.
     amount: Annotated[
         EntryAmount, Field(default_factory=lambda: ScaleAmount(kind="scale", factor=1))
@@ -1399,11 +1402,16 @@ def patch_week_plan(
         match operation:
             case PlaceEntry():
                 recipe = _recipe(store, operation.recipe_id)
+                amount = (
+                    operation.amount
+                    if "amount" in operation.model_fields_set
+                    else _default_amount(recipe)
+                )
                 entry = WeekPlanEntry(
                     entry_id=new_ulid(),
                     recipe_id=recipe.id,
                     recipe_title=recipe.original.title,
-                    amount=operation.amount,
+                    amount=_checked_amount(recipe, amount),
                 )
                 days[operation.day].append(entry)
             case RemoveEntry():
@@ -1411,8 +1419,42 @@ def patch_week_plan(
                 del day[index]
             case SetAmount():
                 day, index = _entry_at(days, operation.entry_id)
-                day[index] = day[index].model_copy(update={"amount": operation.amount})
+                # A deleted recipe's entry stays, and takes only a scale.
+                recipe = store.get_recipe(day[index].recipe_id)
+                amount = _checked_amount(recipe, operation.amount)
+                day[index] = day[index].model_copy(update={"amount": amount})
     return store.save_week_plan(plan.model_copy(update={"days": days}))
+
+
+def _checked_amount(recipe: Recipe | None, amount: EntryAmount) -> EntryAmount:
+    """The amount, if the recipe takes it: any recipe a scale, and only a Ratio Recipe a Batch Size,
+    in a unit of its ratio_basis.
+    """
+    if not isinstance(amount, BatchAmount):
+        return amount
+    basis = recipe.original.ratio_basis if recipe else None
+    if basis is None:
+        raise HTTPException(422, "Only a Ratio Recipe has a Batch Size", headers=NO_STORE)
+    if amount.unit not in BATCH_UNITS[basis]:
+        msg = f"A Batch Size by {basis} is in one of {', '.join(BATCH_UNITS[basis])}"
+        raise HTTPException(422, msg, headers=NO_STORE)
+    return amount
+
+
+def _default_amount(recipe: Recipe) -> EntryAmount:
+    """A Ratio Recipe's default batch, in a unit an entry takes, else scale 1."""
+    batch, basis = recipe.original.default_batch, recipe.original.ratio_basis
+    if batch is None or basis is None:
+        return ScaleAmount(kind="scale", factor=1)
+    spelled = batch.unit.strip().lower()
+    for unit in BATCH_UNITS[basis]:
+        if unit == spelled:
+            return BatchAmount(kind="batch", quantity=batch.quantity, unit=unit)
+    # The basis's first unit, tsp or g, to 3 places, as the spreadsheet writes a default batch.
+    unit = BATCH_UNITS[basis][0]
+    pint_unit = {"fl oz": "floz", "fl": "floz", "cm3": "cc"}.get(spelled, spelled)
+    quantity = cast("float", fdc.unit_registry().Quantity(batch.quantity, pint_unit).m_as(unit))
+    return BatchAmount(kind="batch", quantity=round(quantity, 3), unit=unit)
 
 
 @router.post(

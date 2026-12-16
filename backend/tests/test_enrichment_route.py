@@ -12,6 +12,7 @@ from recipes.ingest import BROWSER_EXTRACTOR, EXTRACTOR, LLM_EXTRACTOR, PASTED_E
 from recipes.models import (
     MAX_LABEL,
     MAX_RECIPE_BYTES,
+    SCHEMA_VERSION,
     CanonicalIngredient,
     Enrichment,
     EnrichmentIssue,
@@ -257,7 +258,7 @@ BEEF = {
     "family": "beef",
     "store_category_id": "meat",
     "version": 1,
-    "schema_version": 1,
+    "schema_version": SCHEMA_VERSION,
 }
 LLM = {"provenance": "llm", "confidence": 0.8, "estimated": False}
 MATCHED = {
@@ -297,7 +298,9 @@ def enrich_matched(editor_client: TestClient, recipe_id: str, **fields: object) 
         "facts": MATCHED,
         "issues": [issue(1)],
         "canonical_ingredients": [BEEF],
-        "wordings": [{"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": 1}],
+        "wordings": [
+            {"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": SCHEMA_VERSION}
+        ],
         **fields,
     }
     return editor_client.put(f"/api/recipes/{recipe_id}/enrichment", json=body, headers=EDITOR)
@@ -330,7 +333,7 @@ def test_a_match_writes_its_new_canonical_ingredient_and_wording_with_the_recipe
             "wording": "stewing beef",
             "canonical_id": BEEF_ID,
             "confirmed": False,
-            "schema_version": 1,
+            "schema_version": SCHEMA_VERSION,
         }
     ]
 
@@ -372,7 +375,15 @@ def assert_nothing_written(editor_client: TestClient, recipe: Recipe) -> None:
     [
         {"canonical_ingredients": []},
         {"canonical_ingredients": [{**BEEF, "store_category_id": "no-such-category"}]},
-        {"wordings": [{"wording": "stewing beef", "canonical_id": CHUCK_ID, "schema_version": 1}]},
+        {
+            "wordings": [
+                {
+                    "wording": "stewing beef",
+                    "canonical_id": CHUCK_ID,
+                    "schema_version": SCHEMA_VERSION,
+                }
+            ]
+        },
     ],
     ids=["unknown match", "unknown store category", "wording for an unknown canonical"],
 )
@@ -393,7 +404,7 @@ def test_a_confirmed_wording_is_never_overwritten(
     other = add(api_store, READY, status="pending")
     chuck = CanonicalIngredient.model_validate({**BEEF, "id": CHUCK_ID, "name": "chuck"})
     confirmed = Wording(
-        wording="stewing beef", canonical_id=CHUCK_ID, confirmed=True, schema_version=1
+        wording="stewing beef", canonical_id=CHUCK_ID, confirmed=True, schema_version=SCHEMA_VERSION
     )
     api_store.enrich_recipe(other, [chuck], [confirmed])
     recipe = add(api_store)
@@ -420,7 +431,13 @@ def test_an_unconfirmed_wording_is_learned_again(
         editor_client,
         second.id,
         canonical_ingredients=[chuck],
-        wordings=[{"wording": "Stewing  Beef.", "canonical_id": chuck["id"], "schema_version": 1}],
+        wordings=[
+            {
+                "wording": "Stewing  Beef.",
+                "canonical_id": chuck["id"],
+                "schema_version": SCHEMA_VERSION,
+            }
+        ],
     )
 
     assert response.status_code == 200
@@ -439,7 +456,9 @@ def test_a_canonical_ingredient_that_exists_is_not_created_again(
         editor_client,
         second.id,
         canonical_ingredients=[{**BEEF, "name": "beef"}],
-        wordings=[{"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": 1}],
+        wordings=[
+            {"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": SCHEMA_VERSION}
+        ],
     )
 
     assert response.status_code == 409
@@ -459,7 +478,7 @@ def test_a_canonical_ingredient_that_exists_is_not_created_again(
                     "wording": "stewing beef",
                     "canonical_id": BEEF_ID,
                     "confirmed": True,
-                    "schema_version": 1,
+                    "schema_version": SCHEMA_VERSION,
                 }
             ]
         },
@@ -497,7 +516,7 @@ def test_an_enrichment_learning_more_than_a_transaction_holds_is_refused(
     editor_client: TestClient, api_store: Store
 ) -> None:
     recipe = add(api_store)
-    wording = {"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": 1}
+    wording = {"wording": "stewing beef", "canonical_id": BEEF_ID, "schema_version": SCHEMA_VERSION}
     news = [{**BEEF, "id": f"01K7Q00000000000000000{n:04d}"} for n in range(MAX_LEARNED)]
 
     response = enrich_matched(
@@ -540,8 +559,16 @@ def test_an_enrichment_too_big_for_one_item_is_refused(
 @pytest.mark.parametrize(
     "fields",
     [
-        {"wordings": [{"wording": "salt", "canonical_id": BEEF_ID, "schema_version": 1}]},
-        {"wordings": [{"wording": "cubed", "canonical_id": BEEF_ID, "schema_version": 1}]},
+        {
+            "wordings": [
+                {"wording": "salt", "canonical_id": BEEF_ID, "schema_version": SCHEMA_VERSION}
+            ]
+        },
+        {
+            "wordings": [
+                {"wording": "cubed", "canonical_id": BEEF_ID, "schema_version": SCHEMA_VERSION}
+            ]
+        },
         {"issues": [issue(1, "resolved")]},
         {"issues": [{**issue(1), "confirm_batch": "batch-1"}]},
         {"issues": [{**issue(1), "settles_on_confirm": True}]},
@@ -1316,7 +1343,11 @@ def test_a_dry_run_returns_the_reenriched_recipe_and_writes_nothing(
 ) -> None:
     before = reviewed(editor_client, api_store, "i1.parse")
     collection = bundle(editor_client)
-    wording = {"wording": "flat-leaf parsley", "canonical_id": CHUCK_ID, "schema_version": 1}
+    wording = {
+        "wording": "flat-leaf parsley",
+        "canonical_id": CHUCK_ID,
+        "schema_version": SCHEMA_VERSION,
+    }
     new = {**BEEF, "id": "01K7Q0000000000000000000C3", "name": "parsley"}
 
     response = reenrich(

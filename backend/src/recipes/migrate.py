@@ -34,7 +34,11 @@ type Upgrade = Callable[[dict[str, Any]], dict[str, Any]]
 # The upgrade chain: UPGRADES[n] takes one item, as a plain deserialized dict, from version n to
 # n + 1. To change the schema, bump SCHEMA_VERSION and add UPGRADES[SCHEMA_VERSION - 1]. Never
 # remove a step: restoring an old Backup Snapshot upgrades its items through the whole chain.
-UPGRADES: dict[int, Upgrade] = {}
+UPGRADES: dict[int, Upgrade] = {
+    # 1 to 2: a Week Plan entry's amount may be a Batch Size. Nothing stored changes, but a client
+    # at 1 reads every entry as a scale, so the bump makes it reload.
+    1: lambda item: item,
+}
 
 # The API Lambda's timeout (infra/modules/api's `timeout`): no write the API started before the
 # Updating window opened can land later than this. The drain waits it out, plus a margin.

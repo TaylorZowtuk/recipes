@@ -19,7 +19,7 @@ from pydantic import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # A ULID in Crockford base32. The first character is at most 7, since the timestamp is 48 bits.
 Ulid = Annotated[str, StringConstraints(pattern=r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")]
@@ -1156,8 +1156,24 @@ class ScaleAmount(Model):
     factor: ScaleFactor
 
 
-# How much of a recipe an entry makes.
-EntryAmount = Annotated[ScaleAmount, Field(discriminator="kind")]
+# The units a Week Plan entry's Batch Size is in, for each ratio_basis.
+BatchUnit = Literal["tsp", "tbsp", "cup", "ml", "l", "g", "kg", "oz", "lb"]
+BATCH_UNITS: dict[Literal["volume", "mass"], tuple[BatchUnit, ...]] = {
+    "volume": ("tsp", "tbsp", "cup", "ml", "l"),
+    "mass": ("g", "kg", "oz", "lb"),
+}
+
+
+class BatchAmount(Model):
+    """A Ratio Recipe's Batch Size, in a unit of its ratio_basis."""
+
+    kind: Literal["batch"]
+    quantity: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+    unit: BatchUnit
+
+
+# How much of a recipe an entry makes: a scale, or a Batch Size for a Ratio Recipe.
+EntryAmount = Annotated[ScaleAmount | BatchAmount, Field(discriminator="kind")]
 
 
 class WeekPlanEntry(Model):

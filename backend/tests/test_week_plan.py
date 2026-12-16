@@ -6,7 +6,7 @@ import pytest
 from boto3.dynamodb.types import TypeSerializer
 from conftest import EDITOR
 
-from recipes.models import SCHEMA_VERSION, CanonicalIngredient, GroceryExtra
+from recipes.models import SCHEMA_VERSION, BatchSize, CanonicalIngredient, GroceryExtra
 from recipes.seed import RECIPES
 from recipes.store import Store, VersionConflict, canonical_key, week_key
 
@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 MONDAY = "2026-11-02"
 MISSING_ID = "01K7ZZZZZZZZZZZZZZZZZZZZZZ"
 ROAST, NOODLES = RECIPES[0], RECIPES[1]
+# A Ratio Recipe by volume with no default batch.
+TACO = next(recipe for recipe in RECIPES if recipe.original.amounts == "ratio")
 
 
 def place(recipe: Recipe, day: int = 0, **fields: object) -> dict[str, Any]:
@@ -36,8 +38,21 @@ def scale(factor: object) -> dict[str, Any]:
     return {"kind": "scale", "factor": factor}
 
 
+def batch(quantity: object, unit: object) -> dict[str, Any]:
+    return {"kind": "batch", "quantity": quantity, "unit": unit}
+
+
 def set_amount(entry_id: str, factor: object) -> dict[str, Any]:
     return {"op": "set_amount", "entry_id": entry_id, "amount": scale(factor)}
+
+
+def set_to(entry_id: str, amount: dict[str, Any]) -> dict[str, Any]:
+    return {"op": "set_amount", "entry_id": entry_id, "amount": amount}
+
+
+def ratio(**original: object) -> Recipe:
+    """The Ratio Recipe with its Original changed, e.g. to weigh it or give it a default batch."""
+    return TACO.model_copy(update={"original": TACO.original.model_copy(update=original)})
 
 
 def patch(
@@ -90,7 +105,7 @@ def test_a_week_with_no_plan_reads_as_empty_at_version_0_and_stays_unwritten(
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "week_start": MONDAY,
         "days": [[], [], [], [], [], [], []],
         "grocery_ticks": [],
@@ -157,7 +172,7 @@ def test_a_new_plan_is_stored_without_grocery_ticks(
     item = stored_item(store)
     assert item is not None
     assert item["PK"] == {"S": f"WEEK#{MONDAY}"}
-    assert item["schema_version"] == {"N": "1"}
+    assert item["schema_version"] == {"N": str(SCHEMA_VERSION)}
     assert item["version"] == {"N": "1"}
     assert "grocery_ticks" not in item
     assert "grocery_extras" not in item
@@ -454,6 +469,133 @@ def test_a_factor_off_the_steps_is_refused(
     assert patch(editor_client, set_amount(entry["entry_id"], factor), version=1).status_code == 422
 
 
+# Batch Sizes
+
+
+def test_a_ratio_recipe_placed_with_no_amount_starts_at_its_default_batch(
+    editor_client: TestClient, store: Store
+) -> None:
+    taco = store.add_recipe(ratio(default_batch=BatchSize(quantity=9.25, unit="tsp")))
+
+    plan = planned(editor_client, place(taco))
+
+    assert plan["days"][0][0]["amount"] == batch(9.25, "tsp")
+    read = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
+    assert read["days"][0][0]["amount"] == batch(9.25, "tsp")
+
+
+def test_a_default_batch_in_an_unlisted_unit_starts_in_a_listed_one(
+    editor_client: TestClient, store: Store
+) -> None:
+    taco = store.add_recipe(ratio(default_batch=BatchSize(quantity=2, unit="teaspoons")))
+
+    plan = planned(editor_client, place(taco))
+
+    assert plan["days"][0][0]["amount"] == batch(2, "tsp")
+
+
+def test_a_ratio_recipe_without_a_default_batch_is_placed_at_scale_1(
+    editor_client: TestClient, store: Store
+) -> None:
+    taco = store.add_recipe(TACO)
+
+    plan = planned(editor_client, place(taco))
+
+    assert plan["days"][0][0]["amount"] == scale(1)
+
+
+@pytest.mark.parametrize(
+    ("basis", "amount"),
+    [
+        ("volume", batch(3, "tbsp")),
+        ("volume", batch(0.5, "cup")),
+        ("mass", batch(100, "g")),
+        ("mass", batch(2, "oz")),
+        ("volume", scale(2)),
+    ],
+)
+def test_a_ratio_recipe_is_placed_at_a_batch_of_its_basis_or_a_scale(
+    editor_client: TestClient, store: Store, basis: str, amount: dict[str, Any]
+) -> None:
+    taco = store.add_recipe(ratio(ratio_basis=basis))
+
+    plan = planned(editor_client, place(taco, amount=amount))
+
+    assert plan["days"][0][0]["amount"] == amount
+    read = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
+    assert read["days"][0][0]["amount"] == amount
+
+
+@pytest.mark.parametrize(
+    ("basis", "amount"),
+    [
+        ("volume", batch(100, "g")),
+        ("mass", batch(1, "cup")),
+        ("volume", batch(1, "pinch")),
+        ("volume", batch(1, "teaspoons")),
+        ("volume", batch(0, "tsp")),
+        ("volume", batch(-1, "tsp")),
+        ("volume", batch("1", "tsp")),
+    ],
+)
+def test_a_batch_off_the_recipes_basis_or_units_is_refused(
+    editor_client: TestClient, store: Store, basis: str, amount: dict[str, Any]
+) -> None:
+    taco = store.add_recipe(ratio(ratio_basis=basis))
+
+    placing = patch(editor_client, place(taco, amount=amount))
+    assert placing.status_code == 422
+    assert placing.headers["cache-control"] == "no-store"
+    assert stored_item(store) is None
+
+    (entry,) = planned(editor_client, place(taco))["days"][0]
+    response = patch(editor_client, set_to(entry["entry_id"], amount), version=1)
+    assert response.status_code == 422
+    item = stored_item(store)
+    assert item is not None
+    assert item["version"] == {"N": "1"}
+
+
+def test_an_absolute_recipe_takes_no_batch(editor_client: TestClient, store: Store) -> None:
+    roast = store.add_recipe(ROAST)
+
+    placing = patch(editor_client, place(roast, amount=batch(1, "cup")))
+    assert placing.status_code == 422
+    assert placing.headers["cache-control"] == "no-store"
+    assert stored_item(store) is None
+
+    (entry,) = planned(editor_client, place(roast))["days"][0]
+    response = patch(editor_client, set_to(entry["entry_id"], batch(1, "cup")), version=1)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("amount", [batch(2, "tbsp"), batch(1, "l"), scale(0.5)])
+def test_a_ratio_entry_can_be_re_amounted_to_a_batch_or_a_scale(
+    editor_client: TestClient, store: Store, amount: dict[str, Any]
+) -> None:
+    taco = store.add_recipe(ratio(default_batch=BatchSize(quantity=7, unit="tsp")))
+    (entry,) = planned(editor_client, place(taco))["days"][0]
+
+    response = patch(editor_client, set_to(entry["entry_id"], amount), version=1)
+
+    assert response.status_code == 200
+    assert response.json()["days"][0] == [{**entry, "amount": amount}]
+    read = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
+    assert read["days"][0][0]["amount"] == amount
+
+
+def test_an_entry_whose_recipe_is_gone_can_still_be_re_scaled_but_not_batched(
+    editor_client: TestClient, store: Store
+) -> None:
+    taco = store.add_recipe(TACO)
+    (entry,) = planned(editor_client, place(taco))["days"][0]
+    store.delete_recipe(taco)
+
+    assert patch(editor_client, set_amount(entry["entry_id"], 2), version=1).status_code == 200
+    batched = patch(editor_client, set_to(entry["entry_id"], batch(1, "tsp")), version=2)
+    assert batched.status_code == 422
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -480,7 +622,7 @@ def test_a_factor_off_the_steps_is_refused(
                     "op": "place",
                     "day": 0,
                     "recipe_id": MISSING_ID,
-                    "amount": {"kind": "batch", "quantity": 1, "unit": "cup"},
+                    "amount": {"kind": "batch", "quantity": 0, "unit": "cup"},
                 }
             ],
         },
