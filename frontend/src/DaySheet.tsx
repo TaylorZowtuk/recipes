@@ -145,6 +145,7 @@ function DayRows({ recipe, onDone }: { recipe: PlannedRecipe; onDone: () => void
       <>
         <BatchSizeForm
           basis={how.ask}
+          focus
           lead={`How much to make on ${label}?`}
           submit={`Add to ${label}`}
           onSubmit={(batch) => {
@@ -178,7 +179,7 @@ function DayRows({ recipe, onDone }: { recipe: PlannedRecipe; onDone: () => void
                   type="button"
                   className={`day-option${on ? " day-option-on" : ""}${past ? " day-option-past" : ""}`}
                   disabled={!!blocked}
-                  aria-disabled={writing}
+                  aria-disabled={writing || !how}
                   aria-label={dayRowName(recipe.title, dayLabel(monday, day), { on, past })}
                   aria-describedby={`${entriesId}-${day}`}
                   onClick={() => choose(day)}

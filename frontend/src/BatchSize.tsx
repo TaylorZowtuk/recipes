@@ -91,7 +91,8 @@ export function BatchSizeFields({
 }
 
 // A sheet's form that asks for a Batch Size and hands it on, as when a Ratio Recipe goes on a day.
-// Submitting what isn't a Batch Size says so instead. The amount has focus from the start.
+// Submitting what isn't a Batch Size says so instead. `focus` gives the amount focus at the start,
+// for a form shown in place of what had it.
 export function BatchSizeForm({
   basis,
   batch,
@@ -99,6 +100,7 @@ export function BatchSizeForm({
   submit,
   onSubmit,
   onCancel,
+  focus = false,
 }: {
   basis: RatioBasis;
   batch?: Batch;
@@ -106,11 +108,15 @@ export function BatchSizeForm({
   submit: string;
   onSubmit: (batch: Batch) => void;
   onCancel: () => void;
+  focus?: boolean;
 }) {
   const [chosen, setChosen] = useState(batch);
   const [problem, setProblem] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only at the start.
+  useEffect(() => {
+    if (focus) input.current?.focus();
+  }, []);
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (chosen) onSubmit(chosen);

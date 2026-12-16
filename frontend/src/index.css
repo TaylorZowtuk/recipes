@@ -3451,3 +3451,8 @@ div.grocery-item-main {
   color: var(--accent-soft-text);
   font-weight: 700;
 }
+
+/* The hint sits under the amount and unit, clear of the amount's focus ring. */
+.batch-size .field-hint {
+  margin: calc(var(--space) * 2) 0 0;
+}

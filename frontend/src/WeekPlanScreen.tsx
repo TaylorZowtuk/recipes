@@ -65,6 +65,9 @@ function WeekPlanner({
   const status = useRef<HTMLParagraphElement>(null);
   const [picking, setPicking] = useState<number | null>(null);
   const [scaling, setScaling] = useState<WeekPlanEntry | null>(null);
+  // A recipe picked, while this device reads how it goes on the day: the week is busy meanwhile,
+  // as while a write is under way.
+  const [reading, setReading] = useState(false);
   // A Ratio Recipe picked for a day, waiting for its Batch Size.
   const [asking, setAsking] = useState<{ card: Card; day: number; basis: RatioBasis } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -76,6 +79,12 @@ function WeekPlanner({
     setPicking(null);
     setScaling(null);
     setAsking(null);
+    opener.current?.focus();
+  };
+  // The picker's own close, which comes after a pick too, so it must leave alone the Batch Size
+  // asked for once the recipe has loaded.
+  const closePicker = () => {
+    setPicking(null);
     opener.current?.focus();
   };
   const place = (day: number, card: Card, amount?: EntryAmount) =>
@@ -118,7 +127,7 @@ function WeekPlanner({
             today={today}
             entries={plan.days[day] ?? []}
             off={!!blocked}
-            writing={writing}
+            writing={writing || reading}
             gone={gone}
             onBusy={busy}
             onAdd={(button) => {
@@ -142,7 +151,7 @@ function WeekPlanner({
             </>
           )
         }
-        onClose={closeSheets}
+        onClose={closePicker}
       >
         {picking !== null && (
           <RecipePicker
@@ -150,12 +159,14 @@ function WeekPlanner({
             onPick={(card) => {
               const day = picking;
               setPicking(null);
+              setReading(true);
               void placingOf(card).then((how) => {
+                setReading(false);
                 if ("ask" in how) setAsking({ card, day, basis: how.ask });
                 else place(day, card, how.amount);
               });
             }}
-            onCancel={closeSheets}
+            onCancel={closePicker}
           />
         )}
       </Sheet>
