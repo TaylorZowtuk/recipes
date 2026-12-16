@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AS_WRITTEN } from "./adjust";
+import { AS_WRITTEN, batchAmounts } from "./adjust";
 import type { ParseFact, RecipeFacts, Step, StepFacts } from "./api/client";
 import { stepText } from "./stepText";
 
@@ -196,6 +196,23 @@ describe("stepText", () => {
         amounts: { kind: "parts" },
       })[1],
     ).toEqual({ amount: "1½ parts", name: "chili powder" });
+  });
+
+  it("shows a Ratio Recipe's portion of a line's amount for its Batch Size", () => {
+    // 3 parts chili powder and 1 part cumin, in a 4 tbsp batch: 3 tbsp chili powder.
+    const chili = parse({ quantity: { low: 3, high: 3 }, name: "chili powder" });
+    const cumin = parse({ quantity: { low: 1, high: 1 }, name: "cumin" });
+    const recipe = facts({ i1: chili, i2: cumin }, halfTheGarlic(0.5));
+    const original = {
+      amounts: "ratio" as const,
+      ratio_basis: "volume" as const,
+      ingredients: [{ id: "i1" }, { id: "i2" }],
+    };
+    const amounts = batchAmounts(original, recipe, { quantity: 4, unit: "tbsp" });
+    expect(stepText(step, recipe, { scale: 1, units: "written", amounts })[1]).toEqual({
+      amount: "1½ tbsp",
+      name: "chili powder",
+    });
   });
 
   it("shows the raw text of a step with no segments", () => {

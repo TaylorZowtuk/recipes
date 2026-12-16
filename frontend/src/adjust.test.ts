@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   type AdjustChoices,
+  AS_WRITTEN,
+  BATCH_UNITS,
+  type BatchUnit,
+  batchAmounts,
   CONFIDENCE_THRESHOLD,
   lineView,
+  PARTS,
+  partsTotal,
+  type RatioBasis,
+  startingBatch,
   temperature,
   type UnitChoice,
   type Units,
   weightRefusal,
 } from "./adjust";
-import type { ConversionFact, Factor, IngredientFacts, ParseFact } from "./api/client";
+import type { ConversionFact, Factor, IngredientFacts, ParseFact, RecipeFacts } from "./api/client";
+import { applySwaps } from "./swaps";
 
 const parse = (fact: Partial<ParseFact>): ParseFact => ({
   quantity: null,
@@ -514,5 +523,204 @@ describe("temperature", () => {
     expect(temperature({ t: "temperature", c: 218, written: "425 degrees f" }, "us")).toBe(
       "425 degrees f",
     );
+  });
+});
+
+describe("The domain core turns parts into amounts for a Batch Size", () => {
+  // A synthetic Ratio Recipe by `basis` of the given lines, as RecipeScreen and the Grocery List
+  // read one: its effective lines and their facts.
+  function blend(basis: RatioBasis, ...lines: IngredientFacts[]) {
+    const ids = lines.map((_, i) => `i${i + 1}`);
+    return {
+      original: {
+        amounts: "ratio" as const,
+        ratio_basis: basis,
+        ingredients: ids.map((id) => ({ id })),
+      },
+      facts: {
+        ingredients: Object.fromEntries(lines.map((l, i) => [ids[i], l])),
+        steps: {},
+      } as RecipeFacts,
+    };
+  }
+  const batch = (
+    recipe: ReturnType<typeof blend>,
+    quantity: number,
+    unit: BatchUnit,
+    units: Units = "written",
+  ): AdjustChoices => {
+    const amounts = batchAmounts(recipe.original, recipe.facts, { quantity, unit });
+    if (!amounts) throw new Error("no Batch Size");
+    return { scale: 1, units, amounts };
+  };
+  const shown = (recipe: ReturnType<typeof blend>, choices: AdjustChoices, tap?: UnitChoice) =>
+    Object.values(recipe.facts.ingredients).map((l) => lineView(l, choices, tap).amount);
+
+  const toTaste = line(null, "to taste", null);
+  // 2 parts paprika, 1 part cumin and salt to taste.
+  const paprikaCumin = () => blend("volume", line(2, "parts", null), line(1, null, null), toTaste);
+
+  it("turns a parts blend's parts into batch × part ÷ Σparts, leaving a to-taste line as written", () => {
+    const recipe = paprikaCumin();
+    expect(partsTotal(recipe.original, recipe.facts)).toBe(3);
+    expect(shown(recipe, batch(recipe, 6, "tbsp"))).toEqual(["4 tbsp", "2 tbsp", "to taste"]);
+    expect(shown(recipe, batch(recipe, 1, "cup"))).toEqual(["⅔ cup", "⅓ cup", "to taste"]);
+    expect(shown(recipe, batch(recipe, 90, "ml"))).toEqual(["60 ml", "30 ml", "to taste"]);
+  });
+
+  it("shows parts when no Batch Size is chosen", () => {
+    const recipe = paprikaCumin();
+    expect(shown(recipe, { ...AS_WRITTEN, amounts: PARTS })).toEqual([
+      "2 parts",
+      "1 part",
+      "to taste",
+    ]);
+  });
+
+  it("turns a measured blend's measures into parts in ml, never a unit past the batch's", () => {
+    // 1 Tbsp paprika and 1 tsp salt: 4 tsp as written.
+    const recipe = blend("volume", line(1, "Tbsp", "volume"), line(1, "tsp", "volume"));
+    expect(partsTotal(recipe.original, recipe.facts)).toBeCloseTo(4 * 4.92892159375);
+    expect(shown(recipe, batch(recipe, 8, "tsp"))).toEqual(["6 tsp", "2 tsp"]);
+    expect(shown(recipe, batch(recipe, 2, "tbsp"))).toEqual(["1½ tbsp", "1½ tsp"]);
+  });
+
+  it("has no Batch Size for a mixed blend, a measure of the other kind or a count", () => {
+    const mixed = blend("volume", line(1, "Tbsp", "volume"), line(2, null, null));
+    expect(partsTotal(mixed.original, mixed.facts)).toBeUndefined();
+    expect(
+      batchAmounts(mixed.original, mixed.facts, { quantity: 6, unit: "tbsp" }),
+    ).toBeUndefined();
+    const otherKind = blend("mass", line(1, "tsp", "volume"), line(2, "tsp", "volume"));
+    expect(partsTotal(otherKind.original, otherKind.facts)).toBeUndefined();
+    const count = blend("volume", line(2, "cloves", "count"), line(1, null, null));
+    expect(partsTotal(count.original, count.facts)).toBeUndefined();
+    const unparsed = blend("volume", line(2, null, null), { ...line(1, null, null), parse: null });
+    expect(partsTotal(unparsed.original, unparsed.facts)).toBeUndefined();
+    const noParts = blend("volume", toTaste);
+    expect(partsTotal(noParts.original, noParts.facts)).toBeUndefined();
+  });
+
+  it("refuses a batch in a unit of the other kind", () => {
+    const recipe = paprikaCumin();
+    expect(batchAmounts(recipe.original, recipe.facts, { quantity: 6, unit: "g" })).toBeUndefined();
+  });
+
+  it("counts a range at its midpoint in Σparts, its amount staying a range", () => {
+    const recipe = blend("volume", line([1, 3], "parts", null), line(2, null, null));
+    expect(partsTotal(recipe.original, recipe.facts)).toBe(4);
+    expect(shown(recipe, batch(recipe, 8, "tbsp"))).toEqual(["2–6 tbsp", "4 tbsp"]);
+  });
+
+  it("multiplies a swapped line's part by its ratio, Σparts staying the sum before the swap", () => {
+    const paprika = {
+      ...line(2, "parts", null),
+      substitutions: {
+        confirmed: true,
+        items: [{ wording: "smoked paprika", ratio: 0.5, fdc_id: null, fdc: {} }],
+      } as unknown as IngredientFacts["substitutions"],
+    };
+    const recipe = blend("volume", paprika, line(1, null, null));
+    const choices = batch(recipe, 6, "tbsp");
+    const swapped = applySwaps(recipe.facts, { i1: "smoked paprika" });
+    expect(Object.values(swapped.ingredients).map((l) => lineView(l, choices).amount)).toEqual([
+      "2 tbsp",
+      "2 tbsp",
+    ]);
+  });
+
+  it("makes a mass blend's parts into weights, metric or US", () => {
+    const recipe = blend("mass", line(3, "parts", null), line(1, "part", null));
+    expect(shown(recipe, batch(recipe, 100, "g"))).toEqual(["75 g", "25 g"]);
+    expect(shown(recipe, batch(recipe, 100, "g", "us"))).toEqual(["2⅝ oz", "⅞ oz"]);
+    expect(shown(recipe, batch(recipe, 4, "oz"))).toEqual(["3 oz", "1 oz"]);
+    expect(shown(recipe, batch(recipe, 4, "oz", "metric"))).toEqual(["85 g", "28 g"]);
+    // A measured mass blend: 1 oz and 1 g.
+    const measured = blend("mass", line(3, "g", "mass"), line(1, "g", "mass"));
+    expect(shown(measured, batch(measured, 1, "kg"))).toEqual(["750 g", "250 g"]);
+  });
+
+  it("applies the Units choice to a volume batch, and a tap to a line with a density", () => {
+    const recipe = paprikaCumin();
+    expect(shown(recipe, batch(recipe, 1, "cup", "metric"))).toEqual([
+      "158 ml",
+      "79 ml",
+      "to taste",
+    ]);
+    expect(shown(recipe, batch(recipe, 90, "ml", "us"))).toEqual(["¼ cup", "2 tbsp", "to taste"]);
+    // Spoons stay spoons.
+    expect(shown(recipe, batch(recipe, 6, "tbsp", "metric"))).toEqual([
+      "4 tbsp",
+      "2 tbsp",
+      "to taste",
+    ]);
+    const dense = blend("volume", line(2, "parts", null, flour), line(1, null, null));
+    const choices = batch(dense, 6, "tbsp");
+    expect(unitsCycled(dense.facts.ingredients.i1 as IngredientFacts, choices)).toEqual([
+      "written",
+      "g",
+      "oz",
+    ]);
+    expect(amountOf(dense.facts.ingredients.i1 as IngredientFacts, choices, "g")).toBe("≈ 30 g");
+    expect(amountOf(dense.facts.ingredients.i1 as IngredientFacts, choices, "oz")).toBe("≈ 1 oz");
+  });
+
+  it("shows a step's portion of a line's batch amount", () => {
+    const recipe = paprikaCumin();
+    const half = lineView(
+      recipe.facts.ingredients.i1 as IngredientFacts,
+      batch(recipe, 6, "tbsp"),
+      undefined,
+      0.5,
+    );
+    expect(half.amount).toBe("2 tbsp");
+  });
+
+  it("lists the batch units for each basis", () => {
+    expect(BATCH_UNITS).toEqual({
+      volume: ["tsp", "tbsp", "cup", "ml", "l"],
+      mass: ["g", "kg", "oz", "lb"],
+    });
+  });
+});
+
+describe("startingBatch", () => {
+  const original = (
+    basis: RatioBasis,
+    default_batch: { quantity: number; unit: string } | null = null,
+  ) => ({ ratio_basis: basis, default_batch });
+
+  it("starts at the link's batch, in a unit of the basis", () => {
+    expect(startingBatch(original("volume"), "?batch=6+tbsp")).toEqual({
+      quantity: 6,
+      unit: "tbsp",
+    });
+    expect(
+      startingBatch(original("volume", { quantity: 7, unit: "tsp" }), "?batch=1.5%20cup"),
+    ).toEqual({ quantity: 1.5, unit: "cup" });
+  });
+
+  it("else at the default Batch Size, converted to tsp or g when not in a listed unit", () => {
+    expect(startingBatch(original("volume", { quantity: 7, unit: "tsp" }), "")).toEqual({
+      quantity: 7,
+      unit: "tsp",
+    });
+    expect(startingBatch(original("volume", { quantity: 2, unit: "Tbsp" }), "?batch=6+g")).toEqual({
+      quantity: 2,
+      unit: "tbsp",
+    });
+    expect(startingBatch(original("volume", { quantity: 1, unit: "fl oz" }), "")).toEqual({
+      quantity: 6,
+      unit: "tsp",
+    });
+    expect(startingBatch(original("mass", { quantity: 1, unit: "mg" }), "?batch=0+g")).toEqual({
+      quantity: 0.001,
+      unit: "g",
+    });
+  });
+
+  it("else with no batch", () => {
+    expect(startingBatch(original("volume"), "?batch=lots")).toBeUndefined();
+    expect(startingBatch(original("mass", { quantity: 2, unit: "tsp" }), "")).toBeUndefined();
   });
 });
