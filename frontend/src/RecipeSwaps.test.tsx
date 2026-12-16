@@ -345,6 +345,26 @@ describe("swaps", () => {
     expect(region?.textContent).toBe(said);
   });
 
+  it("swaps a Ratio Recipe's line in parts, with no nutrition", () => {
+    const recipe = serving(2);
+    recipe.original.amounts = "ratio";
+    recipe.original.ratio_basis = "volume";
+    recipe.facts.ingredients.a!.parse = parse("flour", 2, "parts");
+    open(recipe);
+    expect(heroTime()).toBe("45 min");
+    expect(host.querySelector(".nutrition")).toBeNull();
+    expect(lineAmount()).toBe("2 parts");
+    tap("Swap flour for rice flour");
+    expect(lineName()).toBe("rice flour");
+    expect(lineAmount()).toBe("1½ parts");
+    expect(step()).toBe("Whisk in 1½ parts rice flour.");
+    expect(heroTime()).toBe("45 min");
+    expect(host.querySelector(".nutrition")).toBeNull();
+    expect(host.querySelector(".swap-announcement")?.textContent).toBe(
+      "Swapped flour for rice flour.",
+    );
+  });
+
   it("resets on leaving the recipe", () => {
     open();
     tap("Swap flour for rice flour");

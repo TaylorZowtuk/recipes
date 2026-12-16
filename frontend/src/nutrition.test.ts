@@ -122,4 +122,11 @@ describe("perServing", () => {
     expect(perServingOf(servings(null))).toBeNull();
     expect(perServingOf(servings(0))).toBeNull();
   });
+
+  it("is null for a Ratio Recipe, even with servings and a line that could be counted", () => {
+    const recipe = servings(2);
+    recipe.original.amounts = "ratio";
+    recipe.original.ratio_basis = "mass";
+    expect(perServingOf(recipe)).toBeNull();
+  });
 });
