@@ -88,6 +88,7 @@ vi.mock("./collection", () => ({
   engine: fake.engine,
   forgetCollection: () => {},
   useCollection: () => ({ state: "loading" }),
+  useRecipes: () => ({ state: "loading" }),
 }));
 vi.mock("./api/client", () => ({
   api: { GET: (...args: unknown[]) => fake.GET(...args) },

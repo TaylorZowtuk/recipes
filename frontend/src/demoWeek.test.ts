@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CanonicalIngredient } from "./api/client";
-import { applyDemoOperations, createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
+import type { CanonicalIngredient, Recipe } from "./api/client";
+import {
+  applyDemoOperations,
+  createDemoStore,
+  demoBatches,
+  demoWeek,
+  withDemoBatches,
+  withDemoChanges,
+} from "./demoWeek";
+import { parse, recipe } from "./review.fixtures";
 import { addDays } from "./weekDates";
 
 const MONDAY = "2026-11-02";
@@ -232,5 +240,63 @@ describe("the Demo store", () => {
     expect(store.ingredients().size).toBe(0);
     const synced = { ...onion, pantry_staple: !onion.pantry_staple, version: 5 };
     expect(withDemoChanges([synced], store.ingredients())).toEqual([synced]);
+  });
+});
+
+// A synthetic Ready recipe as card `n`, a blend of the line units given when there are any.
+function dish(n: number, units: (string | null)[] = [], fields: Partial<Recipe["original"]> = {}) {
+  const r = recipe({ id: cards[n]?.id, status: "ready" });
+  if (units.length === 0) return r;
+  const lines = units.map((unit, i) => ({ id: `i${i + 1}`, text: `1 ${unit}`, component: null }));
+  r.original = {
+    ...r.original,
+    ingredients: lines,
+    amounts: "ratio",
+    ratio_basis: "volume",
+    ...fields,
+  };
+  r.facts.ingredients = Object.fromEntries(
+    lines.map(({ id }, i) => [
+      id,
+      {
+        parse: parse(`spice ${i}`, true, units[i]),
+        match: null,
+        conversion: null,
+        substitutions: null,
+      },
+    ]),
+  );
+  return r;
+}
+
+describe("demoBatches", () => {
+  it("plans a blend with a Batch Size at its default, else at 6 tbsp or 100 g", () => {
+    const recipes = [
+      dish(0),
+      dish(1, ["parts", "part"]),
+      dish(2, ["tsp", "tbsp"], { default_batch: { quantity: 4, unit: "tsp" } }),
+      dish(3, ["tsp", "parts"]),
+      dish(4, ["g"], { ratio_basis: "mass" }),
+    ];
+    expect(demoBatches(recipes)).toEqual({
+      [cards[1]?.id as string]: { quantity: 6, unit: "tbsp" },
+      [cards[2]?.id as string]: { quantity: 4, unit: "tsp" },
+      [cards[4]?.id as string]: { quantity: 100, unit: "g" },
+    });
+  });
+});
+
+describe("withDemoBatches", () => {
+  it("plans each entry of a blend with a Batch Size at it, and leaves the rest", () => {
+    const plan = demoWeek(MONDAY, cards);
+    const blend = entries(plan)[0]?.recipe_id as string;
+    const batched = withDemoBatches(plan, { [blend]: { quantity: 6, unit: "tbsp" } });
+    for (const entry of entries(batched))
+      expect(entry.amount).toEqual(
+        entry.recipe_id === blend
+          ? { kind: "batch", quantity: 6, unit: "tbsp" }
+          : entries(plan).find((e) => e.entry_id === entry.entry_id)?.amount,
+      );
+    expect(withDemoBatches(plan, {})).toEqual(plan);
   });
 });
