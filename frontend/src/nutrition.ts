@@ -16,7 +16,7 @@ type Recipe = {
 
 // Grams per one of the line's unit, when its conversion is Confirmed and confident enough. A
 // refusal leaves a volume or count out, unless an editor kept the written unit, which keeps its
-// weight. A mass line is always refused, for want of a portion it doesn't need, and counts.
+// weight. A mass line needs no portion, so it counts whether or not it's refused.
 function grams(line: IngredientFacts): number | undefined {
   const c = line.conversion;
   if (!c?.confirmed || c.confidence < CONFIDENCE_THRESHOLD) return undefined;
