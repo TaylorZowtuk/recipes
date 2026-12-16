@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Batch } from "./adjust";
 import type {
   CanonicalIngredient,
   ConversionFact,
@@ -44,6 +45,8 @@ const canonicals = [
   canonical("mystery", "gone-category"),
   canonical("pepper", "aisles", true),
   canonical("oil", "aisles", true),
+  canonical("paprika", "aisles"),
+  canonical("cumin", "aisles"),
 ];
 
 const conversion = (fact: Partial<ConversionFact>): ConversionFact =>
@@ -111,7 +114,7 @@ function recipe(id: string, lines: Line[], status: Recipe["status"] = "ready"): 
   } as unknown as Recipe;
 }
 
-type Entry = [recipe: string, factor?: Factor];
+type Entry = [recipe: string, amount?: Factor | Batch];
 // A Week Plan with entries placed on Monday onwards, one day per element.
 function plan(days: Entry[][], grocery_ticks: string[] = []): WeekPlan {
   let n = 0;
@@ -123,11 +126,14 @@ function plan(days: Entry[][], grocery_ticks: string[] = []): WeekPlan {
     grocery_extras: {},
     grocery_version: 0,
     days: Array.from({ length: 7 }, (_, day) =>
-      (days[day] ?? []).map(([recipe_id, factor = 1]) => ({
+      (days[day] ?? []).map(([recipe_id, amount = 1]) => ({
         entry_id: `e${++n}`,
         recipe_id,
         recipe_title: `Title ${recipe_id}`,
-        amount: { kind: "scale" as const, factor },
+        amount:
+          typeof amount === "number"
+            ? { kind: "scale" as const, factor: amount }
+            : { kind: "batch" as const, ...amount },
       })),
     ),
   };
@@ -390,6 +396,75 @@ describe("Other", () => {
   it("is one item per entry when a recipe is planned twice", () => {
     const result = list(plan([[["a"]], [["a"]]]), [recipe("a", [unmatched])]);
     expect(items(result).map((i) => i.key)).toEqual(["o:e1:i2", "o:e2:i2"]);
+  });
+});
+
+describe("The Grocery List aggregation scales a Ratio Recipe entry by its Batch Size", () => {
+  function ratio(id: string, lines: Line[]): Recipe {
+    const r = recipe(id, lines);
+    return { ...r, original: { ...r.original, amounts: "ratio", ratio_basis: "volume" } };
+  }
+  const paprika = line("i1", "2 parts paprika", { amount: 2, unit: "parts", canon: "paprika" });
+  const cumin = line("i2", "1 part cumin", { amount: 1, canon: "cumin" });
+  const pinch = line("i3", "1 part secret spice", { amount: 1, canon: null });
+  const blend = ratio("r", [paprika, cumin, pinch]);
+  const tbsp = (quantity: number): Batch => ({ quantity, unit: "tbsp" });
+
+  it("gives each matched line batch × part ÷ Σparts in the basis's kind", () => {
+    const result = list(plan([[["r", tbsp(4)]]]), [blend]);
+    expect(item(result, "c:paprika")).toMatchObject({
+      amount: "2 tbsp",
+      fingerprint: "ml:29.57",
+      breakdown: [expect.objectContaining({ amount: "2 tbsp" })],
+    });
+    expect(item(result, "c:cumin").amount).toBe("1 tbsp");
+  });
+
+  it("sums with an absolute recipe's amount of the same Canonical Ingredient", () => {
+    const absolute = recipe("a", [
+      line("i1", "1 tbsp paprika", { unit: "tbsp", kind: "volume", canon: "paprika" }),
+    ]);
+    const result = list(plan([[["r", tbsp(4)], ["a"]]]), [blend, absolute]);
+    expect(item(result, "c:paprika")).toMatchObject({
+      amount: "3 tbsp",
+      breakdown: [
+        expect.objectContaining({ title: "Title r", amount: "2 tbsp" }),
+        expect.objectContaining({ title: "Title a", amount: "1 tbsp" }),
+      ],
+    });
+  });
+
+  it("lists an unmatched line under Other as written, labelled and ticked by its batch", () => {
+    const at = (batch: Batch) =>
+      item(list(plan([[["r", batch]]], ["o:e1:i3|b:4 tbsp"]), [blend]), "o:e1:i3");
+    expect(at(tbsp(4))).toMatchObject({
+      name: "1 part secret spice",
+      amount: null,
+      batch: "4 tbsp",
+      tick: "o:e1:i3|b:4 tbsp",
+      ticked: true,
+    });
+    expect(at(tbsp(4)).factor).toBeUndefined();
+    expect(at(tbsp(6))).toMatchObject({
+      tick: "o:e1:i3|b:6 tbsp",
+      ticked: false,
+      tickedEarlier: "4 tbsp batch",
+    });
+  });
+
+  it("lists a mixed blend's lines under Other unscaled, by batch or by scale", () => {
+    const mixed = ratio("m", [
+      line("i1", "1 tbsp paprika", { unit: "tbsp", kind: "volume", canon: "paprika" }),
+      cumin,
+    ]);
+    const batched = list(plan([[["m", tbsp(4)]]]), [mixed]);
+    expect(items(batched).map((i) => [i.key, i.amount, i.batch, i.fingerprint])).toEqual([
+      ["o:e1:i2", null, undefined, ""],
+      ["o:e1:i1", null, undefined, ""],
+    ]);
+    const scaled = list(plan([[["m", 2]]]), [mixed]);
+    expect(item(scaled, "c:paprika").amount).toBe("2 tbsp");
+    expect(item(scaled, "c:cumin").amount).toBe("2");
   });
 });
 

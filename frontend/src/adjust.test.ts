@@ -662,6 +662,7 @@ describe("The domain core turns parts into amounts for a Batch Size", () => {
       "oz",
     ]);
     expect(amountOf(dense.facts.ingredients.i1 as IngredientFacts, choices, "g")).toBe("≈ 30 g");
+    expect(lineView(dense.facts.ingredients.i1 as IngredientFacts, choices).reason).toBeUndefined();
     expect(amountOf(dense.facts.ingredients.i1 as IngredientFacts, choices, "oz")).toBe("≈ 1 oz");
   });
 

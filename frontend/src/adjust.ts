@@ -36,6 +36,7 @@ export type Batch = { quantity: number; unit: BatchUnit };
 // they're quantities.
 export type Amounts = { kind: "parts" } | ({ kind: "batch"; total: number } & Batch);
 export const PARTS: Amounts = { kind: "parts" };
+export type BatchAmounts = Extract<Amounts, { kind: "batch" }>;
 
 // The Adjust choices: a scale, a unit system, each tapped line's unit, by ingredient ref, the
 // version shown (Our Version when there is one, unless the Original is chosen), and what the
@@ -313,7 +314,7 @@ export function lineView(
     amount: shown(shownLine, options[at] ?? options[0], choices.scale, portion),
   };
   if (options.length > 1) view.next = options[(at + 1) % options.length];
-  const reason = weightRefusal(line);
+  const reason = weightRefusal(shownLine);
   if (reason) view.reason = reason;
   return view;
 }
@@ -368,28 +369,27 @@ export function batchAmounts(
   original: Parameters<typeof partsTotal>[0],
   facts: RecipeFacts,
   batch: Batch,
-): Amounts | undefined {
+): BatchAmounts | undefined {
   const total = partsTotal(original, facts);
   const basis = original.ratio_basis;
   if (total === undefined || !basis || !BATCH_UNITS[basis].includes(batch.unit)) return undefined;
   return { kind: "batch", quantity: batch.quantity, unit: batch.unit, total };
 }
 
-// The line with its part turned into its batch amount, batch × part ÷ Σparts, in ml or g. A
-// swapped line's part is already its ratio's share. A line without a quantity stays as it is.
-export function inBatch(line: Line, batch: Extract<Amounts, { kind: "batch" }>): Line {
+// The line with its part turned into its batch amount, batch × part ÷ Σparts, in the batch's
+// unit. A swapped line's part is already its ratio's share. A line without a quantity stays as it is.
+export function inBatch(line: Line, batch: BatchAmounts): Line {
   const parse = line.parse;
-  const m = measure(batch.unit) as Measure;
   const part = parse?.quantity && partOf(parse.unit);
   if (!parse?.quantity || !part) return line;
-  const per = (batch.quantity * m.base * part.base) / batch.total;
+  const per = (batch.quantity * part.base) / batch.total;
   return {
     ...line,
     parse: {
       ...parse,
       quantity: { low: parse.quantity.low * per, high: parse.quantity.high * per },
-      unit: m.kind === "mass" ? "g" : "ml",
-      unit_kind: m.kind,
+      unit: batch.unit,
+      unit_kind: (measure(batch.unit) as Measure).kind,
     },
   };
 }
@@ -399,8 +399,8 @@ export function inBatch(line: Line, batch: Extract<Amounts, { kind: "batch" }>):
 function inBatchUnits(line: Line, choice: UnitChoice, unit: BatchUnit, portion: number): string {
   const quantity = line.parse?.quantity;
   if (!quantity) return line.parse?.unit ?? "";
-  const q: Range = [quantity.low * portion, quantity.high * portion];
   const m = measure(unit) as Measure;
+  const q: Range = [quantity.low * portion * m.base, quantity.high * portion * m.base];
   if (choice === "g" || choice === "oz") return render(line, choice, 1, portion);
   if (m.kind === "mass") {
     const metric = choice === "metric" || (choice === "written" && m.metric);
