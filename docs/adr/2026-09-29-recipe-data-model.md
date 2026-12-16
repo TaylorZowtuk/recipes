@@ -1,5 +1,7 @@
 # A recipe is one self-contained JSON item: an immutable Original, a whole-line Our Version overlay, and enrichment facts addressed by path
 
+Partly superseded by [The bulk import reads a spreadsheet Source's blends from its CSV export, each a Ratio Recipe with its ratio fields on the Original](2026-12-13-spreadsheet-source-and-ratio-recipes.md): `amounts`, `ratio_basis` and `default_batch` are fields of the Original, captured from the Source, not per-recipe facts, and arrive without a schema version bump.
+
 Partly superseded by [Ingredient segments carry their portion](2026-10-31-ingredient-segments-carry-their-portion.md): the ingredient segment's shape.
 
 Superseded in part by [An editor confirms a Review Item, not a fact, and a confirm names no one](2026-11-03-review-items-and-confirm-batches.md): an editor confirms a Review Item in one tap rather than a single fact, and `confirmed_by` holds `"editor"`, never who confirmed.

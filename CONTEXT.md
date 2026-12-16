@@ -64,7 +64,7 @@ A named part of a recipe with its own ingredients and steps, such as "For the ma
 _Avoid_: Section (that word belongs to store categories), group
 
 **Ratio Recipe**:
-A recipe whose amounts are relative parts rather than quantities, such as a spice blend of 2 parts garlic powder to 1 part cumin. Its parts only become amounts once a batch size is chosen.
+A recipe whose amounts are relative parts rather than quantities, such as a spice blend of 2 parts garlic powder to 1 part cumin. Its parts only become amounts once a batch size is chosen. Its parts are by volume or by weight, and its Source may give it a default Batch Size: a measured blend's total as written, such as 4 tsp for a blend of 1 tbsp paprika and 1 tsp salt.
 _Avoid_: Blend recipe, proportional recipe
 
 **Batch Size**:

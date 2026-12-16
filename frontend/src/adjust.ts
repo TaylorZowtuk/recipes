@@ -13,13 +13,20 @@ export type Units = "written" | "metric" | "us";
 // gives a volume or count.
 export type UnitChoice = Units | "g" | "oz";
 
-// The Adjust choices: a scale, a unit system, each tapped line's unit, by ingredient ref, and the
-// version shown (Our Version when there is one, unless the Original is chosen).
+// What a recipe's amounts are: a Ratio Recipe's are parts, which only become amounts with a Batch
+// Size. Without one, they're quantities.
+export type Amounts = { kind: "parts" };
+export const PARTS: Amounts = { kind: "parts" };
+
+// The Adjust choices: a scale, a unit system, each tapped line's unit, by ingredient ref, the
+// version shown (Our Version when there is one, unless the Original is chosen), and what the
+// amounts are.
 export type AdjustChoices = {
   scale: Factor;
   units: Units;
   taps?: Record<string, UnitChoice>;
   version?: Version;
+  amounts?: Amounts;
 };
 export const AS_WRITTEN: AdjustChoices = { scale: 1, units: "written" };
 
@@ -255,7 +262,9 @@ function unitOptions(line: Line, { scale, units }: AdjustChoices): [UnitChoice, 
 
 // A line's amount × `portion` (a step's share of it) × the scale, in the tapped unit if the line
 // still offers it, else the unit system's; the unit a tap moves it to, when it has another; and
-// why it can't be a weight, when it can't. A line with no amount is its unit, or nothing.
+// why it can't be a weight, when it can't. A line with no amount is its unit, or nothing. A Ratio
+// Recipe's line is its parts × `portion` in the unit as written, a part where none is named: it
+// never scales, converts or takes a tap.
 export type LineView = { amount: string; next?: UnitChoice; reason?: string };
 export function lineView(
   line: Line,
@@ -263,6 +272,7 @@ export function lineView(
   tap?: UnitChoice,
   portion = 1,
 ): LineView {
+  if (choices.amounts?.kind === "parts") return { amount: parts(line, portion) };
   const options = unitOptions(line, choices);
   const at = Math.max(tap ? options.indexOf(tap) : 0, 0);
   const view: LineView = {
@@ -272,6 +282,15 @@ export function lineView(
   const reason = weightRefusal(line);
   if (reason) view.reason = reason;
   return view;
+}
+
+function parts(line: Line, portion: number): string {
+  const parse = line.parse;
+  if (!parse?.quantity) return parse?.unit ?? "";
+  const q: Range = [parse.quantity.low * portion, parse.quantity.high * portion];
+  // Only "part" is counted: counted() would turn a measure like "Tbsp" into "Tbsps".
+  const unit = parse.unit ?? "part";
+  return fractions(q, /^parts?$/i.test(unit) ? counted(unit, q[1]) : unit);
 }
 
 // A step's temperature as written when it's already in the unit system's scale (an F scale is

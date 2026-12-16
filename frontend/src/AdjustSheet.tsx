@@ -31,7 +31,8 @@ export function adjustSummary({ scale, units, version }: AdjustChoices): string 
 // The recipe page's Adjust button and its sheet: a scale and a unit system for this recipe, on
 // this device only, and for a recipe with Our Version, which version shows. A new unit system or
 // version clears the ingredients' own tapped units. A Pending recipe has no Facts to scale or
-// convert, so there the button is disabled with a note saying why.
+// convert, so there the button is disabled with a note saying why. A Ratio Recipe's parts wait for
+// a Batch Size, so it offers only the version, and no button at all without Our Version.
 export function AdjustButton({
   choices,
   onChange,
@@ -43,11 +44,13 @@ export function AdjustButton({
   pending: boolean;
   ourVersion?: boolean;
 }) {
+  const ratio = choices.amounts?.kind === "parts";
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const noteId = useId();
   const summary = adjustSummary(choices);
-  if (pending)
+  if (ratio && !ourVersion) return null;
+  if (pending && !ratio)
     return (
       <div className="adjust-pending">
         <button
@@ -82,21 +85,25 @@ export function AdjustButton({
           opener.current?.focus();
         }}
       >
-        <ChoiceGroup
-          label="Scale"
-          options={SCALES.map((factor): [Factor, string] => [factor, scaleLabel(factor)])}
-          current={choices.scale}
-          onChoose={(scale) => onChange({ ...choices, scale })}
-        />
-        <ChoiceGroup
-          label="Units"
-          options={UNITS}
-          current={choices.units}
-          onChoose={(units) =>
-            units !== choices.units &&
-            onChange({ scale: choices.scale, units, version: choices.version })
-          }
-        />
+        {!ratio && (
+          <>
+            <ChoiceGroup
+              label="Scale"
+              options={SCALES.map((factor): [Factor, string] => [factor, scaleLabel(factor)])}
+              current={choices.scale}
+              onChoose={(scale) => onChange({ ...choices, scale })}
+            />
+            <ChoiceGroup
+              label="Units"
+              options={UNITS}
+              current={choices.units}
+              onChoose={(units) =>
+                units !== choices.units &&
+                onChange({ scale: choices.scale, units, version: choices.version })
+              }
+            />
+          </>
+        )}
         {ourVersion && (
           <ChoiceGroup
             label="Version"
