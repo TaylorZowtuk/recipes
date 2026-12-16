@@ -115,7 +115,7 @@ export function useSync(): Sync | null | undefined {
 }
 
 // A recipe at its card's version, from memory, the cache or the API.
-async function loadRecipe(card: Card): Promise<Recipe> {
+export async function loadRecipe(card: Card): Promise<Recipe> {
   const key = recipeKey(card.id, card.recipe_version);
   const known = recipes.get(key);
   if (known) return known;

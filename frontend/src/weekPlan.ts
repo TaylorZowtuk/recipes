@@ -11,8 +11,8 @@ import type {
   WeekPlan,
   WeekVersions,
 } from "./api/client";
-import { effective } from "./ourVersion";
 import type { QueuedChange } from "./groceryQueue";
+import { effective } from "./ourVersion";
 import { SCHEMA_VERSION } from "./schemaVersion";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";

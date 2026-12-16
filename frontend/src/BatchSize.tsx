@@ -1,5 +1,13 @@
-import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { type Batch, BATCH_UNITS, type BatchUnit, type RatioBasis } from "./adjust";
+import {
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { BATCH_UNITS, type Batch, type BatchUnit, type RatioBasis } from "./adjust";
 import { kitchenNumber } from "./amount";
 import { readNumber } from "./factEdits";
 
@@ -19,11 +27,13 @@ export function BatchSizeFields({
   batch,
   onChange,
   problem,
+  input,
 }: {
   basis: RatioBasis;
   batch?: Batch;
   onChange: (batch: Batch | undefined) => void;
   problem?: string;
+  input?: Ref<HTMLInputElement>;
 }) {
   const id = useId();
   const [text, setText] = useState(batch ? kitchenNumber(batch.quantity) : "");
@@ -41,6 +51,7 @@ export function BatchSizeFields({
         <div className="edit-field">
           <label htmlFor={`${id}-quantity`}>Amount</label>
           <input
+            ref={input}
             id={`${id}-quantity`}
             className="text-input"
             inputMode="decimal"
@@ -80,7 +91,7 @@ export function BatchSizeFields({
 }
 
 // A sheet's form that asks for a Batch Size and hands it on, as when a Ratio Recipe goes on a day.
-// Submitting what isn't a Batch Size says so instead.
+// Submitting what isn't a Batch Size says so instead. The amount has focus from the start.
 export function BatchSizeForm({
   basis,
   batch,
@@ -98,6 +109,8 @@ export function BatchSizeForm({
 }) {
   const [chosen, setChosen] = useState(batch);
   const [problem, setProblem] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (chosen) onSubmit(chosen);
@@ -110,6 +123,7 @@ export function BatchSizeForm({
         basis={basis}
         batch={batch}
         problem={problem}
+        input={input}
         onChange={(next) => {
           setChosen(next);
           if (next) setProblem(undefined);

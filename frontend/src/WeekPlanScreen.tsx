@@ -1,8 +1,10 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import type { Factor, WeekPlanEntry } from "./api/client";
+import { BATCH_UNITS, type Batch, type RatioBasis } from "./adjust";
+import type { Card, EntryAmount, Factor, WeekPlanEntry } from "./api/client";
+import { BatchSizeForm } from "./BatchSize";
 import { useCollection } from "./collection";
-import { OFFLINE, WeekNav } from "./DaySheet";
+import { OFFLINE, placingOf, WeekNav } from "./DaySheet";
 import { DemoBanner } from "./DemoBanner";
 import { SearchIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
@@ -63,6 +65,8 @@ function WeekPlanner({
   const status = useRef<HTMLParagraphElement>(null);
   const [picking, setPicking] = useState<number | null>(null);
   const [scaling, setScaling] = useState<WeekPlanEntry | null>(null);
+  // A Ratio Recipe picked for a day, waiting for its Batch Size.
+  const [asking, setAsking] = useState<{ card: Card; day: number; basis: RatioBasis } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
   // The Collection may still be loading, when only a known absence means the recipe is gone.
@@ -71,8 +75,14 @@ function WeekPlanner({
   const closeSheets = () => {
     setPicking(null);
     setScaling(null);
+    setAsking(null);
     opener.current?.focus();
   };
+  const place = (day: number, card: Card, amount?: EntryAmount) =>
+    void edit([{ op: "place", day, recipe_id: card.id, ...(amount && { amount }) }]);
+  const scaled = scaling?.amount.kind === "scale" ? scaling : null;
+  const batched =
+    scaling?.amount.kind === "batch" ? { entry: scaling, batch: scaling.amount } : null;
 
   return (
     <div className="week-plan">
@@ -137,37 +147,99 @@ function WeekPlanner({
         {picking !== null && (
           <RecipePicker
             off={!!blocked}
-            onPick={(recipeId) => {
+            onPick={(card) => {
+              const day = picking;
               setPicking(null);
-              void edit([{ op: "place", day: picking, recipe_id: recipeId }]);
+              void placingOf(card).then((how) => {
+                if ("ask" in how) setAsking({ card, day, basis: how.ask });
+                else place(day, card, how.amount);
+              });
             }}
             onCancel={closeSheets}
           />
         )}
       </Sheet>
       <Sheet
-        open={!!scaling}
+        open={!!asking}
         title={
-          scaling && (
+          asking && (
             <>
-              <span className="sheet-eyebrow">Scale</span>
-              {scaling.recipe_title}
+              <span className="sheet-eyebrow">Batch Size</span>
+              {asking.card.title}
             </>
           )
         }
         onClose={closeSheets}
       >
-        {scaling && (
+        {asking && (
+          <BatchSizeForm
+            basis={asking.basis}
+            lead={`How much to make on ${dayLabel(monday, asking.day)}?`}
+            submit={`Add to ${dayLabel(monday, asking.day)}`}
+            onSubmit={(batch) => {
+              place(asking.day, asking.card, { kind: "batch", ...batch });
+              closeSheets();
+            }}
+            onCancel={closeSheets}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!scaled}
+        title={
+          scaled && (
+            <>
+              <span className="sheet-eyebrow">Scale</span>
+              {scaled.recipe_title}
+            </>
+          )
+        }
+        onClose={closeSheets}
+      >
+        {scaled && (
           <ScaleChoices
-            current={scaleOf(scaling.amount)}
+            current={scaleOf(scaled.amount)}
             onChoose={(factor) => {
               setScaling(null);
-              if (factor === scaleOf(scaling.amount)) return;
+              if (factor === scaleOf(scaled.amount)) return;
               void edit([
                 {
                   op: "set_amount",
-                  entry_id: scaling.entry_id,
+                  entry_id: scaled.entry_id,
                   amount: { kind: "scale", factor },
+                },
+              ]);
+            }}
+            onCancel={closeSheets}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!batched}
+        title={
+          batched && (
+            <>
+              <span className="sheet-eyebrow">Batch Size</span>
+              {batched.entry.recipe_title}
+            </>
+          )
+        }
+        onClose={closeSheets}
+      >
+        {batched && (
+          <BatchSizeForm
+            basis={basisOf(batched.batch)}
+            batch={batched.batch}
+            submit="Save"
+            onSubmit={(batch) => {
+              closeSheets();
+              if (batch.quantity === batched.batch.quantity && batch.unit === batched.batch.unit)
+                return;
+              void edit([
+                {
+                  op: "set_amount",
+                  entry_id: batched.entry.entry_id,
+                  amount: { kind: "batch", ...batch },
                 },
               ]);
             }}
@@ -244,12 +316,13 @@ function Day({
               {gone(entry.recipe_id) ? (
                 <span className="week-entry-title">{entry.recipe_title}</span>
               ) : (
-                // The recipe opens at the entry's scale, which its Adjust sheet then shows.
+                // The recipe opens at the entry's scale or Batch Size, which its Adjust sheet then
+                // shows.
                 <Link
                   className="week-entry-title"
                   to={recipePath(
                     { id: entry.recipe_id, title: entry.recipe_title },
-                    scaleOf(entry.amount),
+                    entry.amount.kind === "batch" ? entry.amount : entry.amount.factor,
                   )}
                 >
                   {entry.recipe_title}
@@ -258,7 +331,7 @@ function Day({
               <button
                 type="button"
                 className="chip week-scale"
-                aria-label={`Scale ${entry.recipe_title}, now ${amountLabel(entry.amount)}`}
+                aria-label={`${entry.amount.kind === "batch" ? "Batch Size of" : "Scale"} ${entry.recipe_title}, now ${amountLabel(entry.amount)}`}
                 aria-haspopup="dialog"
                 disabled={off}
                 aria-disabled={writing}
@@ -295,7 +368,7 @@ function RecipePicker({
   onCancel,
 }: {
   off: boolean;
-  onPick: (recipeId: string) => void;
+  onPick: (card: Card) => void;
   onCancel: () => void;
 }) {
   const collection = useCollection();
@@ -333,7 +406,7 @@ function RecipePicker({
               type="button"
               className="picker-row"
               disabled={off}
-              onClick={() => onPick(card.id)}
+              onClick={() => onPick(card)}
             >
               <Plate title={card.title} size="card" preview={card.preview} />
               <span>{card.title}</span>
@@ -383,3 +456,7 @@ function ScaleChoices({
     </>
   );
 }
+
+// The basis a Batch Size is of, by its unit.
+const basisOf = ({ unit }: Batch): RatioBasis =>
+  BATCH_UNITS.mass.includes(unit) ? "mass" : "volume";

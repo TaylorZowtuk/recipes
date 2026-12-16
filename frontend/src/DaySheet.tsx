@@ -1,4 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Card } from "./api/client";
+import { BatchSizeForm } from "./BatchSize";
+import { loadRecipe } from "./collection";
 import { BackIcon, ForwardIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
 import { PAUSED, useEditBlock } from "./RecipeFields";
@@ -13,7 +16,7 @@ import {
   weekLabel,
   weekSubtitle,
 } from "./weekDates";
-import { dayOperations, dayRowName, onDay } from "./weekPlan";
+import { dayOperations, dayRowName, onDay, placing } from "./weekPlan";
 import { useToday, useWeek, useWeekEdit } from "./weeks";
 
 export const OFFLINE = "You’re offline. Plan the week once you’re back online.";
@@ -55,7 +58,12 @@ export function WeekNav({
   );
 }
 
-type PlannedRecipe = { id: string; title: string };
+type PlannedRecipe = Card;
+
+// How a card's recipe goes on a day (see `placing`), from the recipe as this device has it. One
+// that can't be loaded goes as the API starts it.
+export const placingOf = (card: Card): Promise<ReturnType<typeof placing>> =>
+  loadRecipe(card).then(placing, () => ({}));
 
 // Which recipe the day sheet is open for, and the control to give focus back to when it closes.
 export function useDaySheet() {
@@ -75,7 +83,8 @@ export function useDaySheet() {
 }
 
 // The sheet that plans one recipe across days, opening at this week. Each tap writes at once and
-// the sheet stays open, so several days can be chosen.
+// the sheet stays open, so several days can be chosen. A Ratio Recipe with a Batch Size and no
+// default asks for one first, in the sheet, for each day it goes on.
 export function DaySheet({
   recipe,
   onClose,
@@ -106,10 +115,48 @@ function DayRows({ recipe, onDone }: { recipe: PlannedRecipe; onDone: () => void
   const [offset, setOffset] = useState(0);
   const monday = addDays(mondayOf(today), offset * 7);
   const { plan, failed, writing, retry } = useWeek(monday);
-  const { edit, toast, dismiss } = useWeekEdit(monday);
+  const { edit, busy, toast, dismiss } = useWeekEdit(monday);
   const blocked = useEditBlock();
   const status = useRef<HTMLParagraphElement>(null);
   const entriesId = useId();
+  // How the recipe goes on a day, known before a tap so a tap writes at once; and the day a Batch
+  // Size is being asked for, which shows in place of the days.
+  const [how, setHow] = useState<Awaited<ReturnType<typeof placingOf>>>();
+  const [asking, setAsking] = useState<number | null>(null);
+  useEffect(() => {
+    let current = true;
+    void placingOf(recipe).then((found) => current && setHow(found));
+    return () => {
+      current = false;
+    };
+  }, [recipe]);
+
+  const choose = (day: number) => {
+    if (!plan) return;
+    if (onDay(plan, day, recipe.id)) return void edit(dayOperations(plan, day, recipe.id));
+    if (!how) return busy();
+    if ("ask" in how) return setAsking(day);
+    void edit(dayOperations(plan, day, recipe.id, how.amount));
+  };
+
+  if (plan && how && "ask" in how && asking !== null) {
+    const label = dayLabel(monday, asking);
+    return (
+      <>
+        <BatchSizeForm
+          basis={how.ask}
+          lead={`How much to make on ${label}?`}
+          submit={`Add to ${label}`}
+          onSubmit={(batch) => {
+            setAsking(null);
+            void edit(dayOperations(plan, asking, recipe.id, { kind: "batch", ...batch }));
+          }}
+          onCancel={() => setAsking(null)}
+        />
+        <Toast toast={toast} onDone={dismiss} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -134,7 +181,7 @@ function DayRows({ recipe, onDone }: { recipe: PlannedRecipe; onDone: () => void
                   aria-disabled={writing}
                   aria-label={dayRowName(recipe.title, dayLabel(monday, day), { on, past })}
                   aria-describedby={`${entriesId}-${day}`}
-                  onClick={() => void edit(dayOperations(plan, day, recipe.id))}
+                  onClick={() => choose(day)}
                 >
                   <span className="day-option-day">{dayLabel(monday, day)}</span>{" "}
                   <span id={`${entriesId}-${day}`} className="day-option-entries">
