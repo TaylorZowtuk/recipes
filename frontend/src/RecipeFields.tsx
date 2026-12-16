@@ -10,7 +10,7 @@ import { editBlock } from "./writeOutcome";
 // The fields an editor sets on a recipe, shared by Add a recipe's review and the recipe page's
 // Edit: Difficulty, Tags and the Preview Photo with its Focal Point.
 
-export const PAUSED = "Editing is paused while Plateful updates.";
+export const PAUSED = "Editing is paused.";
 
 // Why editing is off, if it is: offline, or paused while the API is read-only.
 export function useEditBlock() {

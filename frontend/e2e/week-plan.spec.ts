@@ -561,7 +561,7 @@ test("edits are off while offline and while paused", async ({ page, context }, t
   await page.goto("/recipes");
   await cardButton(page).click();
   const sheet = daySheet(page);
-  await expect(sheet).toContainText("Editing is paused while Plateful updates.");
+  await expect(sheet.locator(".screen-note", { hasText: "Editing is paused." })).toBeVisible();
   await expect(dayRow(sheet, "Thu")).toBeDisabled();
 });
 

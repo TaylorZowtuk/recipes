@@ -313,7 +313,7 @@ test("an Extra the Wording Cache knows joins its ingredient; another asks for it
   await page.reload();
   await expect(
     page.getByText(
-      "Editing is paused while Plateful updates. Ticks and added items sync later; the rest waits until it’s done.",
+      "Editing is paused. Ticks and added items sync later; the rest waits until it’s back.",
     ),
   ).toBeVisible();
   await expect(add).toBeEnabled();
@@ -446,7 +446,7 @@ test("while Plateful updates, an Extra's text asks for no Store Category", async
   await page.goto(`/week/${monday}/grocery`);
   const field = page.getByRole("textbox", { name: "Add to the list" });
 
-  await expect(page.getByText("Editing is paused while Plateful updates.")).toBeVisible();
+  await expect(page.locator(".screen-note").getByText("Editing is paused.")).toBeVisible();
   await pauseTimers(page);
   await field.fill("dish soap");
   await pastThePause(page);

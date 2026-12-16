@@ -8,6 +8,8 @@ from recipes.seed import RECIPES
 from recipes.store import week_key
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastapi import FastAPI
 
     from recipes.store import Store
@@ -30,13 +32,23 @@ def test_sync_reports_the_collection_and_schema_versions(client: TestClient, sto
     }
 
 
+def test_sync_reports_updating_while_the_updating_item_is_there(
+    client: TestClient, store: Store
+) -> None:
+    store.begin_updating()
+    assert client.get("/api/sync").json()["read_only"] == "updating"
+
+    store.end_updating()
+    assert client.get("/api/sync").json()["read_only"] is None
+
+
 def test_a_failed_sync_is_never_cached(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    def unreachable() -> int:
+    def unreachable() -> Never:
         msg = "DynamoDB is unreachable"
         raise ConnectionError(msg)
 
     with TestClient(app, raise_server_exceptions=False) as client:
-        monkeypatch.setattr(app.state.store, "collection_version", unreachable)
+        monkeypatch.setattr(app.state.store, "sync_meta", unreachable)
         response = client.get("/api/sync")
 
     assert response.status_code == 500
@@ -123,7 +135,7 @@ def test_sync_reads_the_watched_weeks_in_one_batch(
         calls.append(request)
         return batch_get_item(**request)
 
-    monkeypatch.setattr(api_store.client, "batch_get_item", counted)
+    on_weeks(api_store, monkeypatch, counted)
 
     response = editor_client.get(
         "/api/sync", params=watching(MONDAY, NEXT_MONDAY, MONDAY), headers=EDITOR
@@ -155,7 +167,7 @@ def test_sync_retries_weeks_dynamodb_left_unprocessed(
     def no_wait(_seconds: float) -> None:
         pass
 
-    monkeypatch.setattr(api_store.client, "batch_get_item", one_key_at_a_time)
+    on_weeks(api_store, monkeypatch, one_key_at_a_time)
     monkeypatch.setattr(api_store, "sleep", no_wait)
 
     response = editor_client.get("/api/sync", params=watching(MONDAY, NEXT_MONDAY), headers=EDITOR)
@@ -167,12 +179,25 @@ def test_sync_retries_weeks_dynamodb_left_unprocessed(
 def test_an_editor_watching_nothing_gets_no_weeks_and_reads_none(
     editor_client: TestClient, api_store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(api_store.client, "batch_get_item", refuse_to_read)
+    on_weeks(api_store, monkeypatch, refuse_to_read)
 
     response = editor_client.get("/api/sync", headers=EDITOR)
 
     assert response.status_code == 200
     assert response.json()["weeks"] == {}
+
+
+def on_weeks(api_store: Store, monkeypatch: pytest.MonkeyPatch, read: Callable[..., Any]) -> None:
+    """Send the store's batch reads of Week Plans to `read`, and its others to DynamoDB."""
+    batch_get_item = api_store.client.batch_get_item
+
+    def routed(**request: Any) -> Any:
+        keys = request["RequestItems"][api_store.table]["Keys"]
+        if any(key["PK"]["S"].startswith("WEEK#") for key in keys):
+            return read(**request)
+        return batch_get_item(**request)
+
+    monkeypatch.setattr(api_store.client, "batch_get_item", routed)
 
 
 def refuse_to_read(**_request: object) -> Never:
@@ -197,7 +222,7 @@ def test_a_visitor_gets_no_weeks_and_no_week_is_read(
     weeks: list[str],
 ) -> None:
     plan(editor_client, store, MONDAY)
-    monkeypatch.setattr(api_store.client, "batch_get_item", refuse_to_read)
+    on_weeks(api_store, monkeypatch, refuse_to_read)
 
     response = editor_client.get("/api/sync", params={"weeks": weeks})
 

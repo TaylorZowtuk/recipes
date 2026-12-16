@@ -513,3 +513,19 @@ def test_a_versioned_read_never_reissues_the_session_cookie(
         assert response.status_code == 200, path
         assert "set-cookie" not in response.headers, path
     assert set_cookie(session(client, value)) is not None, "old enough to be re-issued"
+
+
+def test_signing_in_and_out_stay_open_while_updating(client: TestClient, table: str) -> None:
+    Store(table).begin_updating()
+
+    signed_in = sign_in(client)
+    write = client.post(
+        f"/api/weeks/{MONDAY}/ticks",
+        json={"op": "tick", "tick": "c:01K7AAAAAAAAAAAAAAAAAAAAAA|count:2"},
+        headers=with_cookie(cookie_value(signed_in)),
+    )
+    signed_out = client.delete("/api/session")
+
+    assert signed_in.status_code == 200
+    assert write.status_code == 503
+    assert signed_out.status_code == 204
