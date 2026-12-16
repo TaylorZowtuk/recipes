@@ -147,6 +147,7 @@ export function tidy(ml: Range, set: [number, string][], converted = false): str
   return fractions(ml.map((v) => toKitchen(v / size)) as Range, unit);
 }
 
+// Whether a conversion clears the Confidence Threshold: confirmed, confident enough, not refused.
 const trusted = (c: ConversionFact) =>
   c.confirmed && c.confidence >= CONFIDENCE_THRESHOLD && !c.refused;
 

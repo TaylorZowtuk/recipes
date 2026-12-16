@@ -9,6 +9,7 @@ import { effective, type Version } from "./ourVersion";
 import { stepNodes, TimerButton } from "./StepPieces";
 import { stepText } from "./stepText";
 import { stepTicks, useStepTicks } from "./stepTicks";
+import { applySwaps, type Swaps } from "./swaps";
 import { TimerDockHost } from "./TimerDock";
 import { type ScreenStatus, useWakeLock } from "./wakeLock";
 
@@ -37,7 +38,7 @@ const SCREEN: Record<ScreenStatus, string> = {
   off: "Screen may turn off",
 };
 
-export type Cooking = { recipe: Recipe; choices: AdjustChoices };
+export type Cooking = { recipe: Recipe; choices: AdjustChoices; swaps: Swaps };
 
 // The recipe page's Cook button, Resume once any of the steps of the `version` shown has a Step
 // tick.
@@ -68,15 +69,17 @@ export function CookButton({
   );
 }
 
-// Cooking mode: the recipe full-screen, in the version its Adjust choices show, one step at a
-// time, from the first without a Step tick. Next ticks the step it leaves; Finish ticks the last,
-// clears the recipe's ticks and closes; Back and Close change no tick. It keeps the recipe and
-// Adjust choices it opened with, whatever the page under it loads, until it closes, and focus then
-// returns to `opener`, or to `fallback` when the page no longer shows it. The screen is kept on,
-// running Timers show above Back and Next, and a Timer's link to one of its steps goes there.
+// Cooking mode: the recipe full-screen, in the version its Adjust choices show with the swaps made
+// before it opened, one step at a time, from the first without a Step tick. Next ticks the step it
+// leaves; Finish ticks the last, clears the recipe's ticks and closes; Back and Close change no
+// tick. It keeps the recipe and Adjust choices it opened with, whatever the page under it loads,
+// until it closes, and focus then returns to `opener`, or to `fallback` when the page no longer
+// shows it. The screen is kept on, running Timers show above Back and Next, and a Timer's link to
+// one of its steps goes there.
 export function CookingMode({
   recipe,
   choices,
+  swaps,
   opener,
   fallback,
   onClose,
@@ -86,7 +89,10 @@ export function CookingMode({
   onClose: () => void;
 }) {
   const version = choices.version ?? "ours";
-  const { original, facts } = useMemo(() => effective(recipe, version), [recipe, version]);
+  const { original, facts } = useMemo(() => {
+    const shown = effective(recipe, version);
+    return { ...shown, facts: applySwaps(shown.facts, swaps) };
+  }, [recipe, version, swaps]);
   const { steps, ingredients, title } = original;
   const [at, setAt] = useState(() => {
     const ticked = stepTicks.ticked(

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Card, Recipe } from "./api/client";
 import { isCookingModeOpen } from "./cookingMode";
+import { servings } from "./nutrition.fixtures";
 import { RecipeScreen } from "./RecipeScreen";
 import { recipe as reviewRecipe, stamp } from "./review.fixtures";
 import { stepTicks } from "./stepTicks";
@@ -496,5 +497,22 @@ describe("cooking mode on a recipe with Our Version", () => {
     expect(pageButton(/^(Cook|Resume)$/).textContent).toBe("Cook");
     act(() => stepTicks.tick(card.id, "s4"));
     expect(pageButton(/^(Cook|Resume)$/).textContent).toBe("Resume");
+  });
+});
+
+describe("cooking mode with a swap", () => {
+  it("shows the substitute swapped in before Cook, in the step and what it uses", () => {
+    open(
+      servings(2, {
+        status: "ready",
+        source: cookRecipe().source,
+      }),
+    );
+    tap(pageButton("Swap flour for rice flour"));
+    cook();
+    expect(stepShown()).toBe("Whisk in 150 g rice flour.");
+    const uses = cooking()?.querySelector(".cooking-uses");
+    expect(uses?.querySelector(".ingredient-name")?.textContent).toBe("rice flour");
+    expect(uses?.querySelector(".ingredient-amount")?.textContent).toBe("150 g");
   });
 });

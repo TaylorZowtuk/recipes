@@ -695,7 +695,8 @@ RECIPES = [
                     ROLLED_OATS,
                     2346396,
                 ),
-                # A Confirmed substitute, so the Fridge can show a swap: yogurt for the milk.
+                # A Confirmed substitute, so the Fridge can show a swap: yogurt for the milk. Less
+                # of it, so swapping it in on the recipe changes the kcal per serving.
                 "i2": _matched(
                     _parse(0.5, "cup", "volume", "milk", confirmed=True), MILK, 171265, 88314
                 ).model_copy(
@@ -711,7 +712,7 @@ RECIPES = [
                                 Substitution(
                                     wording="yogurt",
                                     canonical_id=YOGURT.id,
-                                    ratio=1,
+                                    ratio=0.75,
                                     note="thin it with a splash of water",
                                     fdc_id=YOGURT_FDC_ID,
                                     portion_id=YOGURT_CUP,
