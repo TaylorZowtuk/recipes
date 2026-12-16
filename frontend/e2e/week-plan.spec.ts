@@ -12,7 +12,7 @@ const NOODLES_ID = "01K7SEED000000000000000002";
 
 // Each test has a slot here, and each project, retry and repeat a block of them, so nothing shares
 // a week on the run's one API. A slot is four weeks wide, for ‹ and › to reach the weeks around it.
-const SLOTS = 18;
+const SLOTS = 20;
 const FIRST_MONDAY = Date.UTC(2030, 0, 7);
 const DAY = 86_400_000;
 
@@ -166,6 +166,113 @@ test("plan a day: add a recipe, change its scale, keep it through a reload, remo
 
   await page.reload();
   await expect(thursday).toContainText("Free");
+});
+
+const TACO = "Smoky Taco Seasoning";
+const TACO_PATH = "/recipes/01K7SEED000000000000000006/smoky-taco-seasoning";
+const SEASONING_SALT = "Everyday Seasoning Salt";
+const batchChip = (scope: Locator, title: string) =>
+  scope.getByRole("button", { name: new RegExp(`^Batch Size of ${title}, now `) });
+
+test("a Ratio Recipe goes on a day at a Batch Size asked for, which its chip changes and its link opens at", async ({
+  page,
+}, testInfo) => {
+  await plan(page, testInfo, 18);
+  await page.goto("/week");
+
+  // Cancelling the ask places nothing.
+  const wednesday = day(page, "Wed");
+  await pick(page, wednesday, TACO);
+  const ask = page.getByRole("dialog", { name: new RegExp(TACO) });
+  await expect(ask).toContainText(/How much to make on Wed \d+\?/);
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
+  await expect(wednesday).toContainText("Free");
+
+  const thursday = day(page, "Thu");
+  await pick(page, thursday, TACO);
+  await expect(ask.getByRole("combobox", { name: "Unit" }).locator("option")).toHaveText([
+    "tsp",
+    "tbsp",
+    "cup",
+    "ml",
+    "l",
+  ]);
+  await expectNoSidewaysScroll(page);
+  await ask.getByRole("button", { name: /^Add to Thu/ }).click();
+  await expect(ask.getByRole("alert")).toHaveText(
+    "Type how much to make, such as 6, 1.5 or 1 1/2.",
+  );
+  await ask.getByRole("textbox", { name: "Amount" }).fill("9 1/2");
+  await ask.getByRole("combobox", { name: "Unit" }).selectOption("tbsp");
+  await ask.getByRole("button", { name: /^Add to Thu/ }).click();
+  await expect(ask).toBeHidden();
+  await expect(batchChip(thursday, TACO)).toHaveText("9½ tbsp");
+  await expectTapTarget(batchChip(thursday, TACO));
+
+  // The chip changes the Batch Size, which a reload keeps.
+  await batchChip(thursday, TACO).click();
+  const change = page.getByRole("dialog", { name: new RegExp(TACO) });
+  await expect(change.getByRole("textbox", { name: "Amount" })).toHaveValue("9½");
+  await expect(change.getByRole("combobox", { name: "Unit" })).toHaveValue("tbsp");
+  await change.getByRole("textbox", { name: "Amount" }).fill("19");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(batchChip(thursday, TACO)).toHaveText("19 tbsp");
+  await page.reload();
+  await expect(batchChip(thursday, TACO)).toHaveText("19 tbsp");
+
+  // Opened from the day, the recipe starts at the entry's Batch Size: 2 tbsp a part.
+  const link = thursday.getByRole("link", { name: TACO });
+  await expect(link).toHaveAttribute("href", `${TACO_PATH}?batch=19+tbsp`);
+  await link.click();
+  await expect(page.getByRole("button", { name: /^Adjust/ })).toHaveText("Adjust · 19 tbsp");
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "Ingredients" })
+      .getByRole("listitem")
+      .filter({ hasText: "chili powder" })
+      .locator(".ingredient-amount"),
+  ).toHaveText("6 tbsp");
+});
+
+test("a blend with a default Batch Size goes on a day at it, and the day sheet asks for one otherwise", async ({
+  page,
+}, testInfo) => {
+  const monday = await plan(page, testInfo, 19);
+  await page.goto("/recipes");
+  await cardButton(page, SEASONING_SALT).click();
+  const sheet = daySheet(page);
+  await dayRow(sheet, "Fri").click();
+  await expect(dayRow(sheet, "Fri")).toContainText("✓ Remove");
+  await sheet.getByRole("button", { name: "Done" }).click();
+
+  // The day sheet asks in place of the days, and goes back to them.
+  await page.goto(TACO_PATH);
+  await page.getByRole("button", { name: "Add to a day" }).click();
+  await dayRow(sheet, "Sat").click();
+  await expect(sheet).toContainText(/How much to make on Sat \d+\?/);
+  await expect(sheet.getByRole("textbox", { name: "Amount" })).toBeFocused();
+  await sheet.getByRole("textbox", { name: "Amount" }).fill("6");
+  await sheet.getByRole("combobox", { name: "Unit" }).selectOption("tbsp");
+  await expectNoSidewaysScroll(page);
+  await sheet.getByRole("button", { name: /^Add to Sat/ }).click();
+  await expect(dayRow(sheet, "Sat")).toContainText("✓ Remove");
+  await sheet.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("link", { name: "Week", exact: true }).click();
+  await expect(batchChip(day(page, "Fri"), SEASONING_SALT)).toHaveText("3 tbsp");
+  await expect(batchChip(day(page, "Sat"), TACO)).toHaveText("6 tbsp");
+
+  // The Grocery List has the blend's lines at its Batch Size: twice as written at 6 tbsp.
+  await batchChip(day(page, "Fri"), SEASONING_SALT).click();
+  const change = page.getByRole("dialog", { name: new RegExp(SEASONING_SALT) });
+  await change.getByRole("textbox", { name: "Amount" }).fill("6");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(batchChip(day(page, "Fri"), SEASONING_SALT)).toHaveText("6 tbsp");
+  await page.getByRole("link", { name: "Grocery List" }).click();
+  await expect(page).toHaveURL(new RegExp(`/week/${monday}/grocery$`));
+  const cumin = page.getByRole("button", { name: "Bought ground cumin", exact: true });
+  await expect(page.locator(".grocery-item").filter({ has: cumin })).toContainText("2 tbsp");
 });
 
 test("a day holds several recipes in order", async ({ page }, testInfo) => {
