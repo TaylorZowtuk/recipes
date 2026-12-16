@@ -68,7 +68,7 @@ A recipe whose amounts are relative parts rather than quantities, such as a spic
 _Avoid_: Blend recipe, proportional recipe
 
 **Batch Size**:
-How much of a ratio recipe to make, e.g. 3 tbsp. It turns the recipe's parts into amounts.
+How much of a ratio recipe to make, e.g. 3 tbsp. It turns the recipe's parts into amounts: each line gets batch × its part ÷ the sum of the parts. A blend whose lines are all in parts has one, and so does a blend whose lines are all measured in its basis's kind; a blend that mixes measures and bare numbers has none, and is planned by scale. It is chosen on a Week Plan entry, in a unit of the recipe's basis, starting from the default Batch Size, and in the recipe's Adjust choices, where a recipe opened from the Week Plan starts at its entry's.
 _Avoid_: Yield (that word is for ordinary recipes), scale
 
 **Source**:
@@ -220,7 +220,7 @@ A countdown started from a duration in a step, one of several that can run at on
 _Avoid_: Countdown, stopwatch, reminder
 
 **Adjust choices**:
-How one recipe shows while cooking it: a scale (½× to 3×), a unit system (as written, metric or US) and, for any ingredient tapped, its own unit. They stay on the device and reset on leaving the recipe. Metric and US convert only within a kind, a weight to a weight and a volume to a volume; spoons stay spoons.
+How one recipe shows while cooking it: a scale (½× to 3×), or for a Ratio Recipe with a Batch Size its Batch Size, a unit system (as written, metric or US) and, for any ingredient tapped, its own unit. They stay on the device and reset on leaving the recipe. Metric and US convert only within a kind, a weight to a weight and a volume to a volume; spoons stay spoons.
 _Avoid_: Settings, preferences
 
 **Step tick**:
