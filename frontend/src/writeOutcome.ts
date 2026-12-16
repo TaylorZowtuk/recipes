@@ -58,12 +58,12 @@ export function batchOutcome(answer: Answer<unknown>): BatchOutcome {
 }
 
 // Every write but a Grocery Item's tick and an Extra's is never queued, so they're off offline and
-// in the read-only modes, which behave like offline. Null while they're open, including before the
-// first sync poll answers.
+// in the read-only modes, which behave like offline: the API read-only, or its last sync poll
+// failed online, as when the kill switch tripped. Null while open, and before the first poll answers.
 export function editBlock(
   online: boolean,
   sync: Sync | null | undefined,
 ): "offline" | "paused" | null {
   if (!online) return "offline";
-  return sync?.read_only ? "paused" : null;
+  return sync === null || sync?.read_only ? "paused" : null;
 }

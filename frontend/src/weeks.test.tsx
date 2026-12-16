@@ -88,8 +88,9 @@ vi.mock("./collection", () => ({
   useCollection: () => ({ state: "loading" }),
 }));
 vi.mock("./api/client", () => ({
-  api: {
-    GET: (...args: unknown[]) => fake.GET(...args),
+  api: { GET: (...args: unknown[]) => fake.GET(...args) },
+  // Queued Changes go out only on their own client.
+  queueApi: {
     POST: (...args: unknown[]) => fake.POST(...args),
   },
 }));

@@ -397,7 +397,9 @@ test("editing is off while Plateful is paused", async ({ page }) => {
   await page.goto("/sites");
   await expect(button(page, "Edit")).toBeDisabled();
   await expect(addFromSite(page)).toBeDisabled();
-  await expect(page.getByRole("main")).toContainText("Editing is paused while Plateful updates.");
+  await expect(
+    page.getByRole("main").locator(".screen-note", { hasText: "Editing is paused." }),
+  ).toBeVisible();
 });
 
 test("Add a recipe from this site opens the site and goes to an empty Add a recipe", async ({

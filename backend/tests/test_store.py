@@ -277,6 +277,17 @@ def test_a_recipe_id_collision_is_not_a_duplicate_source(store: Store) -> None:
     assert store.collection_version() == before
 
 
+def test_set_schema_version_moves_only_from_the_version_it_names(store: Store) -> None:
+    store.set_schema_version(SCHEMA_VERSION, 2)
+
+    with pytest.raises(Exception, match="ConditionalCheckFailed"):
+        store.set_schema_version(1, 3)
+    assert store.schema_version() == 2
+
+    store.set_schema_version(2, 3)
+    assert store.schema_version() == 3
+
+
 def test_an_item_at_another_schema_version_is_never_written(store: Store) -> None:
     before = store.collection_version()
 

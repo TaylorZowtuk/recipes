@@ -18,6 +18,10 @@ describe("editBlock", () => {
   it("is paused while the API is read-only", () => {
     expect(editBlock(true, { ...open, read_only: "updating" })).toBe("paused");
   });
+
+  it("is paused online once the last sync poll failed, as when the kill switch tripped", () => {
+    expect(editBlock(true, null)).toBe("paused");
+  });
 });
 
 const answer = (status: number, body: { data?: object; error?: unknown }) => ({

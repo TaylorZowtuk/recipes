@@ -18,7 +18,8 @@ import { expect, test } from "@playwright/test";
 // and scrolls it to the middle of the sheet. `fridge` fills this device's Fridge with those Canonical
 // Ingredients before the page opens, and `queued` its Queued Changes, as the requests kept, whose
 // replay fails as offline does, or gets the API's 403 that asks to sign in with `signIn`, writing
-// nothing.
+// nothing. `sync` answers `/api/sync` as the API does while it migrates ("updating"), or, once the
+// page has loaded, fails it while the browser stays online ("down", as the kill switch does).
 type Shot = {
   name: string;
   path: string;
@@ -41,6 +42,7 @@ type Shot = {
   fridge?: string[];
   queued?: ({ monday: string } & ({ tick: unknown } | { extraId: string; extra: unknown }))[];
   signIn?: boolean;
+  sync?: "updating" | "down";
 };
 const REVIEW_RECIPE = "/recipes/01K7SEED000000000000000007/garlic-butter-green-beans";
 const planned = (entry: string, recipe_id: string, recipe_title: string, factor = 1) => ({
@@ -258,6 +260,25 @@ const pages: Shot[] = [
     editor: true,
     click: "Edit",
     shows: "Add a site",
+  },
+  {
+    name: "grocery-list-updating",
+    path: "/week/2026-11-02/grocery",
+    ready: "Grocery List",
+    loaded: "Produce",
+    editor: true,
+    stubWeek: GROCERY_WEEK,
+    sync: "updating",
+    shows: "Updating — editing is back in a few minutes.",
+  },
+  {
+    name: "kitchen-settings-paused",
+    path: "/kitchen-settings",
+    ready: "Kitchen settings",
+    loaded: "Household",
+    editor: true,
+    sync: "down",
+    shows: "Editing is paused.",
   },
   { name: "sign-in", path: "/sign-in", ready: "Editor sign-in" },
   { name: "account-menu", path: "/week", ready: "Week Plan", menu: true },
@@ -611,6 +632,21 @@ for (const shot of pages) {
         await route.fulfill({ response, json: { ...collection, canonical_ingredients } });
       });
     }
+    let syncDown = false;
+    if (shot.sync) {
+      const kind = shot.sync;
+      await page.route("**/api/sync*", async (route) => {
+        if (kind === "down") {
+          if (syncDown) return route.abort("failed");
+          return route.continue();
+        }
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), read_only: "updating" },
+        });
+      });
+    }
     if (shot.after) await page.clock.install();
     if (shot.fridge) {
       await page.addInitScript(
@@ -713,6 +749,10 @@ for (const shot of pages) {
         }
         await button.click();
       }
+    }
+    if (shot.sync === "down") {
+      syncDown = true;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
     }
     if (shot.offline) await page.context().setOffline(true);
     if (shot.fill) {

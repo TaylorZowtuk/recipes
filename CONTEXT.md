@@ -268,3 +268,15 @@ _Avoid_: Preferences, config
 **Backup Snapshot**:
 A gzipped JSON Lines copy of a stack's whole table, a header line and then one item per line, taken each night and before each prod release and kept in that stack's backup bucket alongside copies of its images. Once a month an editor runs `backup pull`, which saves the latest Backup Snapshot and any images it lacks to a folder the household controls, through short-lived download links from the API. It has nothing to do with the FDC Snapshot.
 _Avoid_: Snapshot (alone), dump, export
+
+**Schema Migration**:
+Moving every item in a stack's table from the schema version in `META#schema` to the one the new code reads, run by `migrate run` in each deploy before the new API goes live. Each item goes through the upgrade chain, one step per version, and the chain is kept forever so an old Backup Snapshot can be upgraded too. A deploy that doesn't change the schema migrates nothing.
+_Avoid_: Data migration, backfill
+
+**Updating**:
+The read-only mode while a Schema Migration runs, from `migrate run` opening the window, by putting the `META#updating` item, until `migrate end` closes it after the new API is live. The API refuses every editor write with a 503 meanwhile, and editors see "Updating — editing is back in a few minutes." A failed deploy leaves the table Updating until a later deploy, or a `make migrate-end`, closes it.
+_Avoid_: Maintenance mode
+
+**Read-only mode**:
+A time when an editor can read but not edit, as if offline: offline itself, Updating, or the API unreachable while the network is up, as when the kill switch has tripped ("Editing is paused."). Queued Changes are still made; every other edit is greyed out with the reason. Visitors see nothing different.
+_Avoid_: Paused (alone), locked

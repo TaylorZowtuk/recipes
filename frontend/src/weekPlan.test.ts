@@ -71,10 +71,13 @@ function fakeApi() {
   };
 }
 
+// One fake serves the store's reads and writes and its Queued Changes alike.
+const both = (api: ReturnType<typeof createApi>) => [api, api] as const;
+
 async function loaded(week: WeekPlan) {
   const fake = fakeApi();
   const onGone = vi.fn();
-  const store = createWeekStore(fake.api, onGone);
+  const store = createWeekStore(fake.api, fake.api, onGone);
   fake.GET.mockResolvedValueOnce(ok(week));
   await store.load(MONDAY);
   return { ...fake, store, onGone };
@@ -215,7 +218,7 @@ describe("the week store", () => {
 
   it("has nothing before a load, and the plan after it", async () => {
     const { GET, api } = fakeApi();
-    const store = createWeekStore(api, () => {});
+    const store = createWeekStore(api, api, () => {});
     expect(store.week(MONDAY).plan).toBeUndefined();
     GET.mockResolvedValueOnce(ok(plan(0)));
     await store.load(MONDAY);
@@ -224,7 +227,7 @@ describe("the week store", () => {
 
   it("says a load failed, on a refusal or with no network, and a later one clears it", async () => {
     const { GET, api } = fakeApi();
-    const store = createWeekStore(api, () => {});
+    const store = createWeekStore(api, api, () => {});
     GET.mockResolvedValueOnce(refused(403));
     await store.load(MONDAY);
     expect(store.week(MONDAY).failed).toBe(true);
@@ -245,7 +248,7 @@ describe("the week store", () => {
 
   it("shares one load in flight between its callers", async () => {
     const { GET, api } = fakeApi();
-    const store = createWeekStore(api, () => {});
+    const store = createWeekStore(api, api, () => {});
     GET.mockResolvedValue(ok(plan(1)));
     await Promise.all([store.load(MONDAY), store.load(MONDAY)]);
     expect(GET).toHaveBeenCalledTimes(1);
@@ -253,7 +256,7 @@ describe("the week store", () => {
 
   it("tells its listeners, and stops once they leave", async () => {
     const { GET, api } = fakeApi();
-    const store = createWeekStore(api, () => {});
+    const store = createWeekStore(api, api, () => {});
     const listener = vi.fn();
     const leave = store.subscribe(listener);
     GET.mockResolvedValue(ok(plan(1)));
@@ -320,7 +323,7 @@ describe("the week store", () => {
 
   it("writes nothing before the week has loaded", async () => {
     const { PATCH, api } = fakeApi();
-    expect(await createWeekStore(api, () => {}).write(MONDAY, [place])).toEqual({
+    expect(await createWeekStore(api, api, () => {}).write(MONDAY, [place])).toEqual({
       kind: "skipped",
     });
     expect(PATCH).not.toHaveBeenCalled();
@@ -589,6 +592,28 @@ describe("the week store", () => {
       expect(store.week(MONDAY).plan?.grocery_extras).toEqual({ e1: oil });
     });
 
+    it("sends ticks and Extras on the queue client, never the plain one", async () => {
+      const plain = fakeApi();
+      const queue = fakeApi();
+      const store = createWeekStore(plain.api, queue.api, vi.fn());
+      plain.GET.mockResolvedValueOnce(ok(plan(4)));
+      await store.load(MONDAY);
+      for (const fake of [plain, queue]) {
+        fake.POST.mockResolvedValue(ok(plan(4)));
+        fake.PUT.mockResolvedValue(ok(plan(4)));
+        fake.DELETE.mockResolvedValue(ok(plan(4)));
+      }
+      await store.send(ticked(tick));
+      await store.send(extra("e1", oil));
+      await store.send(extra("e1", null));
+      expect(queue.POST).toHaveBeenCalledTimes(1);
+      expect(queue.PUT).toHaveBeenCalledTimes(1);
+      expect(queue.DELETE).toHaveBeenCalledTimes(1);
+      expect(plain.POST).not.toHaveBeenCalled();
+      expect(plain.PUT).not.toHaveBeenCalled();
+      expect(plain.DELETE).not.toHaveBeenCalled();
+    });
+
     it("removes an Extra from the held map, keeping the others", async () => {
       const { store, DELETE } = await loaded(withExtras(4, { e1: oil, e2: towels }));
       DELETE.mockResolvedValueOnce(ok({ ...withExtras(4, { e2: towels }), grocery_version: 1 }));
@@ -656,7 +681,7 @@ describe("the week store", () => {
 
     it("drops a load in flight, so its answer can't bring the week back", async () => {
       const { GET, api } = fakeApi();
-      const store = createWeekStore(api, () => {});
+      const store = createWeekStore(api, api, () => {});
       const read = later<Answer>();
       GET.mockReturnValueOnce(read.promise);
       const reading = store.load(MONDAY);
@@ -689,7 +714,7 @@ describe("the week store", () => {
 
     it("loads afresh afterwards, not joining a dropped load", async () => {
       const { GET, api } = fakeApi();
-      const store = createWeekStore(api, () => {});
+      const store = createWeekStore(api, api, () => {});
       const read = later<Answer>();
       GET.mockReturnValueOnce(read.promise);
       void store.load(MONDAY);
@@ -725,7 +750,7 @@ describe("watched weeks", () => {
 
   it("loads a watched week it doesn't hold yet", async () => {
     const { GET, api } = fakeApi();
-    const store = createWeekStore(api, () => {});
+    const store = createWeekStore(api, api, () => {});
     GET.mockResolvedValue(ok(plan(0)));
     store.refetchMoved({ [MONDAY]: versions(0, 0), [NEXT]: versions(0, 0) });
     expect(GET).toHaveBeenCalledTimes(2);
@@ -746,7 +771,7 @@ describe("Week Plans kept on the device", () => {
   it("starts a new store, as after a reload, with the plans read and the ticks written", async () => {
     const storage = memoryStorage();
     const fake = fakeApi();
-    const store = createWeekStore(fake.api, () => {}, storage);
+    const store = createWeekStore(fake.api, fake.api, () => {}, storage);
     fake.GET.mockResolvedValueOnce(ok(plan(4, { 0: [entry("a")] })));
     await store.load(MONDAY);
     fake.POST.mockResolvedValueOnce(
@@ -758,7 +783,7 @@ describe("Week Plans kept on the device", () => {
     );
     await store.send({ monday: MONDAY, tick: { op: "tick", tick: "c:garlic|count:2" } });
 
-    const reloaded = createWeekStore(fakeApi().api, () => {}, storage);
+    const reloaded = createWeekStore(...both(fakeApi().api), () => {}, storage);
     expect(reloaded.week(MONDAY)).toMatchObject({
       failed: false,
       writing: false,
@@ -771,7 +796,7 @@ describe("Week Plans kept on the device", () => {
     const storage = memoryStorage();
     const first = await (async () => {
       const fake = fakeApi();
-      const store = createWeekStore(fake.api, () => {}, storage);
+      const store = createWeekStore(fake.api, fake.api, () => {}, storage);
       fake.GET.mockResolvedValueOnce(ok(plan(3)));
       await store.load("2026-10-05");
       return store;
@@ -779,7 +804,7 @@ describe("Week Plans kept on the device", () => {
     expect(first.week("2026-10-05").plan).toBeDefined();
     const offline = fakeApi();
     offline.GET.mockRejectedValue(new TypeError("offline"));
-    const reloaded = createWeekStore(offline.api, () => {}, storage);
+    const reloaded = createWeekStore(offline.api, offline.api, () => {}, storage);
     await reloaded.load("2026-10-05");
     expect(reloaded.week("2026-10-05")).toMatchObject({ failed: true, plan: { version: 3 } });
   });
@@ -790,15 +815,21 @@ describe("Week Plans kept on the device", () => {
       "plateful.weeks",
       JSON.stringify({ format: 0, plans: { [MONDAY]: plan(4) } }),
     );
-    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    expect(
+      createWeekStore(...both(fakeApi().api), () => {}, storage).week(MONDAY).plan,
+    ).toBeUndefined();
     const otherSchema = { ...plan(4), schema_version: 999 };
     storage.items.set(
       "plateful.weeks",
       JSON.stringify({ format: 1, plans: { [MONDAY]: otherSchema } }),
     );
-    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    expect(
+      createWeekStore(...both(fakeApi().api), () => {}, storage).week(MONDAY).plan,
+    ).toBeUndefined();
     storage.items.set("plateful.weeks", "{not json");
-    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    expect(
+      createWeekStore(...both(fakeApi().api), () => {}, storage).week(MONDAY).plan,
+    ).toBeUndefined();
   });
 
   it("still works in memory when storage throws", async () => {
@@ -814,7 +845,7 @@ describe("Week Plans kept on the device", () => {
       },
     };
     const fake = fakeApi();
-    const store = createWeekStore(fake.api, () => {}, broken);
+    const store = createWeekStore(fake.api, fake.api, () => {}, broken);
     fake.GET.mockResolvedValueOnce(ok(plan(4)));
     await store.load(MONDAY);
     expect(store.week(MONDAY).plan?.version).toBe(4);
@@ -824,11 +855,13 @@ describe("Week Plans kept on the device", () => {
   it("removes them on clear", async () => {
     const storage = memoryStorage();
     const fake = fakeApi();
-    const store = createWeekStore(fake.api, () => {}, storage);
+    const store = createWeekStore(fake.api, fake.api, () => {}, storage);
     fake.GET.mockResolvedValueOnce(ok(plan(4)));
     await store.load(MONDAY);
     store.clear();
     expect(storage.items.has("plateful.weeks")).toBe(false);
-    expect(createWeekStore(fakeApi().api, () => {}, storage).week(MONDAY).plan).toBeUndefined();
+    expect(
+      createWeekStore(...both(fakeApi().api), () => {}, storage).week(MONDAY).plan,
+    ).toBeUndefined();
   });
 });

@@ -6,7 +6,7 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 .PHONY: help setup check fix e2e screenshots api-client lambda build deploy smoke kill-switch-test \
-	kill-switch-reset backup-snapshot dev browser browser-run browser-stop shell enrich fallback backup \
+	kill-switch-reset backup-snapshot migrate migrate-end dev browser browser-run browser-stop shell enrich fallback backup \
 	bulk-import clean prune gitleaks aws deps nltk-data dev-api dev-web py-lint py-types py-test ts-lint ts-types ts-test tf \
 	tf-test links api-drift sh-lint sh-test workflows
 
@@ -98,6 +98,12 @@ kill-switch-reset: ## Re-enable STACK's API after its kill switch tripped (check
 
 backup-snapshot: ## Take a pre-release Backup Snapshot of STACK and wait for it to land in the backup bucket (AWS credentials in your env)
 	$(RUN_AWS) make backup-snapshot STACK='$(STACK)'
+
+migrate: ## Upgrade STACK's table to this checkout's schema version, leaving it Updating (AWS credentials in your env)
+	$(RUN_AWS) make migrate STACK='$(STACK)'
+
+migrate-end: ## Close STACK's Updating window, which `make migrate` opened (AWS credentials in your env)
+	$(RUN_AWS) make migrate-end STACK='$(STACK)'
 
 dev: ## FastAPI (seeded fake table) + Vite with hot reload on localhost:$DEV_PORT (5173); STAGING_PROFILE=<profile> for staging
 	$(PREPARE)
@@ -208,6 +214,13 @@ backup-snapshot: export TF_PLUGIN_CACHE_DIR := $(XDG_CACHE_HOME)/terraform-plugi
 backup-snapshot:
 	mkdir -p $$TF_PLUGIN_CACHE_DIR
 	scripts/backup-snapshot.sh '$(STACK)'
+
+# Only the backend's runtime dependencies, no dev group: `uv run --locked --no-dev` in the script
+# syncs them. The stack's table_name output names the table.
+migrate migrate-end: export TF_PLUGIN_CACHE_DIR := $(XDG_CACHE_HOME)/terraform-plugins
+migrate migrate-end:
+	mkdir -p $$TF_PLUGIN_CACHE_DIR
+	scripts/migrate.sh $(if $(filter migrate-end,$@),end,run) '$(STACK)'
 
 smoke:
 	scripts/smoke.sh '$(URL)'
