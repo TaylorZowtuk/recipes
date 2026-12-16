@@ -29,6 +29,21 @@ describe("perServing", () => {
     expect(perServingOf(recipe)?.kcal).toBe(175);
   });
 
+  it("counts a mass line in kg", () => {
+    const recipe = servings(2);
+    const a = recipe.facts.ingredients.a!;
+    a.parse = { ...a.parse!, unit: "kg", quantity: { low: 0.2, high: 0.2 } };
+    expect(perServingOf(recipe)?.kcal).toBeCloseTo(175);
+  });
+
+  it("leaves out a count whose weight is for another unit", () => {
+    const recipe = servings(2);
+    const b = recipe.facts.ingredients.b!;
+    b.parse = { ...b.parse!, unit: "cartons" };
+    expect(perServingOf(recipe)?.notCounted).toEqual(["eggs", "salt", "milk"]);
+    expect(perServingOf(recipe)?.kcal).toBe(100);
+  });
+
   it("counts a mass line or not whether or not it's swapped", () => {
     const recipe = servings(2);
     const { original, facts } = effective(recipe, "ours");
@@ -82,10 +97,10 @@ describe("perServing", () => {
     expect(perServingOf(recipe)?.notCounted).toEqual(["salt to taste", "milk"]);
   });
 
-  it("is unknown for a nutrient a counted line doesn't know", () => {
+  it("is unknown for a nutrient a counted line doesn't know, though a later one does", () => {
     const recipe = servings(2);
-    const b = recipe.facts.ingredients.b!;
-    b.conversion = { ...b.conversion!, per_100g: { ...b.conversion!.per_100g, sodium_mg: null } };
+    const a = recipe.facts.ingredients.a!;
+    a.conversion = { ...a.conversion!, per_100g: { ...a.conversion!.per_100g, sodium_mg: null } };
     const result = perServingOf(recipe);
     expect(result?.sodium_mg).toBeNull();
     expect(result?.kcal).toBe(175);

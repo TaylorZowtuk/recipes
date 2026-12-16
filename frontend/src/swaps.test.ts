@@ -31,6 +31,29 @@ describe("applySwaps", () => {
     expect(facts.ingredients.a?.parse?.name).toBe("flour");
   });
 
+  it("weighs a volume range by its line's density, then by the substitute's", () => {
+    const recipe = servings(1);
+    // Only the milk counts: 1 to 3 cups of a food with 1 g per ml.
+    const line = recipe.facts.ingredients.d!;
+    recipe.facts.ingredients = {
+      d: {
+        ...line,
+        parse: { ...line.parse!, quantity: { low: 1, high: 3 } },
+        conversion: conversion(true, {
+          density_g_per_ml: 1,
+          per_100g: nutrients(100, 10, 5, 20, 50),
+        }),
+        substitutions: substitutions(true),
+      },
+    };
+    const { original, facts } = effective(recipe, "ours");
+    const cup = 236.5882365;
+    expect(perServing(original, facts)?.kcal).toBeCloseTo(2 * cup);
+    // ¾ as much rice flour, with 0.6 g per ml and 200 kcal per 100 g.
+    const swapped = applySwaps(facts, { d: "rice flour" });
+    expect(perServing(original, swapped)?.kcal).toBeCloseTo(2 * cup * 0.75 * 0.6 * 2);
+  });
+
   it("shows the substitute's name in step text over the line's short name", () => {
     const { facts } = effective(servings(2), "ours");
     facts.ingredients.a!.parse!.short_name = "flour";
