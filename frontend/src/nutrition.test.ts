@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AS_WRITTEN, lineView } from "./adjust";
 import type { Recipe } from "./api/client";
+import { EDITOR_KEPT } from "./factEdits";
 import { perServing } from "./nutrition";
 import { flour, MASS_REFUSED, nutrients, servings } from "./nutrition.fixtures";
 import { effective } from "./ourVersion";
@@ -51,6 +52,23 @@ describe("perServing", () => {
     };
     expect(perServingOf(recipe)?.notCounted).toEqual(["eggs", "salt", "milk"]);
     expect(perServingOf(recipe)?.kcal).toBe(100);
+  });
+
+  it("counts a volume line an editor kept in its written unit, but none refused otherwise", () => {
+    const recipe = servings(2);
+    const d = recipe.facts.ingredients.d!;
+    const withRefusal = (refused: string | null) => {
+      d.conversion = conversion(true, { density_g_per_ml: 1, refused });
+      return perServingOf(recipe);
+    };
+    const counted = withRefusal(null);
+    expect(counted?.notCounted).toEqual(["salt"]);
+    expect(withRefusal(EDITOR_KEPT)).toEqual(counted);
+    expect(withRefusal("the portion has no weight")?.notCounted).toEqual(["salt", "milk"]);
+    d.conversion = { ...d.conversion!, refused: EDITOR_KEPT, confidence: 0.5 };
+    expect(perServingOf(recipe)?.notCounted).toEqual(["salt", "milk"]);
+    d.conversion = { ...d.conversion!, confidence: 0.8, confirmed: false };
+    expect(perServingOf(recipe)?.notCounted).toEqual(["salt", "milk"]);
   });
 
   it("names a line with no parse by its text", () => {

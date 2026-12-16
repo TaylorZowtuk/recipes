@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { AS_WRITTEN, lineView } from "./adjust";
+import { AS_WRITTEN, KEPT, lineView } from "./adjust";
 import type { RecipeFacts } from "./api/client";
+import { EDITOR_KEPT } from "./factEdits";
 import { perServing } from "./nutrition";
 import { flour, nutrients, riceFlour, servings, substitutions } from "./nutrition.fixtures";
 import { effective } from "./ourVersion";
+import { conversion } from "./review.fixtures";
 import { stepText } from "./stepText";
 import { applySwaps } from "./swaps";
 
@@ -50,6 +52,31 @@ describe("applySwaps", () => {
       "celery salt",
       "milk",
     ]);
+  });
+
+  it("keeps a line an editor kept in its written unit that way, counting the substitute", () => {
+    const recipe = servings(1);
+    const d = recipe.facts.ingredients.d!;
+    const noWeight = { ...riceFlour.fdc, density_g_per_ml: null, refused: "no weight" };
+    d.substitutions = {
+      ...substitutions(true),
+      items: [
+        { ...riceFlour, wording: "oat milk" },
+        { ...riceFlour, wording: "soy milk", fdc: noWeight },
+      ],
+    };
+    const milk = (refused: string | null, wording: string) => {
+      d.conversion = conversion(true, { density_g_per_ml: 1, refused });
+      const { original, facts } = effective(recipe, "ours");
+      const swapped = applySwaps(facts, { d: wording });
+      const view = lineView(swapped.ingredients.d!, AS_WRITTEN, "g");
+      return { view, nutrition: perServing(original, swapped) };
+    };
+    const kept = milk(EDITOR_KEPT, "oat milk");
+    expect(kept.view).toMatchObject({ amount: "¾ cup", reason: KEPT });
+    expect(kept.nutrition?.notCounted).toEqual(["salt"]);
+    expect(kept.nutrition).toEqual(milk(null, "oat milk").nutrition);
+    expect(milk(EDITOR_KEPT, "soy milk").nutrition?.notCounted).toEqual(["salt", "soy milk"]);
   });
 
   it("ignores an unconfirmed substitution, an unknown wording and a line with none", () => {
