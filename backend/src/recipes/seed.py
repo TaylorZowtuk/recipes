@@ -30,6 +30,7 @@ from recipes import fdc
 from recipes.models import (
     SCHEMA_VERSION,
     AddedLine,
+    BatchSize,
     CanonicalIngredient,
     ConversionFact,
     Difficulty,
@@ -920,6 +921,48 @@ RECIPES = [
                 "i4": _parse(1, "part", "count", "garlic powder", confirmed=True),
                 "i5": _parse(1, "part", "count", "dried oregano", confirmed=True),
                 "i6": _parse(0.5, "part", "count", "cayenne", confirmed=True),
+            }
+        ),
+    ),
+    # A measured blend: its lines are measures by volume, so it has a Batch Size, starting at its
+    # default, the 3 tbsp it makes as written. Its lines match Canonical Ingredients, so a Week
+    # Plan entry's Grocery List shows them at the entry's Batch Size.
+    Recipe(
+        id="01K7SEED000000000000000008",
+        schema_version=SCHEMA_VERSION,
+        version=1,
+        source=SpreadsheetSource(
+            url="https://sheets.example.com/d/spice-blends",
+            sheet_id="spice-blends",
+            entry_name="Everyday Seasoning Salt",
+            captured_at=CAPTURED_AT,
+        ),
+        dedupe_key="spice-blends/Everyday Seasoning Salt",
+        original=Original(
+            title="Everyday Seasoning Salt",
+            extractor="spreadsheet",
+            ingredients=_ingredients("2 tbsp salt", "1 tbsp ground cumin"),
+            steps=_steps("Mix well and store in an airtight jar."),
+            amounts="ratio",
+            ratio_basis="volume",
+            default_batch=BatchSize(quantity=3, unit="tbsp"),
+        ),
+        tags=["spice blend"],
+        status="ready",
+        facts=RecipeFacts(
+            ingredients={
+                "i1": _matched(
+                    _parse(2, "tbsp", "volume", "salt", confirmed=True),
+                    SALT,
+                    SALT_FDC_ID,
+                    SALT_TSP,
+                ),
+                "i2": _matched(
+                    _parse(1, "tbsp", "volume", "ground cumin", confirmed=True),
+                    CUMIN,
+                    170923,
+                    87544,
+                ),
             }
         ),
     ),

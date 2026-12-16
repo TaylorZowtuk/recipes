@@ -14,7 +14,7 @@ const cardTitles = (page: Page) => grid(page).locator(".card-title");
 // The seeded cards. Tests in other files add recipes to the same local API as these run, so the
 // grid may hold more than the seed.
 const seededCards = (page: Page) => grid(page).locator('a[href^="/recipes/01K7SEED"]');
-const seededCount = 7;
+const seededCount = 8;
 
 // How many cards the grid shows, once the seeded ones have loaded.
 async function shownCount(page: Page) {
