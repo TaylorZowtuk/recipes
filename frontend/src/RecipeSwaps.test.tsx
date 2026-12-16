@@ -282,6 +282,19 @@ describe("swaps", () => {
     expect(heroTime()).toBe("45 min · ≈ 175 kcal");
   });
 
+  it("shows a swapped-in substitute's note after the line it replaces, when it has one", () => {
+    const recipe = serving(2);
+    const items = [{ ...riceFlour, note: "sift it first" }];
+    recipe.facts.ingredients.a!.substitutions = { ...substitutions(true), items };
+    const under = () => firstLine()?.querySelector(".ingredient-substitute")?.textContent;
+    open(recipe);
+    expect(under()).toBe("or rice flour (×¾) · sift it first ⇄ Swap");
+    tap("Swap flour for rice flour");
+    expect(under()).toBe("in place of flour · sift it first ⇄ Swap back");
+    load(serving(2));
+    expect(under()).toBe("in place of flour ⇄ Swap back");
+  });
+
   it("clears the swaps when Adjust switches the version, and the nutrition follows the version", () => {
     open(withOurVersion());
     // 200 g flour and 4 × 50 g eggs, serving 2.

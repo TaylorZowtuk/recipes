@@ -626,7 +626,9 @@ export function Ingredients({
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a line's substitutes keep their order.
                   <span key={n} className="ingredient-substitute">
-                    {isSwapped ? `in place of ${name}` : substituteText(sub)}
+                    {isSwapped
+                      ? `in place of ${name}${sub.note ? ` · ${sub.note}` : ""}`
+                      : substituteText(sub)}
                     {(swappable || isSwapped) && name && (
                       <>
                         {" "}
