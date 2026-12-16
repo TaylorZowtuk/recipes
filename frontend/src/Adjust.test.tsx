@@ -486,9 +486,9 @@ const OUR_RATIO: Recipe["our_version"] = {
   edited_at: "2026-11-02T00:00:00Z",
 };
 
-describe("a Ratio Recipe", () => {
+describe("a mixed blend, which has no Batch Size", () => {
   it("shows its parts as written, never scaled, converted or tappable", () => {
-    openRatio("?scale=2");
+    openRatio("?scale=2&batch=6+tbsp");
     expect(amount("butter")).toBe("2 tbsp");
     expect(amount("flour")).toBe("2 cups");
     expect(amount("chili powder")).toBe("3 parts");
@@ -506,13 +506,14 @@ describe("a Ratio Recipe", () => {
     );
   });
 
-  it("offers only the version in Adjust, and claims no scale", () => {
+  it("offers only the version in Adjust, and claims no scale or Batch Size", () => {
     openRatio("?scale=2", OUR_RATIO);
     expect(button(/^Adjust/).textContent).toBe("Adjust");
     expect(amount("butter")).toBe("1 tbsp");
     tap(/^Adjust/);
     expect(() => button("2×")).toThrow();
     expect(() => button("Metric")).toThrow();
+    expect(host.querySelector("dialog input")).toBeNull();
     tap("Original");
     expect(amount("butter")).toBe("2 tbsp");
     expect(button(/^Adjust/).textContent).toBe("Adjust · Original");
@@ -529,5 +530,156 @@ describe("a Ratio Recipe", () => {
       ["Parts", "by volume"],
       ["Default batch", "7 tsp"],
     ]);
+  });
+});
+
+// A synthetic blend by volume, of the lines given as [name, quantity, unit], and no steps.
+function blendRecipe(
+  lines: [string, number, string | null][],
+  default_batch: Recipe["original"]["default_batch"] = null,
+): Recipe {
+  const r = adjustRecipe();
+  const ingredients = lines.map(([name, quantity, unit], n) => ({
+    id: `b${n + 1}`,
+    text: `${quantity} ${unit ?? ""} ${name}`,
+    component: null,
+  }));
+  r.original = {
+    ...r.original,
+    ingredients,
+    steps: [],
+    amounts: "ratio",
+    ratio_basis: "volume",
+    default_batch,
+  };
+  r.facts.ingredients = Object.fromEntries(
+    lines.map(([name, quantity, unit], n) => [`b${n + 1}`, ourFacts(name, quantity, unit)]),
+  );
+  r.facts.steps = {};
+  return r;
+}
+// 3 + 2 + 1 parts, so a 6 tbsp batch is a tbsp a part.
+const PARTS_BLEND: [string, number, string | null][] = [
+  ["chili powder", 3, "parts"],
+  ["paprika", 2, "parts"],
+  ["cumin", 1, null],
+];
+// 1 tbsp and 1 tsp, 4 tsp as written.
+const MEASURED_BLEND: [string, number, string | null][] = [
+  ["paprika", 1, "tbsp"],
+  ["salt", 1, "tsp"],
+];
+const typeBatch = (quantity: string, unit?: string) =>
+  act(() => {
+    const dialog = host.querySelector("dialog[open]") as HTMLDialogElement;
+    const input = dialog.querySelector("input") as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      quantity,
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (unit === undefined) return;
+    const select = dialog.querySelector("select") as HTMLSelectElement;
+    select.value = unit;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+const units = () =>
+  [...(host.querySelector("dialog[open] select")?.querySelectorAll("option") ?? [])].map(
+    (o) => o.value,
+  );
+
+describe("a parts blend", () => {
+  it("shows parts until a Batch Size is chosen, then each line's share of it", () => {
+    shown.recipe = blendRecipe(PARTS_BLEND);
+    mount("?scale=2");
+    expect(amount("chili powder")).toBe("3 parts");
+    expect(amount("cumin")).toBe("1 part");
+    expect(button(/^Adjust/).textContent).toBe("Adjust");
+    tap(/^Adjust/);
+    expect(host.querySelector("dialog[open]")?.textContent).toContain(
+      "Choose a Batch Size to see amounts instead of parts.",
+    );
+    expect(() => button("2×")).toThrow();
+    expect(() => button("Metric")).toThrow();
+    expect(units()).toEqual(["tsp", "tbsp", "cup", "ml", "l"]);
+    typeBatch("6", "tbsp");
+    expect(amount("chili powder")).toBe("3 tbsp");
+    expect(amount("paprika")).toBe("2 tbsp");
+    expect(amount("cumin")).toBe("1 tbsp");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · 6 tbsp");
+    typeBatch("1 1/2", "cup");
+    expect(amount("chili powder")).toBe("¾ cup");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · 1½ cups");
+  });
+
+  it("keeps the last Batch Size while what's typed isn't one", () => {
+    shown.recipe = blendRecipe(PARTS_BLEND);
+    mount();
+    tap(/^Adjust/);
+    typeBatch("6", "tbsp");
+    typeBatch("0");
+    expect(host.querySelector("dialog[open] input")?.getAttribute("aria-invalid")).toBe("true");
+    typeBatch("lots");
+    expect(amount("chili powder")).toBe("3 tbsp");
+  });
+
+  it("shows the amounts in the unit system chosen, once there is a Batch Size", () => {
+    shown.recipe = blendRecipe(PARTS_BLEND);
+    mount();
+    tap(/^Adjust/);
+    typeBatch("120", "ml");
+    expect(amount("chili powder")).toBe("60 ml");
+    tap("US");
+    expect(amount("chili powder")).toBe("¼ cup");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · 120 ml · US");
+  });
+
+  it("starts at a Week Plan link's Batch Size", () => {
+    shown.recipe = blendRecipe(PARTS_BLEND);
+    mount("?batch=3+tbsp");
+    expect(amount("chili powder")).toBe("1½ tbsp");
+    tap(/^Adjust/);
+    expect((host.querySelector("dialog[open] input") as HTMLInputElement).value).toBe("3");
+    expect((host.querySelector("dialog[open] select") as HTMLSelectElement).value).toBe("tbsp");
+  });
+});
+
+describe("a measured blend", () => {
+  it("starts at its default Batch Size, and scales its measures with another", () => {
+    shown.recipe = blendRecipe(MEASURED_BLEND, { quantity: 4, unit: "tsp" });
+    mount();
+    // In spoons no larger than the batch's tsp.
+    expect(amount("paprika")).toBe("3 tsp");
+    expect(amount("salt")).toBe("1 tsp");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · 4 tsp");
+    tap(/^Adjust/);
+    typeBatch("8");
+    expect(amount("paprika")).toBe("6 tsp");
+    expect(amount("salt")).toBe("2 tsp");
+    typeBatch("8", "tbsp");
+    expect(amount("paprika")).toBe("6 tbsp");
+  });
+
+  it("keeps its Batch Size across versions, and shows Our Version's lines at it", () => {
+    shown.recipe = {
+      ...blendRecipe(MEASURED_BLEND, { quantity: 4, unit: "tsp" }),
+      our_version: {
+        ingredients: { edit: { b2: { text: "2 tsp salt", component: null } }, remove: [], add: [] },
+        steps: { edit: {}, remove: [], add: [] },
+        facts: { ingredients: { b2: ourFacts("salt", 2, "tsp") }, steps: {}, difficulty: null },
+        note: null,
+        edited_at: "2026-11-02T00:00:00Z",
+      },
+    };
+    mount("?batch=5+tsp");
+    // 3 tsp of paprika and 2 of salt: 5 tsp is the blend as Our Version writes it.
+    expect(amount("paprika")).toBe("3 tsp");
+    expect(amount("salt")).toBe("2 tsp");
+    tap(/^Adjust/);
+    tap("Original");
+    // The Original's 4 tsp makes 5 tsp at 1¼ times: its 1 tbsp is 3¾ tsp.
+    expect(amount("paprika")).toBe("3¾ tsp");
+    expect(amount("salt")).toBe("1¼ tsp");
+    expect(button(/^Adjust/).textContent).toBe("Adjust · 5 tsp · Original");
   });
 });
