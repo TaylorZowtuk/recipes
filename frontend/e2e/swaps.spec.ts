@@ -15,7 +15,7 @@ test("swap the milk for yogurt, see the kcal follow, and find it reset on return
   // Opened from the Collection, so leaving it and coming back stays within the app.
   await page.goto("/recipes");
   await page.locator(`a[href="${OATS_PATH}"]`).click();
-  await expect(kcal(page)).toHaveText(/^≈ \d+ kcal$/);
+  await expect(kcal(page)).toHaveText(/^≈ \d+ kcal per serving$/);
   const before = await kcal(page).textContent();
 
   await page.getByRole("tab", { name: "About" }).click();

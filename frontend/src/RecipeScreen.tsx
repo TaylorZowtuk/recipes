@@ -116,7 +116,7 @@ function RecipePage() {
   const swapped = shown && (pending ? shown.facts : applySwaps(shown.facts, swaps));
   // A Pending recipe has no Facts to estimate from.
   const nutrition = shown && swapped && !pending ? perServing(shown.original, swapped) : null;
-  const kcal = nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal`;
+  const kcal = kcalPerServing(nutrition);
   // The last swap or swap back, read out with the kcal it gave, since neither moves focus. It's
   // written once per swap, so a later change to the kcal doesn't read it out again.
   const [swapSaid, setSwapSaid] = useState<string | null>(null);
@@ -318,6 +318,10 @@ const BLOCKED_REVIEW = "You’re offline. Review the recipe once you’re back o
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 const STEPS_TAB = 1;
 
+// A serving's kcal as the time line and a swap's announcement give it, or null with no estimate.
+const kcalPerServing = (nutrition: PerServing | null) =>
+  nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal per serving`;
+
 // What a swap or swap back says: the line's name and its substitute, with the kcal per serving
 // the recipe has with `swaps` made.
 function swapAnnouncement(
@@ -327,10 +331,9 @@ function swapAnnouncement(
   swaps: Swaps,
 ): string {
   const was = shown.facts.ingredients[lineId]?.parse?.name;
-  const kcal = perServing(shown.original, applySwaps(shown.facts, swaps))?.kcal;
   return [
     wording === null ? `Swapped back to ${was}.` : `Swapped ${was} for ${wording}.`,
-    kcal != null && `≈ ${Math.round(kcal)} kcal per serving`,
+    kcalPerServing(perServing(shown.original, applySwaps(shown.facts, swaps))),
   ]
     .filter(Boolean)
     .join(" ");
