@@ -118,7 +118,7 @@ describe("applyDemoOperations", () => {
       [{ op: "set_amount", entry_id: entryId, amount: { kind: "scale", factor: 0.5 } }],
       cards,
     );
-    expect(scaled.days[0]?.[0]?.amount.factor).toBe(0.5);
+    expect(scaled.days[0]?.[0]?.amount).toEqual({ kind: "scale", factor: 0.5 });
     const removed = applyDemoOperations(scaled, [{ op: "remove", entry_id: entryId }], cards);
     expect(removed.days[0]).toEqual([]);
   });

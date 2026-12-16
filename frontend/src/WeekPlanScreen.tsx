@@ -15,7 +15,7 @@ import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { byTitle, titleMatches } from "./titleSearch";
 import { addDays, DAY_NAMES, dayLabel, isPast, mondayOf, weekLabel } from "./weekDates";
-import { SCALES, scaleLabel } from "./weekPlan";
+import { amountLabel, SCALES, scaleLabel, scaleOf } from "./weekPlan";
 import { useToday, useWeekSource } from "./weeks";
 
 // The Week tab. A visitor gets a Demo instead of the household's Week Plans, and no week is
@@ -159,10 +159,10 @@ function WeekPlanner({
       >
         {scaling && (
           <ScaleChoices
-            current={scaling.amount.factor}
+            current={scaleOf(scaling.amount)}
             onChoose={(factor) => {
               setScaling(null);
-              if (factor === scaling.amount.factor) return;
+              if (factor === scaleOf(scaling.amount)) return;
               void edit([
                 {
                   op: "set_amount",
@@ -249,7 +249,7 @@ function Day({
                   className="week-entry-title"
                   to={recipePath(
                     { id: entry.recipe_id, title: entry.recipe_title },
-                    entry.amount.factor,
+                    scaleOf(entry.amount),
                   )}
                 >
                   {entry.recipe_title}
@@ -258,13 +258,13 @@ function Day({
               <button
                 type="button"
                 className="chip week-scale"
-                aria-label={`Scale ${entry.recipe_title}, now ${scaleLabel(entry.amount.factor)}`}
+                aria-label={`Scale ${entry.recipe_title}, now ${amountLabel(entry.amount)}`}
                 aria-haspopup="dialog"
                 disabled={off}
                 aria-disabled={writing}
                 onClick={(event) => (writing ? onBusy() : onScale(entry, event.currentTarget))}
               >
-                {scaleLabel(entry.amount.factor)}
+                {amountLabel(entry.amount)}
               </button>
               <button
                 type="button"
@@ -355,7 +355,7 @@ function ScaleChoices({
   onChoose,
   onCancel,
 }: {
-  current: Factor;
+  current: Factor | undefined;
   onChoose: (factor: Factor) => void;
   onCancel: () => void;
 }) {

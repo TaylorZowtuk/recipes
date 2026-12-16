@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { createApi, GroceryExtra, GroceryTick, WeekPlan, WeekPlanEntry } from "./api/client";
+import { SCHEMA_VERSION } from "./schemaVersion";
 import {
   CHANGED_ELSEWHERE,
   CHANGED_NOT_REFRESHED,
@@ -27,7 +28,7 @@ const entry = (recipe_id: string, entry_id = `${recipe_id}-entry`): WeekPlanEntr
 });
 
 const plan = (version: number, days: Record<number, WeekPlanEntry[]> = {}): WeekPlan => ({
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   week_start: MONDAY,
   days: [0, 1, 2, 3, 4, 5, 6].map((day) => days[day] ?? []),
   grocery_ticks: [],

@@ -3,12 +3,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sync, WeekPlan } from "./api/client";
+import { SCHEMA_VERSION } from "./schemaVersion";
 
 const KEPT = "2026-11-23";
 const MONDAY = "2026-11-30";
 
 const plan = (week_start: string, version: number, grocery_version = 0): WeekPlan => ({
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   week_start,
   days: [[], [], [], [], [], [], []],
   grocery_ticks: [],
@@ -25,7 +26,8 @@ const fake = vi.hoisted(() => {
       format: 1,
       plans: {
         "2026-11-23": {
-          schema_version: 1,
+          // SCHEMA_VERSION, which vi.hoisted runs before the imports to read.
+          schema_version: 2,
           week_start: "2026-11-23",
           days: [[], [], [], [], [], [], []],
           grocery_ticks: ["c:garlic|count:2"],
@@ -128,7 +130,7 @@ function saving() {
 
 const sync = (weeks: Sync["weeks"]): Sync => ({
   collection_version: 1,
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   read_only: null,
   weeks,
 });

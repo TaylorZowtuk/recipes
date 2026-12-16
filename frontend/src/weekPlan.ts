@@ -1,5 +1,6 @@
 import type {
   createApi,
+  EntryAmount,
   Factor,
   GroceryExtra,
   GroceryTick,
@@ -17,6 +18,13 @@ export const SCALES: Factor[] = [0.5, 1, 1.5, 2, 3];
 const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½×", 2: "2×", 3: "3×" };
 
 export const scaleLabel = (factor: Factor) => SCALE_LABELS[factor];
+
+// An entry's scale, or none for one planned by Batch Size.
+export const scaleOf = (amount: EntryAmount) =>
+  amount.kind === "scale" ? amount.factor : undefined;
+
+export const amountLabel = (amount: EntryAmount) =>
+  amount.kind === "scale" ? scaleLabel(amount.factor) : `${amount.quantity} ${amount.unit}`;
 
 export const CHANGED_ELSEWHERE =
   "This Week Plan changed on another device. Showing the newer version.";

@@ -9,6 +9,7 @@ import type {
   WeekPlan,
   WeekPlanEntry,
 } from "./api/client";
+import { SCHEMA_VERSION } from "./schemaVersion";
 import { withExtra, withTick } from "./weekPlan";
 
 type DemoCard = Pick<Card, "id" | "title" | "status">;
@@ -63,7 +64,7 @@ export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
     return next() < 0.15 ? [entry(), entry()] : [entry()];
   });
   return {
-    schema_version: 1,
+    schema_version: SCHEMA_VERSION,
     week_start: monday,
     version: 0,
     grocery_ticks: [],

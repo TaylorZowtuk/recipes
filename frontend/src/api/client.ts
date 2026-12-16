@@ -42,6 +42,7 @@ export type IngredientOperation =
 export type FdcFood = components["schemas"]["FdcFood"];
 export type FdcPortion = components["schemas"]["FdcPortion"];
 export type Factor = components["schemas"]["ScaleAmount"]["factor"];
+export type EntryAmount = WeekPlanEntry["amount"];
 
 // CloudFront signs requests to the Lambda function URL with OAC, which needs the viewer to send
 // the SHA-256 of the body. Every write sends it, even without a body (which hashes the empty

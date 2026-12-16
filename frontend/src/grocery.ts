@@ -25,7 +25,7 @@ import type {
 import { confirmedWording, normalizeWording } from "./factEdits";
 import { effective } from "./ourVersion";
 import { addDays } from "./weekDates";
-import { scaleLabel } from "./weekPlan";
+import { scaleLabel, scaleOf } from "./weekPlan";
 
 // One recipe entry's part of a Grocery Item: its day and that entry's own scaled amount.
 export type BreakdownRow = {
@@ -263,13 +263,14 @@ function ticks(key: string, fingerprint: string, read: Reading, set: Set<string>
   return { tick, ticked: false, tickedEarlier: earlier.text };
 }
 
-type Contribution = { entry: WeekPlanEntry; day: number; facts: IngredientFacts };
+type Contribution = { entry: WeekPlanEntry; factor: Factor; day: number; facts: IngredientFacts };
 
 // The Week Plan's Grocery List: every entry of a Ready recipe, its effective lines × the entry's
 // factor, one Grocery Item per Canonical Ingredient in its Store Category, and each line without
-// one under Other. Recipes not Ready (or not loaded) are named in `notReady` instead. Pantry
-// Staples are left out and listed in `staples`, unless an Extra brings one back. An Extra joins
-// its Canonical Ingredient's item, adding no amount, or else is its own item in its category.
+// one, or of an entry planned by Batch Size, under Other. Recipes not Ready (or not loaded) are
+// named in `notReady` instead. Pantry Staples are left out and listed in `staples`, unless an
+// Extra brings one back. An Extra joins its Canonical Ingredient's item, adding no amount, or
+// else is its own item in its category.
 export function groceryList(
   plan: WeekPlan,
   recipes: Map<string, Recipe | undefined>,
@@ -301,17 +302,19 @@ export function groceryList(
         continue;
       }
       const { original, facts } = effective(recipe, "ours");
+      // An entry planned by Batch Size lists each line as written, under Other.
+      const factor = scaleOf(entry.amount);
       for (const line of original.ingredients) {
         const lineFacts = facts.ingredients[line.id];
         const canonicalId = lineFacts?.match?.canonical_id;
-        if (!lineFacts?.parse || !canonicalId || !canonicalById.has(canonicalId)) {
+        if (!factor || !lineFacts?.parse || !canonicalId || !canonicalById.has(canonicalId)) {
           const key = `o:${entry.entry_id}:${line.id}`;
-          const fingerprint = factorPrint(entry.amount.factor);
+          const fingerprint = factorPrint(factor ?? 1);
           place(null, {
             key,
             name: line.text,
             recipe: entry.recipe_title,
-            ...(entry.amount.factor !== 1 && { factor: entry.amount.factor }),
+            ...(factor && factor !== 1 && { factor }),
             amount: null,
             fingerprint,
             ...ticks(key, fingerprint, readFactor, tickSet),
@@ -320,7 +323,7 @@ export function groceryList(
           continue;
         }
         const held = byCanonical.get(canonicalId) ?? [];
-        byCanonical.set(canonicalId, [...held, { entry, day, facts: lineFacts }]);
+        byCanonical.set(canonicalId, [...held, { entry, factor, day, facts: lineFacts }]);
       }
     }
   });
@@ -355,18 +358,16 @@ export function groceryList(
       staples.push({ canonical_id: id, name, store_category_id });
       continue;
     }
-    const amounts = sum(
-      contributions.map(({ entry, facts }) => ({ facts, factor: entry.amount.factor })),
-    );
+    const amounts = sum(contributions.map(({ factor, facts }) => ({ facts, factor })));
     const key = `c:${canonicalId}`;
     const fingerprint = fingerprintOf(amounts);
     // One row per entry: each of its lines' amounts as that recipe shows them at its factor.
     const rows = new Map<string, BreakdownRow>();
-    for (const { entry, day, facts } of contributions) {
-      const amount = amountOf(facts, entry.amount.factor);
+    for (const { entry, factor, day, facts } of contributions) {
+      const amount = amountOf(facts, factor);
       const own = !amount
         ? "to taste"
-        : lineView(facts, { scale: entry.amount.factor, units: "written" }).amount +
+        : lineView(facts, { scale: factor, units: "written" }).amount +
           (amount.kind === "package" && !facts.parse?.unit?.includes("(")
             ? ` (${amount.size})`
             : "");
