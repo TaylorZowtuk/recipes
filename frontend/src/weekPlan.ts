@@ -23,10 +23,6 @@ const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½�
 
 export const scaleLabel = (factor: Factor) => SCALE_LABELS[factor];
 
-// An entry's scale, or none for one planned by Batch Size.
-export const scaleOf = (amount: EntryAmount) =>
-  amount.kind === "scale" ? amount.factor : undefined;
-
 // A Batch Size as a recipe shows an amount: "1½ tbsp", "2 cups".
 export const batchLabel = ({ quantity, unit }: Batch) =>
   formatAmount({ low: quantity, high: quantity }, unit);

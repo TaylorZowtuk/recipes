@@ -1,8 +1,8 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { BATCH_UNITS, type Batch, type RatioBasis } from "./adjust";
+import { BATCH_BASIS, type RatioBasis } from "./adjust";
 import type { Card, EntryAmount, Factor, WeekPlanEntry } from "./api/client";
-import { BatchSizeForm } from "./BatchSize";
+import { AskBatch, BatchSizeForm } from "./BatchSize";
 import { useCollection } from "./collection";
 import { OFFLINE, placingOf, WeekNav } from "./DaySheet";
 import { DemoBanner } from "./DemoBanner";
@@ -17,7 +17,7 @@ import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { byTitle, titleMatches } from "./titleSearch";
 import { addDays, DAY_NAMES, dayLabel, isPast, mondayOf, weekLabel } from "./weekDates";
-import { amountLabel, SCALES, scaleLabel, scaleOf } from "./weekPlan";
+import { amountLabel, SCALES, scaleLabel } from "./weekPlan";
 import { useToday, useWeekSource } from "./weeks";
 
 // The Week tab. A visitor gets a Demo instead of the household's Week Plans, and no week is
@@ -66,8 +66,17 @@ function WeekPlanner({
   const [picking, setPicking] = useState<number | null>(null);
   const [scaling, setScaling] = useState<WeekPlanEntry | null>(null);
   // A recipe picked, while this device reads how it goes on the day: the week is busy meanwhile,
-  // as while a write is under way.
+  // as while a write is under way. The pick is dropped when the week changes.
   const [reading, setReading] = useState(false);
+  const pick = useRef<object | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of week.
+  useEffect(
+    () => () => {
+      pick.current = null;
+      setReading(false);
+    },
+    [monday],
+  );
   // A Ratio Recipe picked for a day, waiting for its Batch Size.
   const [asking, setAsking] = useState<{ card: Card; day: number; basis: RatioBasis } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -89,7 +98,8 @@ function WeekPlanner({
   };
   const place = (day: number, card: Card, amount?: EntryAmount) =>
     void edit([{ op: "place", day, recipe_id: card.id, ...(amount && { amount }) }]);
-  const scaled = scaling?.amount.kind === "scale" ? scaling : null;
+  const scaled =
+    scaling?.amount.kind === "scale" ? { entry: scaling, factor: scaling.amount.factor } : null;
   const batched =
     scaling?.amount.kind === "batch" ? { entry: scaling, batch: scaling.amount } : null;
 
@@ -160,7 +170,10 @@ function WeekPlanner({
               const day = picking;
               setPicking(null);
               setReading(true);
+              const picked = {};
+              pick.current = picked;
               void placingOf(card).then((how) => {
+                if (pick.current !== picked) return;
                 setReading(false);
                 if ("ask" in how) setAsking({ card, day, basis: how.ask });
                 else place(day, card, how.amount);
@@ -183,12 +196,12 @@ function WeekPlanner({
         onClose={closeSheets}
       >
         {asking && (
-          <BatchSizeForm
+          <AskBatch
             basis={asking.basis}
-            lead={`How much to make on ${dayLabel(monday, asking.day)}?`}
-            submit={`Add to ${dayLabel(monday, asking.day)}`}
-            onSubmit={(batch) => {
-              place(asking.day, asking.card, { kind: "batch", ...batch });
+            day={dayLabel(monday, asking.day)}
+            hideLegend
+            onPlace={(amount) => {
+              place(asking.day, asking.card, amount);
               closeSheets();
             }}
             onCancel={closeSheets}
@@ -201,7 +214,7 @@ function WeekPlanner({
           scaled && (
             <>
               <span className="sheet-eyebrow">Scale</span>
-              {scaled.recipe_title}
+              {scaled.entry.recipe_title}
             </>
           )
         }
@@ -209,14 +222,14 @@ function WeekPlanner({
       >
         {scaled && (
           <ScaleChoices
-            current={scaleOf(scaled.amount)}
+            current={scaled.factor}
             onChoose={(factor) => {
               setScaling(null);
-              if (factor === scaleOf(scaled.amount)) return;
+              if (factor === scaled.factor) return;
               void edit([
                 {
                   op: "set_amount",
-                  entry_id: scaled.entry_id,
+                  entry_id: scaled.entry.entry_id,
                   amount: { kind: "scale", factor },
                 },
               ]);
@@ -239,8 +252,9 @@ function WeekPlanner({
       >
         {batched && (
           <BatchSizeForm
-            basis={basisOf(batched.batch)}
+            basis={BATCH_BASIS[batched.batch.unit]}
             batch={batched.batch}
+            hideLegend
             submit="Save"
             onSubmit={(batch) => {
               closeSheets();
@@ -439,7 +453,7 @@ function ScaleChoices({
   onChoose,
   onCancel,
 }: {
-  current: Factor | undefined;
+  current: Factor;
   onChoose: (factor: Factor) => void;
   onCancel: () => void;
 }) {
@@ -467,7 +481,3 @@ function ScaleChoices({
     </>
   );
 }
-
-// The basis a Batch Size is of, by its unit.
-const basisOf = ({ unit }: Batch): RatioBasis =>
-  BATCH_UNITS.mass.includes(unit) ? "mass" : "volume";

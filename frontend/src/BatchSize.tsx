@@ -7,33 +7,43 @@ import {
   useRef,
   useState,
 } from "react";
-import { BATCH_UNITS, type Batch, type BatchUnit, type RatioBasis } from "./adjust";
+import {
+  BATCH_UNITS,
+  type Batch,
+  type BatchUnit,
+  isBatchQuantity,
+  type RatioBasis,
+} from "./adjust";
 import { kitchenNumber } from "./amount";
+import type { EntryAmount } from "./api/client";
 import { readNumber } from "./factEdits";
 
 const FIRST_UNIT: Record<RatioBasis, BatchUnit> = { volume: "tbsp", mass: "g" };
-export const TYPE_A_BATCH = "Type how much to make, such as 6, 1.5 or 1 1/2.";
+const TYPE_A_BATCH = "Type how much to make, from 0.001 to 10,000, such as 6, 1.5 or 1 1/2.";
 
-// The Batch Size a quantity as typed and a unit make, or none unless it's a number above 0.
+// The Batch Size a quantity as typed and a unit make, or none unless it's a number the API takes.
 function read(text: string, unit: BatchUnit): Batch | undefined {
   const quantity = readNumber(text);
-  return quantity && quantity > 0 && Number.isFinite(quantity) ? { quantity, unit } : undefined;
+  return quantity !== undefined && isBatchQuantity(quantity) ? { quantity, unit } : undefined;
 }
 
 // A Ratio Recipe's Batch Size: how much, as typed, and a unit of its basis. Each change reports the
-// Batch Size it makes, or none while what's typed isn't one.
+// Batch Size it makes, or none while what's typed isn't one. `hideLegend` leaves the legend to
+// screen readers, for a sheet whose title already says Batch Size.
 export function BatchSizeFields({
   basis,
   batch,
   onChange,
   problem,
   input,
+  hideLegend = false,
 }: {
   basis: RatioBasis;
   batch?: Batch;
   onChange: (batch: Batch | undefined) => void;
   problem?: string;
   input?: Ref<HTMLInputElement>;
+  hideLegend?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState(batch ? kitchenNumber(batch.quantity) : "");
@@ -46,7 +56,7 @@ export function BatchSizeFields({
   };
   return (
     <fieldset className="sheet-section batch-size">
-      <legend>Batch Size</legend>
+      <legend className={hideLegend ? "visually-hidden" : undefined}>Batch Size</legend>
       <div className="edit-pair">
         <div className="edit-field">
           <label htmlFor={`${id}-quantity`}>Amount</label>
@@ -90,7 +100,7 @@ export function BatchSizeFields({
   );
 }
 
-// A sheet's form that asks for a Batch Size and hands it on, as when a Ratio Recipe goes on a day.
+// A sheet's form that asks for a Batch Size and hands it on.
 // Submitting what isn't a Batch Size says so instead. `focus` gives the amount focus at the start,
 // for a form shown in place of what had it.
 export function BatchSizeForm({
@@ -101,6 +111,7 @@ export function BatchSizeForm({
   onSubmit,
   onCancel,
   focus = false,
+  hideLegend,
 }: {
   basis: RatioBasis;
   batch?: Batch;
@@ -109,6 +120,7 @@ export function BatchSizeForm({
   onSubmit: (batch: Batch) => void;
   onCancel: () => void;
   focus?: boolean;
+  hideLegend?: boolean;
 }) {
   const [chosen, setChosen] = useState(batch);
   const [problem, setProblem] = useState<string>();
@@ -130,6 +142,7 @@ export function BatchSizeForm({
         batch={batch}
         problem={problem}
         input={input}
+        hideLegend={hideLegend}
         onChange={(next) => {
           setChosen(next);
           if (next) setProblem(undefined);
@@ -144,5 +157,28 @@ export function BatchSizeForm({
         </button>
       </div>
     </form>
+  );
+}
+
+// The form that asks how much of a Ratio Recipe to make on the day labelled `day`.
+export function AskBatch({
+  day,
+  onPlace,
+  ...form
+}: {
+  basis: RatioBasis;
+  day: string;
+  onPlace: (amount: EntryAmount) => void;
+  onCancel: () => void;
+  focus?: boolean;
+  hideLegend?: boolean;
+}) {
+  return (
+    <BatchSizeForm
+      {...form}
+      lead={`How much to make on ${day}?`}
+      submit={`Add to ${day}`}
+      onSubmit={(batch) => onPlace({ kind: "batch", ...batch })}
+    />
   );
 }

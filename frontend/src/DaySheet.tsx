@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Card } from "./api/client";
-import { BatchSizeForm } from "./BatchSize";
+import { AskBatch } from "./BatchSize";
 import { loadRecipe } from "./collection";
 import { BackIcon, ForwardIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
@@ -140,17 +140,16 @@ function DayRows({ recipe, onDone }: { recipe: PlannedRecipe; onDone: () => void
   };
 
   if (plan && how && "ask" in how && asking !== null) {
-    const label = dayLabel(monday, asking);
     return (
       <>
-        <BatchSizeForm
+        <AskBatch
           basis={how.ask}
+          day={dayLabel(monday, asking)}
           focus
-          lead={`How much to make on ${label}?`}
-          submit={`Add to ${label}`}
-          onSubmit={(batch) => {
+          onPlace={(amount) => {
             setAsking(null);
-            void edit(dayOperations(plan, asking, recipe.id, { kind: "batch", ...batch }));
+            // Always a placement: the plan may have gained the recipe on this day meanwhile.
+            void edit([{ op: "place", day: asking, recipe_id: recipe.id, amount }]);
           }}
           onCancel={() => setAsking(null)}
         />
