@@ -452,6 +452,12 @@ describe("The Grocery List aggregation scales a Ratio Recipe entry by its Batch 
     });
   });
 
+  it("reads an earlier tick's batch in kitchen fractions", () => {
+    const earlier = `o:e1:i3|b:${1 / 3} cup`;
+    const result = list(plan([[["r", tbsp(4)]]], [earlier]), [blend]);
+    expect(item(result, "o:e1:i3").tickedEarlier).toBe("⅓ cup batch");
+  });
+
   it("lists a mixed blend's lines under Other unscaled, by batch or by scale", () => {
     const mixed = ratio("m", [
       line("i1", "1 tbsp paprika", { unit: "tbsp", kind: "volume", canon: "paprika" }),
@@ -463,8 +469,20 @@ describe("The Grocery List aggregation scales a Ratio Recipe entry by its Batch 
       ["o:e1:i1", null, undefined, ""],
     ]);
     const scaled = list(plan([[["m", 2]]]), [mixed]);
-    expect(item(scaled, "c:paprika").amount).toBe("2 tbsp");
-    expect(item(scaled, "c:cumin").amount).toBe("2");
+    expect(items(scaled).map((i) => [i.key, i.amount, i.factor, i.fingerprint])).toEqual([
+      ["o:e1:i2", null, 2, "x2"],
+      ["o:e1:i1", null, 2, "x2"],
+    ]);
+    expect(items(scaled).map((i) => i.name)).toEqual(["1 part cumin", "1 tbsp paprika"]);
+  });
+
+  it("lists every line of a parts blend held at a scale under Other as written", () => {
+    const scaled = list(plan([[["r", 1]]]), [blend]);
+    expect(items(scaled).map((i) => [i.key, i.amount])).toEqual([
+      ["o:e1:i2", null],
+      ["o:e1:i3", null],
+      ["o:e1:i1", null],
+    ]);
   });
 });
 

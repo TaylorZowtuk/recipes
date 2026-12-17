@@ -1,6 +1,7 @@
 import {
   type AdjustChoices,
   type BatchAmounts,
+  type BatchUnit,
   batchAmounts,
   counted,
   gramsPerUnit,
@@ -29,7 +30,7 @@ import type {
 import { confirmedWording, normalizeWording } from "./factEdits";
 import { effective } from "./ourVersion";
 import { addDays } from "./weekDates";
-import { amountLabel, scaleLabel } from "./weekPlan";
+import { amountLabel, batchLabel, scaleLabel } from "./weekPlan";
 
 // One recipe entry's part of a Grocery Item: its day and that entry's own scaled amount.
 export type BreakdownRow = {
@@ -255,7 +256,8 @@ const readFactor: Reading = (fingerprint) => {
   if (fingerprint.startsWith("b:")) {
     const [quantity, unit] = fingerprint.slice(2).split(" ");
     const size = Number(quantity) * (measure(unit ?? null)?.base ?? 1);
-    return { size, text: `${quantity} ${unit} batch` };
+    const batch = { quantity: Number(quantity), unit: unit as BatchUnit };
+    return { size, text: `${batchLabel(batch)} batch` };
   }
   const factor = (fingerprint ? Number(fingerprint.slice(1)) : 1) as Factor;
   return { size: factor, text: scaleLabel(factor) };
@@ -289,10 +291,11 @@ type Contribution = {
 // The Week Plan's Grocery List: every entry of a Ready recipe, its effective lines × the entry's
 // factor, or of a Ratio Recipe planned by Batch Size each line's batch × part ÷ Σparts, one
 // Grocery Item per Canonical Ingredient in its Store Category, and each line without one under
-// Other. An entry planned by Batch Size whose recipe has none (a mixed blend) lists its lines as
-// written under Other. Recipes not Ready (or not loaded) are named in `notReady` instead. Pantry Staples are left out and listed in `staples`, unless an
-// Extra brings one back. An Extra joins its Canonical Ingredient's item, adding no amount, or
-// else is its own item in its category.
+// Other. A Ratio Recipe's entry without a usable Batch Size, as a mixed blend's always is, lists
+// every line as written under Other, as its parts aren't amounts. Recipes not Ready (or not
+// loaded) are named in `notReady` instead. Pantry Staples are left out and listed in `staples`,
+// unless an Extra brings one back. An Extra joins its Canonical Ingredient's item, adding no
+// amount, or else is its own item in its category.
 export function groceryList(
   plan: WeekPlan,
   recipes: Map<string, Recipe | undefined>,
@@ -330,7 +333,7 @@ export function groceryList(
       for (const line of original.ingredients) {
         const lineFacts = facts.ingredients[line.id];
         const canonicalId = lineFacts?.match?.canonical_id;
-        const counts = factor || batch;
+        const counts = batch || (original.amounts !== "ratio" && factor);
         if (!counts || !lineFacts?.parse || !canonicalId || !canonicalById.has(canonicalId)) {
           const key = `o:${entry.entry_id}:${line.id}`;
           const fingerprint = batch ? batchPrint(batch) : factorPrint(factor ?? 1);
