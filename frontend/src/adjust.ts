@@ -21,15 +21,30 @@ export type Units = "written" | "metric" | "us";
 // gives a volume or count.
 export type UnitChoice = Units | "g" | "oz";
 
-// What a Ratio Recipe's parts are by, and the units its Batch Size is in for each, as the API's
-// BATCH_UNITS.
+// What a Ratio Recipe's parts are by, and the units its Batch Size is in for each, in the order
+// shown, as the API's BATCH_UNITS.
 export type RatioBasis = NonNullable<Original["ratio_basis"]>;
 export type BatchUnit = Extract<EntryAmount, { kind: "batch" }>["unit"];
+export const BATCH_BASIS: Record<BatchUnit, RatioBasis> = {
+  tsp: "volume",
+  tbsp: "volume",
+  cup: "volume",
+  ml: "volume",
+  l: "volume",
+  g: "mass",
+  kg: "mass",
+  oz: "mass",
+  lb: "mass",
+};
+const unitsOf = (basis: RatioBasis) =>
+  (Object.keys(BATCH_BASIS) as BatchUnit[]).filter((unit) => BATCH_BASIS[unit] === basis);
 export const BATCH_UNITS: Record<RatioBasis, BatchUnit[]> = {
-  volume: ["tsp", "tbsp", "cup", "ml", "l"],
-  mass: ["g", "kg", "oz", "lb"],
+  volume: unitsOf("volume"),
+  mass: unitsOf("mass"),
 };
 export type Batch = { quantity: number; unit: BatchUnit };
+// The quantities the API takes in a Batch Size.
+export const isBatchQuantity = (quantity: number) => quantity >= 0.001 && quantity <= 10_000;
 
 // What a recipe's amounts are: a Ratio Recipe's are parts, which only become amounts with a Batch
 // Size, and then each line's is batch × part ÷ `total`, the sum of its parts. Without one,
@@ -404,17 +419,16 @@ function inBatchUnits(line: Line, choice: UnitChoice, unit: BatchUnit, portion: 
   if (choice === "g" || choice === "oz") return render(line, choice, 1, portion);
   if (m.kind === "mass") {
     const metric = choice === "metric" || (choice === "written" && m.metric);
-    return metric ? inMetric(q, "mass", false) : us(q);
+    return metric ? inMetric(q, "mass", m.metric) : us(q);
   }
   if (m.metric ? choice !== "us" : choice === "metric" && !inSet(m, SPOONS))
-    return inMetric(q, "volume", false);
+    return inMetric(q, "volume", m.metric);
   const set = m.metric ? SPOONS_AND_CUPS : SPOONS_AND_CUPS.filter(([size]) => size <= m.base);
   return tidy(q, set, m.metric);
 }
 
 // The Batch Size a Ratio Recipe opens at: the link's (`?batch=6 tbsp`, as a Week Plan day's links
-// give an entry's) in a unit of its basis, else its default Batch Size in a listed unit or else
-// converted to tsp or g, to 3 places, as the API places one; else none.
+// give an entry's) in a unit of its basis, else its default Batch Size, else none.
 export function startingBatch(
   original: Pick<Original, "ratio_basis" | "default_batch">,
   search: string,
@@ -425,18 +439,8 @@ export function startingBatch(
   const linked = new URLSearchParams(search).get("batch")?.trim().split(/\s+/);
   const asked = Number(linked?.[0]);
   const unit = units.find((u) => u === linked?.[1]?.toLowerCase());
-  if (linked?.length === 2 && asked > 0 && unit) return { quantity: asked, unit };
-  const fallback = original.default_batch;
-  if (!fallback) return undefined;
-  const spelled = fallback.unit.trim().toLowerCase();
-  const listed = units.find((u) => u === spelled);
-  if (listed) return { quantity: fallback.quantity, unit: listed };
-  const m = measure(spelled);
-  const first = units[0] as BatchUnit;
-  if (m?.kind !== basis) return undefined;
-  const quantity =
-    Math.round(((fallback.quantity * m.base) / (measure(first) as Measure).base) * 1000) / 1000;
-  return { quantity, unit: first };
+  if (linked?.length === 2 && isBatchQuantity(asked) && unit) return { quantity: asked, unit };
+  return original.default_batch ?? undefined;
 }
 
 // A step's temperature as written when it's already in the unit system's scale (an F scale is

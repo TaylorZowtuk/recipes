@@ -644,6 +644,26 @@ describe("a parts blend", () => {
   });
 });
 
+describe("a parts blend with a swap", () => {
+  it("keeps the other lines' amounts at its Batch Size", () => {
+    const r = blendRecipe(PARTS_BLEND);
+    r.facts.ingredients.b2 = {
+      ...r.facts.ingredients.b2!,
+      substitutions: {
+        ...stamp(true),
+        items: [{ wording: "smoked paprika", ratio: 0.5, note: null, fdc_id: null, fdc: {} }],
+      } as never,
+    };
+    shown.recipe = r;
+    mount("?batch=6+tbsp");
+    expect(amount("paprika")).toBe("2 tbsp");
+    tap("Swap paprika for smoked paprika");
+    expect(amount("smoked paprika")).toBe("1 tbsp");
+    expect(amount("chili powder")).toBe("3 tbsp");
+    expect(amount("cumin")).toBe("1 tbsp");
+  });
+});
+
 describe("a measured blend", () => {
   it("starts at its default Batch Size, and scales its measures with another", () => {
     shown.recipe = blendRecipe(MEASURED_BLEND, { quantity: 4, unit: "tsp" });
