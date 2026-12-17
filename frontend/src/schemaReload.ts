@@ -46,21 +46,17 @@ function installed(registration: ServiceWorkerRegistration): Promise<ServiceWork
 // over, or where there is none, the Queued Changes are sent if they can be, the cached data goes and
 // the page reloads into the new build.
 // Says whether it reloaded: until the new build is uploaded it doesn't, nor while cooking mode is
-// open (checked again once the new worker has installed), and a later poll tries again. Once per
-// schema version, so a page still served the old build can't reload forever.
+// open (checked again once the new worker has installed), and a later poll tries again.
+// With a service worker, each reload uses up a waiting worker, so it can't reload forever, and one
+// into an older waiting build leaves the next poll free to take a newer one. Without one, a
+// session mark allows one reload per schema version.
 // `replay` sends the Queued Changes it can first; they're kept either way.
 export async function reloadForSchema(
   version: number,
   replay: () => Promise<unknown>,
   deps: Deps = browserDeps(),
 ) {
-  const key = "plateful.reloadedForSchema";
   if (deps.cooking()) return false;
-  try {
-    if (deps.storage.getItem(key) === String(version)) return false;
-  } catch {
-    return false;
-  }
   const registration = await deps.serviceWorker?.getRegistration().catch(() => undefined);
   if (deps.serviceWorker && registration) {
     await registration.update().catch(() => {});
@@ -71,11 +67,14 @@ export async function reloadForSchema(
       container.addEventListener("controllerchange", resolve, { once: true });
       waiting.postMessage({ type: "SKIP_WAITING" });
     });
-  }
-  try {
-    deps.storage.setItem(key, String(version));
-  } catch {
-    return false;
+  } else {
+    const key = "plateful.reloadedForSchema";
+    try {
+      if (deps.storage.getItem(key) === String(version)) return false;
+      deps.storage.setItem(key, String(version));
+    } catch {
+      return false;
+    }
   }
   await replay().catch(() => {});
   await Promise.all([DATA, CARDS, PHOTOS].map((name) => deps.deleteCache(name)));
