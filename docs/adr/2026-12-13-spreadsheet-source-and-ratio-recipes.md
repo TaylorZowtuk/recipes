@@ -32,6 +32,8 @@ Most blends are in parts (`2 parts garlic powder`, `1 part cumin`, or `.125 card
 
 ## What this leaves to the Batch Size ticket
 
+Settled in [Ratio Recipe Batch Size](2026-12-16-ratio-recipe-batch-size.md).
+
 How a Ratio Recipe's parts become amounts (on the Week Plan, on the Grocery List and in the recipe view) is left to the Batch Size work.
 
 ## Considered options

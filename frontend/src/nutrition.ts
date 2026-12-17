@@ -28,7 +28,7 @@ function grams(line: IngredientFacts): number | undefined {
 // One serving's nutrients over the effective lines, optional ones too, from the middle of each
 // line's amount; never scaled. A line with no amount, usable weight or FDC numbers is not
 // counted. Null without servings, or when no line is counted: 0 kcal from nothing isn't an estimate.
-// Null for a Ratio Recipe too: its parts aren't amounts without a Batch Size.
+// Null for a Ratio Recipe too, even at a Batch Size.
 export function perServing(original: Recipe, facts: RecipeFacts): PerServing | null {
   const servings = original.yield?.servings;
   if (!servings || original.amounts === "ratio") return null;
