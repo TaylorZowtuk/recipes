@@ -70,13 +70,10 @@ function WeekPlanner({
   const [reading, setReading] = useState(false);
   const pick = useRef<object | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of week.
-  useEffect(
-    () => () => {
-      pick.current = null;
-      setReading(false);
-    },
-    [monday],
-  );
+  useEffect(() => {
+    pick.current = null;
+    setReading(false);
+  }, [monday]);
   // A Ratio Recipe picked for a day, waiting for its Batch Size.
   const [asking, setAsking] = useState<{ card: Card; day: number; basis: RatioBasis } | null>(null);
   const opener = useRef<HTMLElement | null>(null);

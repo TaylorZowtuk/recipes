@@ -648,6 +648,13 @@ describe("The domain core turns parts into amounts for a Batch Size", () => {
     expect(shown(volume, batch(volume, 10, "ml"))).toEqual(["9.97 ml", "0.03 ml"]);
   });
 
+  it("keeps one place of a small part of a US batch shown in metric", () => {
+    const mass = blend("mass", line(9, "parts", null), line(1, "part", null));
+    expect(shown(mass, batch(mass, 1, "oz", "metric"))).toEqual(["26 g", "2.8 g"]);
+    const volume = blend("volume", line(49, "parts", null), line(1, "part", null));
+    expect(shown(volume, batch(volume, 1, "cup", "metric"))).toEqual(["232 ml", "4.7 ml"]);
+  });
+
   it("applies the Units choice to a volume batch, and a tap to a line with a density", () => {
     const recipe = paprikaCumin();
     expect(shown(recipe, batch(recipe, 1, "cup", "metric"))).toEqual([

@@ -168,6 +168,13 @@ describe("a recipe picked on the Week tab", () => {
     expect(fake.edits).toEqual([]);
   });
 
+  it("still goes on the day when another tab is opened while it loads", async () => {
+    pickForThursday();
+    render(<p>Another tab</p>);
+    await settle(recipe({ status: "ready" }));
+    expect(fake.edits).toEqual([[{ op: "place", day: 3, recipe_id: card.id }]]);
+  });
+
   it("goes on the day with no amount when it can't be loaded, leaving the week usable", async () => {
     pickForThursday();
     await fail();
