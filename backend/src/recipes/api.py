@@ -1442,19 +1442,11 @@ def _checked_amount(recipe: Recipe | None, amount: EntryAmount) -> EntryAmount:
 
 
 def _default_amount(recipe: Recipe) -> EntryAmount:
-    """A Ratio Recipe's default batch, in a unit an entry takes, else scale 1."""
-    batch, basis = recipe.original.default_batch, recipe.original.ratio_basis
-    if batch is None or basis is None:
+    """A Ratio Recipe's default batch, else scale 1."""
+    batch = recipe.original.default_batch
+    if batch is None:
         return ScaleAmount(kind="scale", factor=1)
-    spelled = batch.unit.strip().lower()
-    for unit in BATCH_UNITS[basis]:
-        if unit == spelled:
-            return BatchAmount(kind="batch", quantity=batch.quantity, unit=unit)
-    # The basis's first unit, tsp or g, to 3 places, as the spreadsheet writes a default batch.
-    unit = BATCH_UNITS[basis][0]
-    pint_unit = {"fl oz": "floz", "fl": "floz", "cm3": "cc"}.get(spelled, spelled)
-    quantity = cast("float", fdc.unit_registry().Quantity(batch.quantity, pint_unit).m_as(unit))
-    return BatchAmount(kind="batch", quantity=round(quantity, 3), unit=unit)
+    return BatchAmount(kind="batch", quantity=batch.quantity, unit=batch.unit)
 
 
 @router.post(

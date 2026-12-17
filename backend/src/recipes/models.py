@@ -112,11 +112,21 @@ class StatedTimes(Model):
     total: StatedTime | None = None
 
 
+RatioBasis = Literal["volume", "mass"]
+# The units a Batch Size is in, for each ratio_basis.
+BatchUnit = Literal["tsp", "tbsp", "cup", "ml", "l", "g", "kg", "oz", "lb"]
+BATCH_UNITS: dict[RatioBasis, tuple[BatchUnit, ...]] = {
+    "volume": ("tsp", "tbsp", "cup", "ml", "l"),
+    "mass": ("g", "kg", "oz", "lb"),
+}
+BatchQuantity = Annotated[float, Field(strict=True, ge=0.001, le=10_000, allow_inf_nan=False)]
+
+
 class BatchSize(Model):
     """How much of a Ratio Recipe to make, e.g. 7 tsp."""
 
-    quantity: Annotated[float, Field(gt=0, allow_inf_nan=False)]
-    unit: Label
+    quantity: BatchQuantity
+    unit: BatchUnit
 
 
 class Original(Model):
@@ -138,7 +148,7 @@ class Original(Model):
     )
     stated_times: StatedTimes = StatedTimes()
     amounts: Literal["absolute", "ratio"] = "absolute"
-    ratio_basis: Literal["volume", "mass"] | None = None
+    ratio_basis: RatioBasis | None = None
     default_batch: BatchSize | None = None
 
     @model_validator(mode="after")
@@ -146,8 +156,8 @@ class Original(Model):
         if (self.amounts == "ratio") != (self.ratio_basis is not None):
             msg = "A Ratio Recipe, and only one, has a ratio_basis"
             raise ValueError(msg)
-        batch = self.default_batch
-        if batch and unit_kind(batch.unit) != self.ratio_basis:
+        batch, basis = self.default_batch, self.ratio_basis
+        if batch and (basis is None or batch.unit not in BATCH_UNITS[basis]):
             msg = "A default_batch is a Ratio Recipe's, in a unit of its ratio_basis"
             raise ValueError(msg)
         return self
@@ -1156,19 +1166,11 @@ class ScaleAmount(Model):
     factor: ScaleFactor
 
 
-# The units a Week Plan entry's Batch Size is in, for each ratio_basis.
-BatchUnit = Literal["tsp", "tbsp", "cup", "ml", "l", "g", "kg", "oz", "lb"]
-BATCH_UNITS: dict[Literal["volume", "mass"], tuple[BatchUnit, ...]] = {
-    "volume": ("tsp", "tbsp", "cup", "ml", "l"),
-    "mass": ("g", "kg", "oz", "lb"),
-}
-
-
 class BatchAmount(Model):
     """A Ratio Recipe's Batch Size, in a unit of its ratio_basis."""
 
     kind: Literal["batch"]
-    quantity: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+    quantity: BatchQuantity
     unit: BatchUnit
 
 

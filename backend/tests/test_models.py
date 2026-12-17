@@ -240,6 +240,11 @@ def test_a_ratio_recipe_has_its_basis_and_may_have_a_default_batch(
             id="a volume batch by mass",
         ),
         pytest.param({"default_batch": {"quantity": 2, "unit": "cloves"}}, id="a counted batch"),
+        pytest.param(
+            {"default_batch": {"quantity": 2, "unit": "teaspoons"}}, id="a unit no entry takes"
+        ),
+        pytest.param({"default_batch": {"quantity": 1, "unit": "fl oz"}}, id="fluid ounces"),
+        pytest.param({"default_batch": {"quantity": 10001, "unit": "tsp"}}, id="too much"),
         pytest.param({"default_batch": {"quantity": 0, "unit": "tsp"}}, id="no batch"),
         pytest.param({"default_batch": {"quantity": float("inf"), "unit": "tsp"}}, id="infinite"),
         pytest.param({"ratio_basis": "count"}, id="an unknown basis"),

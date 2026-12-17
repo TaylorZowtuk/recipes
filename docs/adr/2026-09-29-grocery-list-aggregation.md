@@ -1,6 +1,6 @@
 # The Grocery List is computed on the phone, one Grocery Item per Canonical Ingredient, and a tick records the amount it was ticked at
 
-Partly superseded by [Ratio Recipe Batch Size](2026-12-16-ratio-recipe-batch-size.md): a mixed blend has no Batch Size, so its entry is a scale and its lines go to the Grocery List unscaled, and any Ratio Recipe may be planned by scale. Everything else here stands.
+Partly superseded by [Ratio Recipe Batch Size](2026-12-16-ratio-recipe-batch-size.md): a mixed blend has no Batch Size, so its entry is a scale, and any Ratio Recipe may be planned by scale. The lines of a Ratio Recipe planned by scale go under Other as written. Everything else here stands.
 
 A Week Plan's Grocery List is never stored. The frontend computes it with one pure TypeScript function over the Week Plan, its recipe items, the Canonical Ingredients and Kitchen settings. It works offline, because the [data model](2026-09-29-recipe-data-model.md) already copies every conversion number into the recipe. We rejected computing it in the API, because the list then wouldn't work offline. We rejected having both the API and the phone compute it, because two implementations would drift apart. Only the ticks and the Extras are stored, on the Week Plan item.
 

@@ -3,6 +3,7 @@ import {
   type AdjustChoices,
   AS_WRITTEN,
   BATCH_UNITS,
+  type Batch,
   type BatchUnit,
   batchAmounts,
   CONFIDENCE_THRESHOLD,
@@ -640,6 +641,13 @@ describe("The domain core turns parts into amounts for a Batch Size", () => {
     expect(shown(measured, batch(measured, 1, "kg"))).toEqual(["750 g", "250 g"]);
   });
 
+  it("keeps two places of a trace part of a metric batch", () => {
+    const mass = blend("mass", line(300, "parts", null), line(1, "part", null));
+    expect(shown(mass, batch(mass, 10, "g"))).toEqual(["9.97 g", "0.03 g"]);
+    const volume = blend("volume", line(300, "parts", null), line(1, "part", null));
+    expect(shown(volume, batch(volume, 10, "ml"))).toEqual(["9.97 ml", "0.03 ml"]);
+  });
+
   it("applies the Units choice to a volume batch, and a tap to a line with a density", () => {
     const recipe = paprikaCumin();
     expect(shown(recipe, batch(recipe, 1, "cup", "metric"))).toEqual([
@@ -686,10 +694,10 @@ describe("The domain core turns parts into amounts for a Batch Size", () => {
 });
 
 describe("startingBatch", () => {
-  const original = (
-    basis: RatioBasis,
-    default_batch: { quantity: number; unit: string } | null = null,
-  ) => ({ ratio_basis: basis, default_batch });
+  const original = (basis: RatioBasis, default_batch: Batch | null = null) => ({
+    ratio_basis: basis,
+    default_batch,
+  });
 
   it("starts at the link's batch, in a unit of the basis", () => {
     expect(startingBatch(original("volume"), "?batch=6+tbsp")).toEqual({
@@ -701,27 +709,19 @@ describe("startingBatch", () => {
     ).toEqual({ quantity: 1.5, unit: "cup" });
   });
 
-  it("else at the default Batch Size, converted to tsp or g when not in a listed unit", () => {
-    expect(startingBatch(original("volume", { quantity: 7, unit: "tsp" }), "")).toEqual({
-      quantity: 7,
-      unit: "tsp",
-    });
-    expect(startingBatch(original("volume", { quantity: 2, unit: "Tbsp" }), "?batch=6+g")).toEqual({
-      quantity: 2,
-      unit: "tbsp",
-    });
-    expect(startingBatch(original("volume", { quantity: 1, unit: "fl oz" }), "")).toEqual({
-      quantity: 6,
-      unit: "tsp",
-    });
-    expect(startingBatch(original("mass", { quantity: 1, unit: "mg" }), "?batch=0+g")).toEqual({
-      quantity: 0.001,
-      unit: "g",
-    });
+  it("else at the default Batch Size", () => {
+    const seven = { quantity: 7, unit: "tsp" } as const;
+    for (const search of [
+      "",
+      "?batch=6+g",
+      "?batch=0+tsp",
+      "?batch=0.0009+tsp",
+      "?batch=10001+tsp",
+    ])
+      expect(startingBatch(original("volume", seven), search)).toEqual(seven);
   });
 
   it("else with no batch", () => {
     expect(startingBatch(original("volume"), "?batch=lots")).toBeUndefined();
-    expect(startingBatch(original("mass", { quantity: 2, unit: "tsp" }), "")).toBeUndefined();
   });
 });

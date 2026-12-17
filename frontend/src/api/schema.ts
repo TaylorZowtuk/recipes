@@ -889,8 +889,11 @@ export interface components {
         BatchSize: {
             /** Quantity */
             quantity: number;
-            /** Unit */
-            unit: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "tsp" | "tbsp" | "cup" | "ml" | "l" | "g" | "kg" | "oz" | "lb";
         };
         /**
          * CanonicalIngredient

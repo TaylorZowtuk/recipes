@@ -140,7 +140,9 @@ def test_a_byte_order_mark_is_not_part_of_the_first_name() -> None:
     ("line", "reason"),
     [
         pytest.param("1/0 tsp a", "a line's amount divides by zero", id="divides by zero"),
-        pytest.param("0 tsp a", "Input should be greater than 0", id="an empty batch"),
+        pytest.param(
+            "0 tsp a", "Input should be greater than or equal to 0.001", id="an empty batch"
+        ),
         pytest.param(f"1 part {'a' * 2001}", "String should have at most", id="an over-long line"),
     ],
 )

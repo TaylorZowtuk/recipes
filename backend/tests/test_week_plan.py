@@ -484,16 +484,6 @@ def test_a_ratio_recipe_placed_with_no_amount_starts_at_its_default_batch(
     assert read["days"][0][0]["amount"] == batch(9.25, "tsp")
 
 
-def test_a_default_batch_in_an_unlisted_unit_starts_in_a_listed_one(
-    editor_client: TestClient, store: Store
-) -> None:
-    taco = store.add_recipe(ratio(default_batch=BatchSize(quantity=2, unit="teaspoons")))
-
-    plan = planned(editor_client, place(taco))
-
-    assert plan["days"][0][0]["amount"] == batch(2, "tsp")
-
-
 def test_a_ratio_recipe_without_a_default_batch_is_placed_at_scale_1(
     editor_client: TestClient, store: Store
 ) -> None:
@@ -511,6 +501,8 @@ def test_a_ratio_recipe_without_a_default_batch_is_placed_at_scale_1(
         ("volume", batch(0.5, "cup")),
         ("mass", batch(100, "g")),
         ("mass", batch(2, "oz")),
+        ("mass", batch(0.001, "g")),
+        ("volume", batch(10000, "ml")),
         ("volume", scale(2)),
     ],
 )
@@ -535,6 +527,10 @@ def test_a_ratio_recipe_is_placed_at_a_batch_of_its_basis_or_a_scale(
         ("volume", batch(1, "teaspoons")),
         ("volume", batch(0, "tsp")),
         ("volume", batch(-1, "tsp")),
+        ("volume", batch(0.0009, "tsp")),
+        ("volume", batch(1e-200, "tsp")),
+        ("volume", batch(10000.1, "tsp")),
+        ("volume", batch(1e200, "tsp")),
         ("volume", batch("1", "tsp")),
     ],
 )
