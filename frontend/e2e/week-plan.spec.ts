@@ -201,7 +201,7 @@ test("a Ratio Recipe goes on a day at a Batch Size asked for, which its chip cha
   await expectNoSidewaysScroll(page);
   await ask.getByRole("button", { name: /^Add to Thu/ }).click();
   await expect(ask.getByRole("alert")).toHaveText(
-    "Type how much to make, such as 6, 1.5 or 1 1/2.",
+    "Type how much to make, from 0.001 to 10,000, such as 6, 1.5 or 1 1/2.",
   );
   await ask.getByRole("textbox", { name: "Amount" }).fill("9 1/2");
   await ask.getByRole("combobox", { name: "Unit" }).selectOption("tbsp");
@@ -273,6 +273,9 @@ test("a blend with a default Batch Size goes on a day at it, and the day sheet a
   await expect(page).toHaveURL(new RegExp(`/week/${monday}/grocery$`));
   const cumin = page.getByRole("button", { name: "Bought ground cumin", exact: true });
   await expect(page.locator(".grocery-item").filter({ has: cumin })).toContainText("2 tbsp");
+  // The other blend's lines have no Canonical Ingredients, so they're under Other at its batch.
+  const other = page.getByRole("region", { name: "Other" });
+  await expect(other.getByText(`${TACO} · 6 tbsp batch`)).toHaveCount(6);
 });
 
 test("a day holds several recipes in order", async ({ page }, testInfo) => {
