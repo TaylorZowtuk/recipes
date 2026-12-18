@@ -1,6 +1,6 @@
 # A recipe is one self-contained JSON item: an immutable Original, a whole-line Our Version overlay, and enrichment facts addressed by path
 
-Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): what happens to line ids and Our Version overrides on a re-ingest, and the re-ingest as a reason not to keep the raw HTML. There is no re-ingest.
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): what happens to line ids and Our Version overrides on a re-ingest, and the re-ingest as a reason not to keep the raw HTML.
 
 Partly superseded by [The bulk import reads a spreadsheet Source's blends from its CSV export, each a Ratio Recipe with its ratio fields on the Original](2026-12-13-spreadsheet-source-and-ratio-recipes.md): `amounts`, `ratio_basis` and `default_batch` are fields of the Original, captured from the Source, not per-recipe facts, and arrive without a schema version bump.
 

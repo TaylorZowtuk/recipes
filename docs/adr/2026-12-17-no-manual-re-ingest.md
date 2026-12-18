@@ -17,6 +17,6 @@ Everything else in those ADRs stands. Line ids are still assigned at ingest, nev
 
 ## Why
 
-The household didn't expect to use it. Building it would have needed an editor-facing diff of the old and new Original, and a flow to resolve each Our Version override whose Original line changed or vanished: a lot of design for a flow nobody expected to use.
+The household didn't expect to use it. Building it would have needed an editor-facing diff of the old and new Original, and a flow to resolve each Our Version override whose Original line changed or vanished.
 
 Our Version already covers a change the household wants. Deleting the recipe and ingesting its Source again covers a capture that went wrong, at the cost of whatever the old recipe had gathered, such as its Our Version and Confirmed facts.

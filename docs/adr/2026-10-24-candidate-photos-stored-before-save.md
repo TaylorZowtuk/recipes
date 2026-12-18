@@ -1,6 +1,6 @@
 # Candidate Photos are stored by their own endpoint before save, and crops are computed at display
 
-Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): the Dedupe bullet's photo offered again on a re-ingest. There is no re-ingest.
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): the Dedupe bullet's photo offered again on a re-ingest.
 
 Photos don't share ingest's request. `POST /api/ingest` only finds the Candidate Photos, and the Add a recipe review screen stores each one with its own editor-only call, `POST /api/images {url}`, at most 2 at a time. This supersedes one line of the [website ingest ADR](2026-10-24-website-ingest.md): at the preview step **nothing but photos is stored**. It fills in the images the [recipe data model ADR](2026-09-29-recipe-data-model.md) already describes (`images [{id (content hash), width, height, origin}]`, `preview {image_id, focal_x, focal_y}`) and leaves the [offline cache and sync ADR](2026-10-01-offline-cache-and-sync.md)'s caching unchanged.
 
