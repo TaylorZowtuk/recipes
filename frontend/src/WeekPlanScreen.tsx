@@ -1,8 +1,10 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import type { Factor, WeekPlanEntry } from "./api/client";
+import { BATCH_BASIS, type RatioBasis } from "./adjust";
+import type { Card, EntryAmount, Factor, WeekPlanEntry } from "./api/client";
+import { AskBatch, BatchSizeForm } from "./BatchSize";
 import { useCollection } from "./collection";
-import { OFFLINE, WeekNav } from "./DaySheet";
+import { OFFLINE, placingOf, WeekNav } from "./DaySheet";
 import { DemoBanner } from "./DemoBanner";
 import { SearchIcon } from "./icons";
 import { LoadFailed } from "./LoadFailed";
@@ -15,7 +17,7 @@ import { recipePath } from "./slug";
 import { Toast } from "./Toast";
 import { byTitle, titleMatches } from "./titleSearch";
 import { addDays, DAY_NAMES, dayLabel, isPast, mondayOf, weekLabel } from "./weekDates";
-import { SCALES, scaleLabel } from "./weekPlan";
+import { amountLabel, SCALES, scaleLabel } from "./weekPlan";
 import { useToday, useWeekSource } from "./weeks";
 
 // The Week tab. A visitor gets a Demo instead of the household's Week Plans, and no week is
@@ -63,6 +65,17 @@ function WeekPlanner({
   const status = useRef<HTMLParagraphElement>(null);
   const [picking, setPicking] = useState<number | null>(null);
   const [scaling, setScaling] = useState<WeekPlanEntry | null>(null);
+  // A recipe picked, while this device reads how it goes on the day: the week is busy meanwhile,
+  // as while a write is under way. The pick is dropped when the week changes.
+  const [reading, setReading] = useState(false);
+  const pick = useRef<object | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of week.
+  useEffect(() => {
+    pick.current = null;
+    setReading(false);
+  }, [monday]);
+  // A Ratio Recipe picked for a day, waiting for its Batch Size.
+  const [asking, setAsking] = useState<{ card: Card; day: number; basis: RatioBasis } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
   // The Collection may still be loading, when only a known absence means the recipe is gone.
@@ -71,8 +84,21 @@ function WeekPlanner({
   const closeSheets = () => {
     setPicking(null);
     setScaling(null);
+    setAsking(null);
     opener.current?.focus();
   };
+  // The picker's own close, which comes after a pick too, so it must leave alone the Batch Size
+  // asked for once the recipe has loaded.
+  const closePicker = () => {
+    setPicking(null);
+    opener.current?.focus();
+  };
+  const place = (day: number, card: Card, amount?: EntryAmount) =>
+    void edit([{ op: "place", day, recipe_id: card.id, ...(amount && { amount }) }]);
+  const scaled =
+    scaling?.amount.kind === "scale" ? { entry: scaling, factor: scaling.amount.factor } : null;
+  const batched =
+    scaling?.amount.kind === "batch" ? { entry: scaling, batch: scaling.amount } : null;
 
   return (
     <div className="week-plan">
@@ -108,7 +134,7 @@ function WeekPlanner({
             today={today}
             entries={plan.days[day] ?? []}
             off={!!blocked}
-            writing={writing}
+            writing={writing || reading}
             gone={gone}
             onBusy={busy}
             onAdd={(button) => {
@@ -132,42 +158,110 @@ function WeekPlanner({
             </>
           )
         }
-        onClose={closeSheets}
+        onClose={closePicker}
       >
         {picking !== null && (
           <RecipePicker
             off={!!blocked}
-            onPick={(recipeId) => {
+            onPick={(card) => {
+              const day = picking;
               setPicking(null);
-              void edit([{ op: "place", day: picking, recipe_id: recipeId }]);
+              setReading(true);
+              const picked = {};
+              pick.current = picked;
+              void placingOf(card).then((how) => {
+                if (pick.current !== picked) return;
+                setReading(false);
+                if ("ask" in how) setAsking({ card, day, basis: how.ask });
+                else place(day, card, how.amount);
+              });
+            }}
+            onCancel={closePicker}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!asking}
+        title={
+          asking && (
+            <>
+              <span className="sheet-eyebrow">Batch Size</span>
+              {asking.card.title}
+            </>
+          )
+        }
+        onClose={closeSheets}
+      >
+        {asking && (
+          <AskBatch
+            basis={asking.basis}
+            day={dayLabel(monday, asking.day)}
+            hideLegend
+            onPlace={(amount) => {
+              place(asking.day, asking.card, amount);
+              closeSheets();
             }}
             onCancel={closeSheets}
           />
         )}
       </Sheet>
       <Sheet
-        open={!!scaling}
+        open={!!scaled}
         title={
-          scaling && (
+          scaled && (
             <>
               <span className="sheet-eyebrow">Scale</span>
-              {scaling.recipe_title}
+              {scaled.entry.recipe_title}
             </>
           )
         }
         onClose={closeSheets}
       >
-        {scaling && (
+        {scaled && (
           <ScaleChoices
-            current={scaling.amount.factor}
+            current={scaled.factor}
             onChoose={(factor) => {
               setScaling(null);
-              if (factor === scaling.amount.factor) return;
+              if (factor === scaled.factor) return;
               void edit([
                 {
                   op: "set_amount",
-                  entry_id: scaling.entry_id,
+                  entry_id: scaled.entry.entry_id,
                   amount: { kind: "scale", factor },
+                },
+              ]);
+            }}
+            onCancel={closeSheets}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!batched}
+        title={
+          batched && (
+            <>
+              <span className="sheet-eyebrow">Batch Size</span>
+              {batched.entry.recipe_title}
+            </>
+          )
+        }
+        onClose={closeSheets}
+      >
+        {batched && (
+          <BatchSizeForm
+            basis={BATCH_BASIS[batched.batch.unit]}
+            batch={batched.batch}
+            hideLegend
+            submit="Save"
+            onSubmit={(batch) => {
+              closeSheets();
+              if (batch.quantity === batched.batch.quantity && batch.unit === batched.batch.unit)
+                return;
+              void edit([
+                {
+                  op: "set_amount",
+                  entry_id: batched.entry.entry_id,
+                  amount: { kind: "batch", ...batch },
                 },
               ]);
             }}
@@ -244,12 +338,13 @@ function Day({
               {gone(entry.recipe_id) ? (
                 <span className="week-entry-title">{entry.recipe_title}</span>
               ) : (
-                // The recipe opens at the entry's scale, which its Adjust sheet then shows.
+                // The recipe opens at the entry's scale or Batch Size, which its Adjust sheet then
+                // shows.
                 <Link
                   className="week-entry-title"
                   to={recipePath(
                     { id: entry.recipe_id, title: entry.recipe_title },
-                    entry.amount.factor,
+                    entry.amount.kind === "batch" ? entry.amount : entry.amount.factor,
                   )}
                 >
                   {entry.recipe_title}
@@ -258,13 +353,13 @@ function Day({
               <button
                 type="button"
                 className="chip week-scale"
-                aria-label={`Scale ${entry.recipe_title}, now ${scaleLabel(entry.amount.factor)}`}
+                aria-label={`${entry.amount.kind === "batch" ? "Batch Size of" : "Scale"} ${entry.recipe_title}, now ${amountLabel(entry.amount)}`}
                 aria-haspopup="dialog"
                 disabled={off}
                 aria-disabled={writing}
                 onClick={(event) => (writing ? onBusy() : onScale(entry, event.currentTarget))}
               >
-                {scaleLabel(entry.amount.factor)}
+                {amountLabel(entry.amount)}
               </button>
               <button
                 type="button"
@@ -295,7 +390,7 @@ function RecipePicker({
   onCancel,
 }: {
   off: boolean;
-  onPick: (recipeId: string) => void;
+  onPick: (card: Card) => void;
   onCancel: () => void;
 }) {
   const collection = useCollection();
@@ -333,7 +428,7 @@ function RecipePicker({
               type="button"
               className="picker-row"
               disabled={off}
-              onClick={() => onPick(card.id)}
+              onClick={() => onPick(card)}
             >
               <Plate title={card.title} size="card" preview={card.preview} />
               <span>{card.title}</span>

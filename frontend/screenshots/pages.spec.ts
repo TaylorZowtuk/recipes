@@ -71,7 +71,14 @@ const WEEK_PLAN = {
     [],
     [planned("E4", "01K7SEED000000000000000002", NOODLES, 2)],
     [planned("E5", "01K7GONE000000000000000000", "A Recipe No Longer in the Collection")],
-    [],
+    [
+      {
+        entry_id: "01K7SHOT0000000000000000E6",
+        recipe_id: "01K7SEED000000000000000006",
+        recipe_title: "Smoky Taco Seasoning",
+        amount: { kind: "batch", quantity: 6, unit: "tbsp" },
+      },
+    ],
   ],
 };
 // Recipes Ready and not, an Other line at 2×, a tick, a tick made before the onions grew, an
@@ -209,6 +216,27 @@ const pages: Shot[] = [
     stubWeek: true,
     click: /^Scale Garlic Butter Green Beans/,
     shows: "½×",
+  },
+  // A Ratio Recipe picked for a day, asking for its Batch Size.
+  {
+    name: "week-batch-ask",
+    path: "/week",
+    ready: "Week Plan",
+    loaded: "Garlic Butter Green Beans",
+    editor: true,
+    stubWeek: true,
+    click: [/^\+ Add to Thu/, "Smoky Taco Seasoning"],
+    shows: "Batch Size",
+  },
+  {
+    name: "week-batch-size",
+    path: "/week",
+    ready: "Week Plan",
+    loaded: "Garlic Butter Green Beans",
+    editor: true,
+    stubWeek: true,
+    click: /^Batch Size of Smoky Taco Seasoning/,
+    shows: "Save",
   },
   {
     name: "recipes-editor",
@@ -389,6 +417,15 @@ const pages: Shot[] = [
     loaded: "For the sauce",
     click: [/^Adjust/, "2×", "Metric"],
     shows: "As written",
+  },
+  {
+    name: "recipe-batch-size",
+    path: "/recipes/01K7SEED000000000000000006/smoky-taco-seasoning",
+    ready: "Smoky Taco Seasoning",
+    loaded: "3 parts",
+    click: /^Adjust/,
+    fill: { field: "Amount", text: "9 1/2" },
+    shows: "1½ tsp",
   },
   {
     name: "recipe-adjust-why",

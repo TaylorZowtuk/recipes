@@ -2,13 +2,15 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Sync, WeekPlan } from "./api/client";
+import type { Recipe, Sync, WeekPlan } from "./api/client";
+import { parse, recipe } from "./review.fixtures";
+import { SCHEMA_VERSION } from "./schemaVersion";
 
 const KEPT = "2026-11-23";
 const MONDAY = "2026-11-30";
 
 const plan = (week_start: string, version: number, grocery_version = 0): WeekPlan => ({
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   week_start,
   days: [[], [], [], [], [], [], []],
   grocery_ticks: [],
@@ -25,7 +27,8 @@ const fake = vi.hoisted(() => {
       format: 1,
       plans: {
         "2026-11-23": {
-          schema_version: 1,
+          // SCHEMA_VERSION, which vi.hoisted runs before the imports to read.
+          schema_version: 2,
           week_start: "2026-11-23",
           days: [[], [], [], [], [], [], []],
           grocery_ticks: ["c:garlic|count:2"],
@@ -52,6 +55,8 @@ const fake = vi.hoisted(() => {
     started: 0,
     sync: undefined as Sync | undefined,
     live: [] as boolean[],
+    collection: { state: "loading" } as object,
+    recipes: { state: "loading" } as object,
     GET: (() => {}) as (...args: unknown[]) => unknown,
     // Offline, as at start: every send fails.
     offline: async () => {
@@ -85,7 +90,8 @@ vi.mock("./session", () => ({ session: fake.session }));
 vi.mock("./collection", () => ({
   engine: fake.engine,
   forgetCollection: () => {},
-  useCollection: () => ({ state: "loading" }),
+  useCollection: () => fake.collection,
+  useRecipes: () => fake.recipes,
 }));
 vi.mock("./api/client", () => ({
   api: { GET: (...args: unknown[]) => fake.GET(...args) },
@@ -128,7 +134,7 @@ function saving() {
 
 const sync = (weeks: Sync["weeks"]): Sync => ({
   collection_version: 1,
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   read_only: null,
   weeks,
 });
@@ -290,5 +296,50 @@ describe("the app's Week Plans", () => {
     await act(async () => void window.dispatchEvent(new Event("online")));
     await vi.waitFor(() => expect(groceryQueue.getSnapshot().changes).toEqual([]));
     expect(sent).toEqual([{ op: "tick", tick: "c:onion|count:3" }]);
+  });
+});
+
+describe("the Demo week", () => {
+  // A synthetic blend of two equal parts, the only card, so every entry planned is it.
+  function blend(): Recipe {
+    const r = recipe({ status: "ready" });
+    const ingredients = ["i1", "i2"].map((id) => ({ id, text: "2 parts spice", component: null }));
+    r.original = { ...r.original, ingredients, amounts: "ratio", ratio_basis: "volume" };
+    const line = { match: null, conversion: null, substitutions: null };
+    r.facts.ingredients = Object.fromEntries(
+      ingredients.map(({ id }) => [id, { ...line, parse: parse("spice", true, "parts") }]),
+    );
+    return r;
+  }
+  function demoAmounts(recipes: object) {
+    const r = blend();
+    const card = { id: r.id, title: r.original.title, status: "ready" };
+    fake.collection = { state: "ready", value: { cards: [card], canonical_ingredients: [] } };
+    fake.recipes = recipes;
+    let shown: WeekPlan | undefined;
+    mounted(() => {
+      shown = useWeekSource(MONDAY, true).plan;
+      return null;
+    })();
+    return shown?.days.flat().map((entry) => entry.amount);
+  }
+  afterEach(() => {
+    fake.collection = { state: "loading" };
+    fake.recipes = { state: "loading" };
+  });
+
+  it("waits for the planned recipes, then plans a blend by Batch Size", () => {
+    expect(demoAmounts({ state: "loading" })).toBeUndefined();
+    const amounts = demoAmounts({ state: "ready", value: [blend()] });
+    expect(amounts?.length).toBeGreaterThan(0);
+    expect(new Set(amounts?.map((a) => JSON.stringify(a)))).toEqual(
+      new Set([JSON.stringify({ kind: "batch", quantity: 6, unit: "tbsp" })]),
+    );
+  });
+
+  it("keeps the scales planned when the recipes can't be loaded", () => {
+    const amounts = demoAmounts({ state: "failed" });
+    expect(amounts?.length).toBeGreaterThan(0);
+    expect(amounts?.every((a) => a.kind === "scale")).toBe(true);
   });
 });

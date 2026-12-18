@@ -1,6 +1,11 @@
 import {
+  type AdjustChoices,
+  type BatchAmounts,
+  type BatchUnit,
+  batchAmounts,
   counted,
   gramsPerUnit,
+  inBatch,
   inMetric,
   lineView,
   measure,
@@ -25,7 +30,7 @@ import type {
 import { confirmedWording, normalizeWording } from "./factEdits";
 import { effective } from "./ourVersion";
 import { addDays } from "./weekDates";
-import { scaleLabel } from "./weekPlan";
+import { amountLabel, batchLabel, scaleLabel } from "./weekPlan";
 
 // One recipe entry's part of a Grocery Item: its day and that entry's own scaled amount.
 export type BreakdownRow = {
@@ -39,8 +44,8 @@ export type BreakdownRow = {
 
 // One row of the Grocery List. `amount` is the summed amount for display ("2 cups + 300 g",
 // "≈ 450 g", "to taste"), null for an Other line, which shows only its text (`name`) and its
-// recipe and, when its entry isn't at 1×, that entry's `factor`, since its text isn't scaled,
-// and null for an item only Extras ask for. `canonical_id` is its Canonical Ingredient's, when it
+// recipe and, when its entry isn't at 1×, that entry's `factor`, or the `batch` of an entry planned
+// by Batch Size, since its text isn't scaled, and null for an item only Extras ask for. `canonical_id` is its Canonical Ingredient's, when it
 // has one. `extras` are the ids of the Extras on the item, and `added` marks them: "+ added", then
 // each Extra's text that says more than the item's name, as "2 L olive oil" does on olive oil.
 // `tick` is what `grocery_ticks` holds when it's ticked at this amount; `tickedEarlier`
@@ -50,6 +55,7 @@ export type GroceryItem = {
   name: string;
   recipe?: string;
   factor?: Factor;
+  batch?: string;
   amount: string | null;
   fingerprint: string;
   tick: string;
@@ -242,9 +248,17 @@ const readAmounts =
     return { size: amounts.reduce((n, a) => n + a.high, 0), text: amountText(amounts) };
   };
 
-// An Other item's fingerprint is its entry's factor, "x2", empty at 1×, as its text isn't scaled.
+// An Other item's fingerprint is its entry's factor, "x2", empty at 1×, or its Batch Size, "b:6
+// tbsp", as its text isn't scaled.
 const factorPrint = (factor: Factor) => (factor === 1 ? "" : `x${factor}`);
+const batchPrint = (batch: BatchAmounts) => `b:${batch.quantity} ${batch.unit}`;
 const readFactor: Reading = (fingerprint) => {
+  if (fingerprint.startsWith("b:")) {
+    const [quantity, unit] = fingerprint.slice(2).split(" ");
+    const size = Number(quantity) * (measure(unit ?? null)?.base ?? 1);
+    const batch = { quantity: Number(quantity), unit: unit as BatchUnit };
+    return { size, text: `${batchLabel(batch)} batch` };
+  }
   const factor = (fingerprint ? Number(fingerprint.slice(1)) : 1) as Factor;
   return { size: factor, text: scaleLabel(factor) };
 };
@@ -263,13 +277,25 @@ function ticks(key: string, fingerprint: string, read: Reading, set: Set<string>
   return { tick, ticked: false, tickedEarlier: earlier.text };
 }
 
-type Contribution = { entry: WeekPlanEntry; day: number; facts: IngredientFacts };
+// One line's part of a Grocery Item: `facts` × `factor` is what it adds, and the line as its
+// recipe shows it with `choices` is its breakdown row's.
+type Contribution = {
+  entry: WeekPlanEntry;
+  factor: number;
+  day: number;
+  facts: IngredientFacts;
+  line: IngredientFacts;
+  choices: AdjustChoices;
+};
 
 // The Week Plan's Grocery List: every entry of a Ready recipe, its effective lines × the entry's
-// factor, one Grocery Item per Canonical Ingredient in its Store Category, and each line without
-// one under Other. Recipes not Ready (or not loaded) are named in `notReady` instead. Pantry
-// Staples are left out and listed in `staples`, unless an Extra brings one back. An Extra joins
-// its Canonical Ingredient's item, adding no amount, or else is its own item in its category.
+// factor, or of a Ratio Recipe planned by Batch Size each line's batch × part ÷ Σparts, one
+// Grocery Item per Canonical Ingredient in its Store Category, and each line without one under
+// Other. A Ratio Recipe's entry without a usable Batch Size, as a mixed blend's always is, lists
+// every line as written under Other, as its parts aren't amounts. Recipes not Ready (or not
+// loaded) are named in `notReady` instead. Pantry Staples are left out and listed in `staples`,
+// unless an Extra brings one back. An Extra joins its Canonical Ingredient's item, adding no
+// amount, or else is its own item in its category.
 export function groceryList(
   plan: WeekPlan,
   recipes: Map<string, Recipe | undefined>,
@@ -301,17 +327,22 @@ export function groceryList(
         continue;
       }
       const { original, facts } = effective(recipe, "ours");
+      const { amount } = entry;
+      const factor = amount.kind === "scale" ? amount.factor : undefined;
+      const batch = amount.kind === "batch" ? batchAmounts(original, facts, amount) : undefined;
       for (const line of original.ingredients) {
         const lineFacts = facts.ingredients[line.id];
         const canonicalId = lineFacts?.match?.canonical_id;
-        if (!lineFacts?.parse || !canonicalId || !canonicalById.has(canonicalId)) {
+        const counts = batch || (original.amounts !== "ratio" && factor);
+        if (!counts || !lineFacts?.parse || !canonicalId || !canonicalById.has(canonicalId)) {
           const key = `o:${entry.entry_id}:${line.id}`;
-          const fingerprint = factorPrint(entry.amount.factor);
+          const fingerprint = batch ? batchPrint(batch) : factorPrint(factor ?? 1);
           place(null, {
             key,
             name: line.text,
             recipe: entry.recipe_title,
-            ...(entry.amount.factor !== 1 && { factor: entry.amount.factor }),
+            ...(factor && factor !== 1 && { factor }),
+            ...(batch && { batch: amountLabel(amount) }),
             amount: null,
             fingerprint,
             ...ticks(key, fingerprint, readFactor, tickSet),
@@ -320,7 +351,18 @@ export function groceryList(
           continue;
         }
         const held = byCanonical.get(canonicalId) ?? [];
-        byCanonical.set(canonicalId, [...held, { entry, day, facts: lineFacts }]);
+        const contribution = batch
+          ? {
+              factor: 1,
+              facts: inBatch(lineFacts, batch),
+              choices: { scale: 1 as const, units: "written" as const, amounts: batch },
+            }
+          : {
+              factor: factor as Factor,
+              facts: lineFacts,
+              choices: { scale: factor as Factor, units: "written" as const },
+            };
+        byCanonical.set(canonicalId, [...held, { entry, day, line: lineFacts, ...contribution }]);
       }
     }
   });
@@ -355,18 +397,16 @@ export function groceryList(
       staples.push({ canonical_id: id, name, store_category_id });
       continue;
     }
-    const amounts = sum(
-      contributions.map(({ entry, facts }) => ({ facts, factor: entry.amount.factor })),
-    );
+    const amounts = sum(contributions.map(({ factor, facts }) => ({ facts, factor })));
     const key = `c:${canonicalId}`;
     const fingerprint = fingerprintOf(amounts);
     // One row per entry: each of its lines' amounts as that recipe shows them at its factor.
     const rows = new Map<string, BreakdownRow>();
-    for (const { entry, day, facts } of contributions) {
-      const amount = amountOf(facts, entry.amount.factor);
+    for (const { entry, factor, day, facts, line, choices } of contributions) {
+      const amount = amountOf(facts, factor);
       const own = !amount
         ? "to taste"
-        : lineView(facts, { scale: entry.amount.factor, units: "written" }).amount +
+        : lineView(line, choices).amount +
           (amount.kind === "package" && !facts.parse?.unit?.includes("(")
             ? ` (${amount.size})`
             : "");

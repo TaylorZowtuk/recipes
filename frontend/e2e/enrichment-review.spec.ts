@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { SCHEMA_VERSION } from "../src/schemaVersion";
 
 // The local API's fake sign-in, fake web and service token (backend/src/recipes/local.py) aren't
 // on a deployed stack.
@@ -125,10 +126,10 @@ function enrichment(rice: string) {
         family: "rice",
         store_category_id: "aisles",
         version: 1,
-        schema_version: 1,
+        schema_version: SCHEMA_VERSION,
       },
     ],
-    wordings: [{ wording: rice, canonical_id: canonicalId, schema_version: 1 }],
+    wordings: [{ wording: rice, canonical_id: canonicalId, schema_version: SCHEMA_VERSION }],
   };
 }
 

@@ -68,7 +68,7 @@ A recipe whose amounts are relative parts rather than quantities, such as a spic
 _Avoid_: Blend recipe, proportional recipe
 
 **Batch Size**:
-How much of a ratio recipe to make, e.g. 3 tbsp. It turns the recipe's parts into amounts.
+How much of a ratio recipe to make, e.g. 3 tbsp. It turns the recipe's parts into amounts: each line gets batch × its part ÷ the sum of the parts. A blend whose lines are all in parts has one, and so does a blend whose lines are all measured in its basis's kind; any other has none, and is planned by scale: one that mixes measures and bare numbers, or has a measure of the other kind, a count or a line not yet parsed, or has no parts at all. It is chosen on a Week Plan entry, in a unit of the recipe's basis, starting from the default Batch Size, and in the recipe's Adjust choices, where a recipe opened from the Week Plan starts at its entry's.
 _Avoid_: Yield (that word is for ordinary recipes), scale
 
 **Source**:
@@ -220,7 +220,7 @@ A countdown started from a duration in a step, one of several that can run at on
 _Avoid_: Countdown, stopwatch, reminder
 
 **Adjust choices**:
-How one recipe shows while cooking it: a scale (½× to 3×), a unit system (as written, metric or US) and, for any ingredient tapped, its own unit. They stay on the device and reset on leaving the recipe. Metric and US convert only within a kind, a weight to a weight and a volume to a volume; spoons stay spoons.
+How one recipe shows while cooking it: a scale (½× to 3×), or for a Ratio Recipe with a Batch Size its Batch Size, a unit system (as written, metric or US) and, for any ingredient tapped, its own unit. They stay on the device and reset on leaving the recipe. Metric and US convert only within a kind, a weight to a weight and a volume to a volume; spoons stay spoons.
 _Avoid_: Settings, preferences
 
 **Step tick**:
@@ -232,7 +232,7 @@ A recipe shown full-screen, one step at a time, for cooking from: its effective 
 _Avoid_: Cook view, step-by-step mode
 
 **Nutrition per serving**:
-A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate. A Ratio Recipe has none, since its parts aren't amounts until a Batch Size is chosen.
+A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate. A Ratio Recipe has none, even at a Batch Size.
 _Avoid_: Macros, nutrition facts
 
 **Confidence Threshold**:
@@ -244,7 +244,7 @@ The shared list of ingredients to buy, combined from the recipes in one Week Pla
 _Avoid_: Shopping list
 
 **Grocery Item**:
-One row on a Grocery List, and the thing that's ticked off. It combines every recipe's need for one canonical ingredient, including recipes that say only "to taste". A recipe line that couldn't be matched to a canonical ingredient becomes its own item under "Other", as written.
+One row on a Grocery List, and the thing that's ticked off. It combines every recipe's need for one canonical ingredient, including recipes that say only "to taste". A recipe line that couldn't be matched to a canonical ingredient becomes its own item under "Other", as written, and so does every line of a Ratio Recipe planned by scale.
 _Avoid_: Line (a line belongs to a recipe), entry (an entry belongs to a Week Plan)
 
 **Extra**:

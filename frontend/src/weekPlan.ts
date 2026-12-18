@@ -1,13 +1,18 @@
+import { type Batch, partsTotal, type RatioBasis, startingBatch } from "./adjust";
+import { formatAmount } from "./amount";
 import type {
   createApi,
+  EntryAmount,
   Factor,
   GroceryExtra,
   GroceryTick,
+  Recipe,
   WeekOperation,
   WeekPlan,
   WeekVersions,
 } from "./api/client";
 import type { QueuedChange } from "./groceryQueue";
+import { effective } from "./ourVersion";
 import { SCHEMA_VERSION } from "./schemaVersion";
 import type { ToastMessage } from "./Toast";
 import { DAY_NAMES } from "./weekDates";
@@ -17,6 +22,27 @@ export const SCALES: Factor[] = [0.5, 1, 1.5, 2, 3];
 const SCALE_LABELS: Record<Factor, string> = { 0.5: "½×", 1: "1×", 1.5: "1½×", 2: "2×", 3: "3×" };
 
 export const scaleLabel = (factor: Factor) => SCALE_LABELS[factor];
+
+// A Batch Size as a recipe shows an amount: "1½ tbsp", "2 cups".
+export const batchLabel = ({ quantity, unit }: Batch) =>
+  formatAmount({ low: quantity, high: quantity }, unit);
+
+export const amountLabel = (amount: EntryAmount) =>
+  amount.kind === "scale" ? scaleLabel(amount.factor) : batchLabel(amount);
+
+// How a recipe goes on a day, read from Our Version's lines: a Ratio Recipe with a Batch Size at
+// its default, or else asked for one in a unit of its basis; a mixed blend at 1×; any other recipe
+// with no amount, which the API places at 1×.
+export function placing(
+  recipe: Pick<Recipe, "original" | "facts" | "our_version">,
+): { amount?: EntryAmount } | { ask: RatioBasis } {
+  const { original, facts } = effective(recipe, "ours");
+  const basis = original.ratio_basis;
+  if (original.amounts !== "ratio" || !basis) return {};
+  if (partsTotal(original, facts) === undefined) return { amount: { kind: "scale", factor: 1 } };
+  const batch = startingBatch(original, "");
+  return batch ? { amount: { kind: "batch", ...batch } } : { ask: basis };
+}
 
 export const CHANGED_ELSEWHERE =
   "This Week Plan changed on another device. Showing the newer version.";
@@ -44,9 +70,16 @@ export function plannedLabel(plan: WeekPlan | undefined, recipeId: string): stri
 export const onDay = (plan: WeekPlan | undefined, day: number, recipeId: string) =>
   !!plan?.days[day]?.some((entry) => entry.recipe_id === recipeId);
 
-// What choosing a day in the day sheet does: places the recipe, or takes it off that day.
-export function dayOperations(plan: WeekPlan, day: number, recipeId: string): WeekOperation[] {
-  if (!onDay(plan, day, recipeId)) return [{ op: "place", day, recipe_id: recipeId }];
+// What choosing a day in the day sheet does: places the recipe, at `amount` if given, or takes it
+// off that day.
+export function dayOperations(
+  plan: WeekPlan,
+  day: number,
+  recipeId: string,
+  amount?: EntryAmount,
+): WeekOperation[] {
+  if (!onDay(plan, day, recipeId))
+    return [{ op: "place", day, recipe_id: recipeId, ...(amount && { amount }) }];
   return (plan.days[day] ?? [])
     .filter((entry) => entry.recipe_id === recipeId)
     .map((entry) => ({ op: "remove", entry_id: entry.entry_id }));

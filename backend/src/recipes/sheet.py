@@ -12,12 +12,12 @@ import io
 import re
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal, cast
+from typing import cast
 
 from pydantic import ValidationError
 
 from recipes.fdc import unit_registry
-from recipes.models import BatchSize, IngredientLine, Original, unit_kind
+from recipes.models import BatchSize, BatchUnit, IngredientLine, Original, RatioBasis, unit_kind
 
 EXTRACTOR = "spreadsheet"
 
@@ -29,7 +29,7 @@ _AMOUNT = (
 _LINE = re.compile(rf"^(?:{_AMOUNT})(?=\s|$)(?:\s+(?P<unit>fl\.?\s*oz|[A-Za-z]+)\.?(?=\s|$))?")
 # A measured blend's default batch: by mass in g, by volume in tsp, each total to 3 places, which
 # drops pint's float noise.
-_TOTALS: tuple[tuple[Literal["volume", "mass"], str], ...] = (("mass", "g"), ("volume", "tsp"))
+_TOTALS: tuple[tuple[RatioBasis, BatchUnit], ...] = (("mass", "g"), ("volume", "tsp"))
 _PLACES = 3
 
 
@@ -93,7 +93,7 @@ def _blend(name: str, lines: list[str]) -> Original:
     )
 
 
-def _measured(lines: list[str]) -> tuple[Literal["volume", "mass"], BatchSize | None]:
+def _measured(lines: list[str]) -> tuple[RatioBasis, BatchSize | None]:
     """By volume unless every line is weighed, with the measures' total as the default batch when
     every line has a measure of that kind.
     """

@@ -28,6 +28,13 @@ const step = (page: Page, n: number) =>
     .nth(n - 1)
     .locator(".step-body");
 
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
 async function choose(page: Page, ...names: string[]) {
   await adjust(page).click();
   await expect(sheet(page)).toBeVisible();
@@ -146,16 +153,35 @@ test("a Pending recipe's Adjust is disabled, saying why, and ignores a link's sc
   );
 });
 
-test("a Ratio Recipe shows its parts as written, with no Adjust, even at a link's scale", async ({
-  page,
-}) => {
+test("a Ratio Recipe shows its parts until a Batch Size is chosen in Adjust", async ({ page }) => {
   await page.goto("/recipes/01K7SEED000000000000000006/smoky-taco-seasoning?scale=2");
   await expect(amount(line(page, "chili powder"))).toHaveText("3 parts");
   await expect(amount(line(page, "cayenne"))).toHaveText("½ part");
-  await expect(adjust(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "About" }).click();
   const parts = page.getByRole("tabpanel", { name: "About" }).locator(".facts div", {
     has: page.locator("dt", { hasText: "Parts" }),
   });
   await expect(parts.locator("dd")).toHaveText("by volume");
+  await page.getByRole("tab", { name: "Ingredients" }).click();
+
+  // A Batch Size in place of the scale: 3 + 2 + 2 + 1 + 1 + ½ is 9½ parts, so 9½ tbsp is a tbsp a
+  // part.
+  await expect(adjust(page)).toHaveText("Adjust");
+  await adjust(page).click();
+  await expect(sheet(page)).toContainText("Choose a Batch Size to see amounts instead of parts.");
+  await expect(chip(page, "2×")).toHaveCount(0);
+  const quantity = sheet(page).getByRole("textbox", { name: "Amount" });
+  const unit = sheet(page).getByRole("combobox", { name: "Unit" });
+  await expect(unit.locator("option")).toHaveText(["tsp", "tbsp", "cup", "ml", "l"]);
+  await quantity.fill("9 1/2");
+  await unit.selectOption("tbsp");
+  await expect(amount(line(page, "chili powder"))).toHaveText("3 tbsp");
+  await expect(amount(line(page, "cayenne"))).toHaveText("1½ tsp");
+  await expectNoSidewaysScroll(page);
+  await sheet(page).getByRole("button", { name: "Done" }).click();
+  await expect(adjust(page)).toHaveText("Adjust · 9½ tbsp");
+
+  // Cooking mode carries it.
+  await page.getByRole("button", { name: /^(Cook|Resume)$/ }).click();
+  await expect(page.getByRole("dialog", { name: "Smoky Taco Seasoning" })).toContainText("9½ tbsp");
 });

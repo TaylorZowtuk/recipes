@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from recipes.models import (
     MAX_ORIGINAL_BYTES,
+    SCHEMA_VERSION,
     Card,
     EnrichmentSubstitutionsFact,
     Original,
@@ -40,7 +41,7 @@ def test_new_ulids_are_valid_and_sort_by_creation() -> None:
     first, second = new_ulid(), new_ulid()
 
     for ulid in (first, second):
-        assert SourceGuard(schema_version=1, recipe_id=ulid).recipe_id == ulid
+        assert SourceGuard(schema_version=SCHEMA_VERSION, recipe_id=ulid).recipe_id == ulid
     assert first[:10] <= second[:10], "the timestamp comes first"
     assert first != second
 
@@ -239,6 +240,11 @@ def test_a_ratio_recipe_has_its_basis_and_may_have_a_default_batch(
             id="a volume batch by mass",
         ),
         pytest.param({"default_batch": {"quantity": 2, "unit": "cloves"}}, id="a counted batch"),
+        pytest.param(
+            {"default_batch": {"quantity": 2, "unit": "teaspoons"}}, id="a unit no entry takes"
+        ),
+        pytest.param({"default_batch": {"quantity": 1, "unit": "fl oz"}}, id="fluid ounces"),
+        pytest.param({"default_batch": {"quantity": 10001, "unit": "tsp"}}, id="too much"),
         pytest.param({"default_batch": {"quantity": 0, "unit": "tsp"}}, id="no batch"),
         pytest.param({"default_batch": {"quantity": float("inf"), "unit": "tsp"}}, id="infinite"),
         pytest.param({"ratio_basis": "count"}, id="an unknown basis"),

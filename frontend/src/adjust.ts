@@ -1,5 +1,13 @@
 import { decimal, FRACTIONS, formatAmount } from "./amount";
-import type { ConversionFact, Factor, IngredientFacts, StepFacts } from "./api/client";
+import type {
+  ConversionFact,
+  EntryAmount,
+  Factor,
+  IngredientFacts,
+  Original,
+  RecipeFacts,
+  StepFacts,
+} from "./api/client";
 import { EDITOR_KEPT } from "./factEdits";
 import type { Version } from "./ourVersion";
 
@@ -13,10 +21,37 @@ export type Units = "written" | "metric" | "us";
 // gives a volume or count.
 export type UnitChoice = Units | "g" | "oz";
 
+// What a Ratio Recipe's parts are by, and the units its Batch Size is in for each, in the order
+// shown, as the API's BATCH_UNITS.
+export type RatioBasis = NonNullable<Original["ratio_basis"]>;
+export type BatchUnit = Extract<EntryAmount, { kind: "batch" }>["unit"];
+export const BATCH_BASIS: Record<BatchUnit, RatioBasis> = {
+  tsp: "volume",
+  tbsp: "volume",
+  cup: "volume",
+  ml: "volume",
+  l: "volume",
+  g: "mass",
+  kg: "mass",
+  oz: "mass",
+  lb: "mass",
+};
+const unitsOf = (basis: RatioBasis) =>
+  (Object.keys(BATCH_BASIS) as BatchUnit[]).filter((unit) => BATCH_BASIS[unit] === basis);
+export const BATCH_UNITS: Record<RatioBasis, BatchUnit[]> = {
+  volume: unitsOf("volume"),
+  mass: unitsOf("mass"),
+};
+export type Batch = { quantity: number; unit: BatchUnit };
+// The quantities the API takes in a Batch Size.
+export const isBatchQuantity = (quantity: number) => quantity >= 0.001 && quantity <= 10_000;
+
 // What a recipe's amounts are: a Ratio Recipe's are parts, which only become amounts with a Batch
-// Size. Without one, they're quantities.
-export type Amounts = { kind: "parts" };
+// Size, and then each line's is batch × part ÷ `total`, the sum of its parts. Without one,
+// they're quantities.
+export type Amounts = { kind: "parts" } | ({ kind: "batch"; total: number } & Batch);
 export const PARTS: Amounts = { kind: "parts" };
+export type BatchAmounts = Extract<Amounts, { kind: "batch" }>;
 
 // The Adjust choices: a scale, a unit system, each tapped line's unit, by ingredient ref, the
 // version shown (Our Version when there is one, unless the Original is chosen), and what the
@@ -202,6 +237,8 @@ export function weightRefusal(line: Line): string | undefined {
   return NO_WEIGHT;
 }
 
+type Render = (line: Line, choice: UnitChoice, scale: number, portion: number) => string;
+
 function render(line: Line, choice: UnitChoice, scale: number, portion: number): string {
   const parse = line.parse;
   if (!parse) return "";
@@ -250,13 +287,18 @@ export function counted(unit: string | null, amount: number): string | null {
 // The units a line can honestly take, in the order a tap cycles them: the unit system's, the
 // other system's where it shows differently, then ≈ g and ≈ oz when its conversion clears the
 // Confidence Threshold.
-function unitOptions(line: Line, { scale, units }: AdjustChoices): [UnitChoice, ...UnitChoice[]] {
+function unitOptions(
+  line: Line,
+  { scale, units, amounts }: AdjustChoices,
+  shown: Render,
+): [UnitChoice, ...UnitChoice[]] {
   const parse = line.parse;
   if (!parse?.quantity) return [units];
-  const metricUnit = measure(parse.unit)?.metric;
+  const unit = amounts?.kind === "batch" ? amounts.unit : parse.unit;
+  const metricUnit = measure(unit)?.metric;
   const other = units === "metric" || (units === "written" && metricUnit) ? "us" : "metric";
   const options: [UnitChoice, ...UnitChoice[]] = [units];
-  if (render(line, other, scale, 1) !== render(line, units, scale, 1)) options.push(other);
+  if (shown(line, other, scale, 1) !== shown(line, units, scale, 1)) options.push(other);
   if (weighs(line)) options.push("g", "oz");
   return options;
 }
@@ -264,8 +306,9 @@ function unitOptions(line: Line, { scale, units }: AdjustChoices): [UnitChoice, 
 // A line's amount × `portion` (a step's share of it) × the scale, in the tapped unit if the line
 // still offers it, else the unit system's; the unit a tap moves it to, when it has another; and
 // why it can't be a weight, when it can't. A line with no amount is its unit, or nothing. A Ratio
-// Recipe's line is its parts × `portion` in the unit as written, a part where none is named: it
-// never scales, converts or takes a tap.
+// Recipe's line without a Batch Size is its parts × `portion` in the unit as written, a part where
+// none is named: it never scales, converts or takes a tap. With one, it is its batch amount ×
+// `portion`, which converts and takes a tap as any line's amount does.
 export type LineView = { amount: string; next?: UnitChoice; reason?: string };
 export function lineView(
   line: Line,
@@ -273,14 +316,20 @@ export function lineView(
   tap?: UnitChoice,
   portion = 1,
 ): LineView {
-  if (choices.amounts?.kind === "parts") return { amount: parts(line, portion) };
-  const options = unitOptions(line, choices);
+  const amounts = choices.amounts;
+  if (amounts?.kind === "parts") return { amount: parts(line, portion) };
+  const shown: Render =
+    amounts?.kind === "batch"
+      ? (l, choice, _scale, p) => inBatchUnits(l, choice, amounts.unit, p)
+      : render;
+  const shownLine = amounts?.kind === "batch" ? inBatch(line, amounts) : line;
+  const options = unitOptions(shownLine, choices, shown);
   const at = Math.max(tap ? options.indexOf(tap) : 0, 0);
   const view: LineView = {
-    amount: render(line, options[at] ?? options[0], choices.scale, portion),
+    amount: shown(shownLine, options[at] ?? options[0], choices.scale, portion),
   };
   if (options.length > 1) view.next = options[(at + 1) % options.length];
-  const reason = weightRefusal(line);
+  const reason = weightRefusal(shownLine);
   if (reason) view.reason = reason;
   return view;
 }
@@ -292,6 +341,106 @@ function parts(line: Line, portion: number): string {
   // Only "part" is counted: counted() would turn a measure like "Tbsp" into "Tbsps".
   const unit = parse.unit ?? "part";
   return fractions(q, /^parts?$/i.test(unit) ? counted(unit, q[1]) : unit);
+}
+
+// A line's part of a Ratio Recipe: what it's counted in ("parts" for a bare number or a part, else
+// its measure's kind) and how many ml or g one of its unit is (1 for a part). Undefined for a count.
+function partOf(
+  unit: string | null,
+): { kind: "parts" | Measure["kind"]; base: number } | undefined {
+  if (!unit || /^parts?$/i.test(unit.trim())) return { kind: "parts", base: 1 };
+  const m = measure(unit);
+  return m && { kind: m.kind, base: m.base };
+}
+
+// A Ratio Recipe's Σparts over its effective lines, read with their parses, when it has a Batch
+// Size: a parts blend's sum of parts, or a measured blend's total in ml or g, every measure of the
+// kind its basis names. A range counts at its midpoint, and a line without a quantity not at all.
+// Undefined for a mixed blend, a measure of the other kind or a count, a line not yet parsed, no
+// parts, or a recipe that isn't a Ratio Recipe.
+export function partsTotal(
+  original: Pick<Original, "amounts" | "ratio_basis"> & { ingredients: { id: string }[] },
+  facts: RecipeFacts,
+): number | undefined {
+  const basis = original.ratio_basis;
+  if (original.amounts !== "ratio" || !basis) return undefined;
+  const kinds = new Set<string>();
+  let total = 0;
+  for (const { id } of original.ingredients) {
+    const parse = facts.ingredients[id]?.parse;
+    if (!parse) return undefined;
+    if (!parse.quantity) continue;
+    const part = partOf(parse.unit);
+    if (!part || (part.kind !== "parts" && part.kind !== basis)) return undefined;
+    kinds.add(part.kind);
+    total += ((parse.quantity.low + parse.quantity.high) / 2) * part.base;
+  }
+  return kinds.size === 1 && total > 0 ? total : undefined;
+}
+
+// The Adjust choices' amounts for `batch` of a Ratio Recipe, or undefined when it has no Batch Size
+// or the batch's unit isn't one of its basis's.
+export function batchAmounts(
+  original: Parameters<typeof partsTotal>[0],
+  facts: RecipeFacts,
+  batch: Batch,
+): BatchAmounts | undefined {
+  const total = partsTotal(original, facts);
+  const basis = original.ratio_basis;
+  if (total === undefined || !basis || !BATCH_UNITS[basis].includes(batch.unit)) return undefined;
+  return { kind: "batch", quantity: batch.quantity, unit: batch.unit, total };
+}
+
+// The line with its part turned into its batch amount, batch × part ÷ Σparts, in the batch's
+// unit. A swapped line's part is already its ratio's share. A line without a quantity stays as it is.
+export function inBatch(line: Line, batch: BatchAmounts): Line {
+  const parse = line.parse;
+  const part = parse?.quantity && partOf(parse.unit);
+  if (!parse?.quantity || !part) return line;
+  const per = (batch.quantity * part.base) / batch.total;
+  return {
+    ...line,
+    parse: {
+      ...parse,
+      quantity: { low: parse.quantity.low * per, high: parse.quantity.high * per },
+      unit: batch.unit,
+      unit_kind: (measure(batch.unit) as Measure).kind,
+    },
+  };
+}
+
+// A batch amount (a line from inBatch) × `portion`: in the unit system's units, spoons and cups no
+// larger than the batch's unit, staying spoons in metric; or a weight from its conversion.
+function inBatchUnits(line: Line, choice: UnitChoice, unit: BatchUnit, portion: number): string {
+  const quantity = line.parse?.quantity;
+  if (!quantity) return line.parse?.unit ?? "";
+  const m = measure(unit) as Measure;
+  const q: Range = [quantity.low * portion * m.base, quantity.high * portion * m.base];
+  if (choice === "g" || choice === "oz") return render(line, choice, 1, portion);
+  if (m.kind === "mass") {
+    const metric = choice === "metric" || (choice === "written" && m.metric);
+    return metric ? inMetric(q, "mass", m.metric) : us(q);
+  }
+  if (m.metric ? choice !== "us" : choice === "metric" && !inSet(m, SPOONS))
+    return inMetric(q, "volume", m.metric);
+  const set = m.metric ? SPOONS_AND_CUPS : SPOONS_AND_CUPS.filter(([size]) => size <= m.base);
+  return tidy(q, set, m.metric);
+}
+
+// The Batch Size a Ratio Recipe opens at: the link's (`?batch=6 tbsp`, as a Week Plan day's links
+// give an entry's) in a unit of its basis, else its default Batch Size, else none.
+export function startingBatch(
+  original: Pick<Original, "ratio_basis" | "default_batch">,
+  search: string,
+): Batch | undefined {
+  const basis = original.ratio_basis;
+  if (!basis) return undefined;
+  const units = BATCH_UNITS[basis];
+  const linked = new URLSearchParams(search).get("batch")?.trim().split(/\s+/);
+  const asked = Number(linked?.[0]);
+  const unit = units.find((u) => u === linked?.[1]?.toLowerCase());
+  if (linked?.length === 2 && isBatchQuantity(asked) && unit) return { quantity: asked, unit };
+  return original.default_batch ?? undefined;
 }
 
 // A step's temperature as written when it's already in the unit system's scale (an F scale is

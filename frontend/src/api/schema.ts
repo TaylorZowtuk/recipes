@@ -865,14 +865,35 @@ export interface components {
             next: string | null;
         };
         /**
+         * BatchAmount
+         * @description A Ratio Recipe's Batch Size, in a unit of its ratio_basis.
+         */
+        BatchAmount: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "batch";
+            /** Quantity */
+            quantity: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "tsp" | "tbsp" | "cup" | "ml" | "l" | "g" | "kg" | "oz" | "lb";
+        };
+        /**
          * BatchSize
          * @description How much of a Ratio Recipe to make, e.g. 7 tsp.
          */
         BatchSize: {
             /** Quantity */
             quantity: number;
-            /** Unit */
-            unit: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "tsp" | "tbsp" | "cup" | "ml" | "l" | "g" | "kg" | "oz" | "lb";
         };
         /**
          * CanonicalIngredient
@@ -2338,7 +2359,7 @@ export interface components {
          */
         PlaceEntry: {
             /** Amount */
-            amount?: components["schemas"]["ScaleAmount"];
+            amount?: components["schemas"]["ScaleAmount"] | components["schemas"]["BatchAmount"];
             /** Day */
             day: number;
             /**
@@ -2708,7 +2729,7 @@ export interface components {
         /** SetAmount */
         SetAmount: {
             /** Amount */
-            amount: components["schemas"]["ScaleAmount"];
+            amount: components["schemas"]["ScaleAmount"] | components["schemas"]["BatchAmount"];
             /** Entry Id */
             entry_id: string;
             /**
@@ -3252,7 +3273,7 @@ export interface components {
          */
         WeekPlanEntry: {
             /** Amount */
-            amount: components["schemas"]["ScaleAmount"];
+            amount: components["schemas"]["ScaleAmount"] | components["schemas"]["BatchAmount"];
             /** Entry Id */
             entry_id: string;
             /** Recipe Id */

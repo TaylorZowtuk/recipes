@@ -1,3 +1,4 @@
+import type { Batch, RatioBasis } from "./adjust";
 import type {
   CanonicalIngredient,
   Card,
@@ -5,11 +6,13 @@ import type {
   GroceryExtra,
   GroceryTick,
   IngredientOperation,
+  Recipe,
   WeekOperation,
   WeekPlan,
   WeekPlanEntry,
 } from "./api/client";
-import { withExtra, withTick } from "./weekPlan";
+import { SCHEMA_VERSION } from "./schemaVersion";
+import { placing, withExtra, withTick } from "./weekPlan";
 
 type DemoCard = Pick<Card, "id" | "title" | "status">;
 
@@ -63,7 +66,7 @@ export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
     return next() < 0.15 ? [entry(), entry()] : [entry()];
   });
   return {
-    schema_version: 1,
+    schema_version: SCHEMA_VERSION,
     week_start: monday,
     version: 0,
     grocery_ticks: [],
@@ -71,6 +74,36 @@ export function demoWeek(monday: string, cards: DemoCard[]): WeekPlan {
     grocery_version: 0,
     days,
   };
+}
+
+const DEMO_BATCH: Record<RatioBasis, Batch> = {
+  volume: { quantity: 6, unit: "tbsp" },
+  mass: { quantity: 100, unit: "g" },
+};
+
+// The Batch Size a Demo plans each blend that has one at, by recipe id: its default, else 6 tbsp
+// or 100 g. A mixed blend has none, and keeps its scale.
+export function demoBatches(recipes: Recipe[]): Record<string, Batch> {
+  const batches: Record<string, Batch> = {};
+  for (const recipe of recipes) {
+    const how = placing(recipe);
+    if ("ask" in how) batches[recipe.id] = DEMO_BATCH[how.ask];
+    else if (how.amount?.kind === "batch")
+      batches[recipe.id] = { quantity: how.amount.quantity, unit: how.amount.unit };
+  }
+  return batches;
+}
+
+// A Demo week with the entries of each blend in `batches` planned at its Batch Size.
+export function withDemoBatches(plan: WeekPlan, batches: Record<string, Batch>): WeekPlan {
+  if (Object.keys(batches).length === 0) return plan;
+  const days = plan.days.map((entries) =>
+    entries.map((entry): WeekPlanEntry => {
+      const batch = batches[entry.recipe_id];
+      return batch ? { ...entry, amount: { kind: "batch", ...batch } } : entry;
+    }),
+  );
+  return { ...plan, days };
 }
 
 // A write to a Demo, as the API would apply it: a placement goes at the end of its day as a new

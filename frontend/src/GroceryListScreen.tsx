@@ -738,6 +738,7 @@ function Item({
           <span className="grocery-item-note">
             {item.recipe}
             {item.factor && ` · ${scaleLabel(item.factor)}`}
+            {item.batch && ` · ${item.batch} batch`}
           </span>
         )}
         {item.added && " "}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { startingBatch } from "./adjust";
 import { recipePath, slug } from "./slug";
 
 describe("slug", () => {
@@ -32,5 +33,16 @@ describe("recipePath", () => {
       "/recipes/01K7SEED000000000000000002/overnight-oats?scale=1.5",
     );
     expect(recipePath(oats, 1)).toBe("/recipes/01K7SEED000000000000000002/overnight-oats");
+  });
+
+  it("asks for a Batch Size as startingBatch reads it", () => {
+    const blend = { id: "01K7SEED000000000000000006", title: "Smoky Taco Seasoning" };
+    const path = recipePath(blend, { quantity: 1.5, unit: "tbsp" });
+    expect(path).toBe("/recipes/01K7SEED000000000000000006/smoky-taco-seasoning?batch=1.5+tbsp");
+    const search = path.slice(path.indexOf("?"));
+    expect(startingBatch({ ratio_basis: "volume", default_batch: null }, search)).toEqual({
+      quantity: 1.5,
+      unit: "tbsp",
+    });
   });
 });

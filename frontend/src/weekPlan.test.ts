@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { createApi, GroceryExtra, GroceryTick, WeekPlan, WeekPlanEntry } from "./api/client";
+import type {
+  createApi,
+  GroceryExtra,
+  GroceryTick,
+  Recipe,
+  WeekPlan,
+  WeekPlanEntry,
+} from "./api/client";
+import { parse, recipe } from "./review.fixtures";
+import { SCHEMA_VERSION } from "./schemaVersion";
 import {
+  amountLabel,
   CHANGED_ELSEWHERE,
   CHANGED_NOT_REFRESHED,
   createWeekStore,
   dayOperations,
   dayRowName,
   noticedWrite,
+  placing,
   plannedLabel,
   RECIPE_GONE,
   RECIPE_GONE_NOT_REFRESHED,
@@ -27,7 +38,7 @@ const entry = (recipe_id: string, entry_id = `${recipe_id}-entry`): WeekPlanEntr
 });
 
 const plan = (version: number, days: Record<number, WeekPlanEntry[]> = {}): WeekPlan => ({
-  schema_version: 1,
+  schema_version: SCHEMA_VERSION,
   week_start: MONDAY,
   days: [0, 1, 2, 3, 4, 5, 6].map((day) => days[day] ?? []),
   grocery_ticks: [],
@@ -114,9 +125,13 @@ describe("scaleLabel", () => {
 });
 
 describe("dayOperations", () => {
-  it("places the recipe on a day it isn't on", () => {
+  it("places the recipe on a day it isn't on, at the amount given", () => {
     expect(dayOperations(plan(1, { 2: [entry("b")] }), 2, "a")).toEqual([
       { op: "place", day: 2, recipe_id: "a" },
+    ]);
+    const batch = { kind: "batch", quantity: 6, unit: "tbsp" } as const;
+    expect(dayOperations(plan(1), 2, "a", batch)).toEqual([
+      { op: "place", day: 2, recipe_id: "a", amount: batch },
     ]);
   });
 
@@ -863,5 +878,76 @@ describe("Week Plans kept on the device", () => {
     expect(
       createWeekStore(...both(fakeApi().api), () => {}, storage).week(MONDAY).plan,
     ).toBeUndefined();
+  });
+});
+
+describe("amountLabel", () => {
+  it("shows a scale, or a Batch Size in kitchen fractions", () => {
+    expect(amountLabel({ kind: "scale", factor: 1.5 })).toBe("1½×");
+    expect(amountLabel({ kind: "batch", quantity: 1.5, unit: "tbsp" })).toBe("1½ tbsp");
+    expect(amountLabel({ kind: "batch", quantity: 2, unit: "cup" })).toBe("2 cups");
+    expect(amountLabel({ kind: "batch", quantity: 0.3, unit: "kg" })).toBe("0.3 kg");
+  });
+});
+
+// A synthetic blend by volume whose lines are read as `units`, each 2 of it.
+function blend(
+  units: (string | null)[],
+  default_batch: Recipe["original"]["default_batch"] = null,
+) {
+  const r = recipe({ status: "ready" });
+  const lines = units.map((unit, n) => ({ id: `i${n + 1}`, text: `2 ${unit}`, component: null }));
+  r.original = {
+    ...r.original,
+    ingredients: lines,
+    amounts: "ratio",
+    ratio_basis: "volume",
+    default_batch,
+  };
+  r.facts.ingredients = Object.fromEntries(
+    lines.map(({ id }, n) => [
+      id,
+      {
+        parse: parse(`spice ${n}`, true, units[n]),
+        match: null,
+        conversion: null,
+        substitutions: null,
+      },
+    ]),
+  );
+  return r;
+}
+
+describe("placing", () => {
+  it("places an ordinary recipe as the API starts it", () => {
+    expect(placing(recipe())).toEqual({});
+  });
+
+  it("asks for a Batch Size of a blend with one and no default", () => {
+    expect(placing(blend(["parts", "part"]))).toEqual({ ask: "volume" });
+  });
+
+  it("places a blend with a default Batch Size at it", () => {
+    expect(placing(blend(["tbsp", "tsp"], { quantity: 7, unit: "tsp" }))).toEqual({
+      amount: { kind: "batch", quantity: 7, unit: "tsp" },
+    });
+  });
+
+  it("places a mixed blend at 1×, even with a default", () => {
+    expect(placing(blend(["tbsp", "parts"], { quantity: 7, unit: "tsp" }))).toEqual({
+      amount: { kind: "scale", factor: 1 },
+    });
+  });
+
+  it("goes by Our Version's lines", () => {
+    const mixed = blend(["tbsp", "parts"]);
+    mixed.our_version = {
+      ingredients: { edit: {}, remove: ["i1"], add: [] },
+      steps: { edit: {}, remove: [], add: [] },
+      facts: { ingredients: {}, steps: {}, difficulty: null },
+      note: null,
+      edited_at: "2026-11-02T00:00:00Z",
+    };
+    expect(placing(mixed)).toEqual({ ask: "volume" });
   });
 });

@@ -4,9 +4,13 @@ import { AdjustButton } from "./AdjustSheet";
 import {
   type AdjustChoices,
   AS_WRITTEN,
+  type Batch,
+  batchAmounts,
   type LineView,
   lineView,
   PARTS,
+  partsTotal,
+  startingBatch,
   type UnitChoice,
 } from "./adjust";
 import { formatAmount } from "./amount";
@@ -92,27 +96,36 @@ function RecipePage() {
   const ready = card && recipe.state === "ready" ? recipe.value : undefined;
   // A Pending recipe has no Facts, so nothing on it scales or converts: it shows as written.
   const pending = recipe.state === "ready" && recipe.value.status === "pending";
-  // A Ratio Recipe's parts only become amounts with a Batch Size, so they never scale or convert
-  // either: only the version can change.
+  // A Ratio Recipe's parts only become amounts with a Batch Size, so they never scale.
   const ratio = recipe.state === "ready" && recipe.value.original.amounts === "ratio";
   // The Adjust choices live only here, on this device, so they go when the recipe does.
   const [chosen, setChoices] = useState<AdjustChoices>(() => ({
     scale: linkedScale(search),
     units: "written",
   }));
-  const choices = ratio
-    ? { ...AS_WRITTEN, version: chosen.version, amounts: PARTS }
-    : pending
+  // A Ratio Recipe's Batch Size as chosen here, else the one it starts at: a Week Plan link's,
+  // else its default, else none.
+  const [chosenBatch, setBatch] = useState<Batch>();
+  const version = (ratio || !pending ? chosen.version : undefined) ?? "ours";
+  // The version shown with the swaps made, worked out once so every view shows the same recipe.
+  const shown = ready && effective(ready, version);
+  // Whether the blend has a Batch Size goes by the lines shown, before any swap: a mixed blend
+  // has none, and shows its parts with only the version to choose.
+  const batchable = ratio && !!shown && partsTotal(shown.original, shown.facts) !== undefined;
+  const batch = chosenBatch ?? (ready ? startingBatch(ready.original, search) : undefined);
+  const amounts = (shown && batch && batchAmounts(shown.original, shown.facts, batch)) || PARTS;
+  const choices: AdjustChoices = !ratio
+    ? pending
       ? AS_WRITTEN
-      : chosen;
+      : chosen
+    : batchable && amounts.kind === "batch"
+      ? { scale: 1, units: chosen.units, taps: chosen.taps, version: chosen.version, amounts }
+      : { ...AS_WRITTEN, version: chosen.version, amounts: PARTS };
   // Cooking mode lives here, not in the hero, so it stays open on what it opened with while the
   // page can't show the recipe: a newer version that failed to load, or the card gone.
   const [cooking, setCooking] = useState<Cooking | null>(null);
   // The swaps live here too, on this device, until the recipe goes.
   const [swaps, setSwaps] = useState<Swaps>({});
-  const version = choices.version ?? "ours";
-  // The version shown with the swaps made, worked out once so every view shows the same recipe.
-  const shown = ready && effective(ready, version);
   const swapped = shown && (pending ? shown.facts : applySwaps(shown.facts, swaps));
   // A Pending recipe has no Facts to estimate from.
   const nutrition = shown && swapped && !pending ? perServing(shown.original, swapped) : null;
@@ -221,6 +234,11 @@ function RecipePage() {
                             }}
                             pending={pending}
                             ourVersion={!!ready.our_version}
+                            batching={
+                              batchable && ready.original.ratio_basis
+                                ? { basis: ready.original.ratio_basis, onBatch: setBatch }
+                                : undefined
+                            }
                           />
                           <CookButton
                             recipe={ready}

@@ -308,7 +308,11 @@ def test_a_new_canonical_ingredient_is_created_learned_and_raised_as_an_issue() 
         "egg",
         "dairy",
     )
-    assert (created.confirmed, created.version, created.schema_version) == (False, 1, 1)
+    assert (created.confirmed, created.version, created.schema_version) == (
+        False,
+        1,
+        SCHEMA_VERSION,
+    )
     match = enrichment.facts.ingredients["i1"].match
     assert match is not None
     assert (match.canonical_id, match.fdc_id, match.portion_id) == (created.id, 1002, 503)

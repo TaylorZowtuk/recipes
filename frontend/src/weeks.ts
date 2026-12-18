@@ -8,8 +8,14 @@ import {
   type WeekOperation,
   type WeekPlan,
 } from "./api/client";
-import { engine, forgetCollection, type Loaded, useCollection } from "./collection";
-import { createDemoStore, demoWeek, withDemoChanges } from "./demoWeek";
+import { engine, forgetCollection, type Loaded, useCollection, useRecipes } from "./collection";
+import {
+  createDemoStore,
+  demoBatches,
+  demoWeek,
+  withDemoBatches,
+  withDemoChanges,
+} from "./demoWeek";
 import { createGroceryQueue, type QueuedChange, withQueued } from "./groceryQueue";
 import { changeIngredient as changeHouseholdIngredient } from "./kitchenSettings";
 import { useEditBlock } from "./RecipeFields";
@@ -175,20 +181,41 @@ export function useWeekSource(monday: string, demo: boolean) {
     changeIngredient: changeHouseholdIngredient,
     blocked: useEditBlock(),
   };
-  const demoWeek: typeof household = { ...useDemoWeek(monday, collection), blocked: null };
+  const demoWeek: typeof household = { ...useDemoWeek(monday, collection, demo), blocked: null };
   return demo ? demoWeek : household;
 }
 
 // The Demo Week Plan, with its Canonical Ingredients as changed from its Grocery Lists. It's built
 // on this device from the Collection, and every change applies at once, as if saved, so nothing is
 // ever sent to the API.
-function useDemoWeek(monday: string, collection: Loaded<Collection>) {
+function useDemoWeek(monday: string, collection: Loaded<Collection>, shown: boolean) {
   const edited = useSyncExternalStore(demos.subscribe, () => demos.week(monday));
   const changes = useSyncExternalStore(demos.subscribe, demos.ingredients);
   const loaded = collection.state === "ready" ? collection.value : undefined;
   const cards = loaded?.cards;
   const canonical = loaded?.canonical_ingredients;
-  const generated = useMemo(() => cards && demoWeek(monday, cards), [monday, cards]);
+  const planned = useMemo(() => cards && demoWeek(monday, cards), [monday, cards]);
+  // A blend with a Batch Size is planned by one, which only its recipe says, so the week waits for
+  // the planned recipes, loaded only while the Demo is shown; without them, it keeps the scales
+  // planned. The Batch Sizes are compared as text, as recipes held in memory come back in a new
+  // array on every render.
+  const plannedCards = useMemo(
+    () =>
+      cards?.filter((card) => planned?.days.some((d) => d.some((e) => e.recipe_id === card.id))),
+    [cards, planned],
+  );
+  const recipes = useRecipes((shown && plannedCards) || []);
+  const batches =
+    recipes.state === "ready"
+      ? JSON.stringify(demoBatches(recipes.value))
+      : recipes.state === "failed"
+        ? "{}"
+        : undefined;
+  const generated = useMemo(
+    () =>
+      planned && batches !== undefined ? withDemoBatches(planned, JSON.parse(batches)) : undefined,
+    [planned, batches],
+  );
   const ingredients = useMemo(
     () => canonical && withDemoChanges(canonical, changes),
     [canonical, changes],

@@ -1,3 +1,4 @@
+import type { Batch } from "./adjust";
 import { fold } from "./fold";
 
 // The cosmetic part of a recipe's URL: its title, lower-cased and without accents, with every run
@@ -10,7 +11,14 @@ export function slug(title: string): string {
   );
 }
 
-// A recipe's path, asking it to open at `scale` when that isn't 1.
-export function recipePath({ id, title }: { id: string; title: string }, scale = 1): string {
-  return `/recipes/${id}/${slug(title)}${scale === 1 ? "" : `?scale=${scale}`}`;
+// A recipe's path, asking it to open at a scale when that isn't 1, or at a Batch Size
+// (`?batch=6+tbsp`, which startingBatch reads).
+export function recipePath(
+  { id, title }: { id: string; title: string },
+  at: number | Batch = 1,
+): string {
+  const path = `/recipes/${id}/${slug(title)}`;
+  if (typeof at !== "number")
+    return `${path}?${new URLSearchParams({ batch: `${at.quantity} ${at.unit}` })}`;
+  return at === 1 ? path : `${path}?scale=${at}`;
 }
