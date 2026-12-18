@@ -1,5 +1,7 @@
 # Candidate Photos are stored by their own endpoint before save, and crops are computed at display
 
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): the Dedupe bullet's photo offered again on a re-ingest. There is no re-ingest.
+
 Photos don't share ingest's request. `POST /api/ingest` only finds the Candidate Photos, and the Add a recipe review screen stores each one with its own editor-only call, `POST /api/images {url}`, at most 2 at a time. This supersedes one line of the [website ingest ADR](2026-10-24-website-ingest.md): at the preview step **nothing but photos is stored**. It fills in the images the [recipe data model ADR](2026-09-29-recipe-data-model.md) already describes (`images [{id (content hash), width, height, origin}]`, `preview {image_id, focal_x, focal_y}`) and leaves the [offline cache and sync ADR](2026-10-01-offline-cache-and-sync.md)'s caching unchanged.
 
 We chose a separate endpoint because ingest's page fetch can already take about 22 s of the 30 s CloudFront and Lambda limit, which leaves no room for photos in the same request. One request per photo gives each its own budget. The client sends them through a pool of at most 2 requests at a time, and retries a 429 or 503 up to 2 times with a short backoff, because each stack's API reserves only 3 concurrent executions (the spend guard in the [hosting ADR](2026-09-26-aws-hosting-fastapi-react.md), and Rate limits in [`infra/AGENTS.md`](../../infra/AGENTS.md)) and the sync poll shares them. We chose to store before save so that the photo picker and the live round-crop preview show the stored copy exactly as cards will, rather than the Source's own image.
@@ -15,7 +17,7 @@ We chose a separate endpoint because ingest's page fetch can already take about 
 
 - **Fetch:** the same fetch policy as ingest: the honest user agent, robots.txt, public addresses only, redirects followed by hand, a deadline and a body size cap. The image must also be under a pixel-count limit, checked before it's decoded, so a small file that decodes to a huge image can't exhaust the Lambda's memory.
 - **Key:** the content hash of the source bytes. The image is stored once as WebP at `images/<hash>.webp`, at most 1600 px on its long side, with a card-size copy about 400 px wide at `images/<hash>-card.webp`.
-- **Dedupe:** if the object already exists, the upload is skipped. The same photo found on two Sources, or offered again on a re-ingest, is stored once.
+- **Dedupe:** if the object already exists, the upload is skipped. The same photo found on two Sources is stored once.
 - **Cache headers:** immutable, since a key's content never changes.
 
 ## Display

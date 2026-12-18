@@ -152,7 +152,7 @@ The Review Items an editor confirms in one go, with the Enrichment Issues they r
 _Avoid_: Approval, transaction
 
 **Original**:
-The recipe exactly as captured from its source. It never changes after ingest, except through a manual re-ingest that an editor has reviewed.
+The recipe exactly as captured from its source. It never changes after ingest.
 _Avoid_: Source version, scraped version
 
 **Our Version**:

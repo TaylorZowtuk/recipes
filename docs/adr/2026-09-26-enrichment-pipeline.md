@@ -1,5 +1,7 @@
 # Enrichment is deterministic first, checked by an LLM that never writes numbers
 
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): the Re-ingest bullet. There is no re-ingest.
+
 Partly superseded by [Wording Cache learns unconfirmed mappings](2026-10-28-wording-cache-learns-unconfirmed.md): the Wording Cache part.
 
 Partly superseded by [Substitutions come only from the recipe, and enrichment suggests a Difficulty](2026-11-01-substitutions-from-the-recipe-and-suggested-difficulty.md): substitutions come only from the recipe.
@@ -42,7 +44,6 @@ A fact an editor accepts or corrects becomes **Confirmed**.
 - **Never stored, so always current:** per-serving nutrition, scaled and converted amounts, and grocery totals. These are computed when read.
 - **Re-enrichment** is an explicit command, never automatic. It shows what it would change before writing and never touches Confirmed facts. Each recipe records its enrichment version and snapshot release, so recipes that are out of date can be found.
 - **Our Version:** saving Our Version runs the deterministic path on new or changed lines at once. Lines it can't resolve are marked pending, but the recipe stays *Ready*, and those lines appear on the Grocery List as written under "Other".
-- **Re-ingest:** a reviewed re-ingest re-enriches the Original and keeps Confirmed facts wherever the ingredient line hasn't changed.
 
 ## Considered options
 
