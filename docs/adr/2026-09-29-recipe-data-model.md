@@ -1,5 +1,7 @@
 # A recipe is one self-contained JSON item: an immutable Original, a whole-line Our Version overlay, and enrichment facts addressed by path
 
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): what happens to line ids and Our Version overrides on a re-ingest, and the re-ingest as a reason not to keep the raw HTML.
+
 Partly superseded by [The bulk import reads a spreadsheet Source's blends from its CSV export, each a Ratio Recipe with its ratio fields on the Original](2026-12-13-spreadsheet-source-and-ratio-recipes.md): `amounts`, `ratio_basis` and `default_batch` are fields of the Original, captured from the Source, not per-recipe facts, and arrive without a schema version bump.
 
 Partly superseded by [Ingredient segments carry their portion](2026-10-31-ingredient-segments-carry-their-portion.md): the ingredient segment's shape.
@@ -21,7 +23,7 @@ A recipe is stored as one JSON document, defined once as Pydantic v2 models in `
 ## Ids and layout
 
 - **Recipe id:** an opaque ULID (`RECIPE#01J…`). The URL is `/recipes/<ulid>/<slug>`, where the slug is cosmetic: a stale slug still resolves.
-- **Line and step ids:** short ids local to the recipe (`i1`, `i2`, `s1`…), assigned at ingest and never reused. Our Version additions continue the sequence. On re-ingest, a line whose text hasn't changed keeps its id, and a changed line gets a new one. Step links, the Our Version overlay, fact ids and "keep Confirmed facts on unchanged lines" all rely on these ids.
+- **Line and step ids:** short ids local to the recipe (`i1`, `i2`, `s1`…), assigned at ingest and never reused. Our Version additions continue the sequence. Step links, the Our Version overlay and fact ids all rely on these ids.
 - **Components:** ingredient lines and steps are **flat lists**. Each line carries an optional `component` ("For the marinade"), and a heading is drawn wherever it changes. Nested groups were rejected, because every reader (scaling, grocery aggregation, fridge matching, work packets) would have to walk two levels and Our Version would need operations for groups.
 
 ## Facts
@@ -78,7 +80,6 @@ An `ingredient` segment renders the computed amount (ingredient × portion × sc
 
 - An edit replaces the **whole line** and gets its own facts, re-parsed on save. "Was ¾ cup" comes from comparing it with the line it replaced.
 - Unchanged lines inherit the Original's facts, including Confirmed ones.
-- If a re-ingest changes or removes a line that Our Version edits, the override is kept and flagged for the editor.
 
 We rejected two alternatives. A full copy of the lists duplicates every fact, and Confirmed flags on the Original wouldn't carry over. Per-field overrides are brittle once the line's text changes.
 
@@ -91,7 +92,7 @@ We rejected two alternatives. A full copy of the lists duplicates every fact, an
 - **`dedupe_key`:**
   - for a website, the normalized URL (https, lower-case host, no fragment or tracking parameters, no trailing slash);
   - for a spreadsheet, `sheet_id` + `entry_name`.
-- **Original:** title, description, author, `extractor` (which fallback produced it), ingredient lines, steps, `yield {text, servings, unit}` and stated times `{prep, cook, total}`, each `{text, seconds}`. The raw HTML and JSON-LD are **not** kept: they're the site's whole copyrighted page, and a re-ingest fetches the page again. Cuisine, category, keywords and the source's own ratings are dropped, since tags belong to the household.
+- **Original:** title, description, author, `extractor` (which fallback produced it), ingredient lines, steps, `yield {text, servings, unit}` and stated times `{prep, cook, total}`, each `{text, seconds}`. The raw HTML and JSON-LD are **not** kept: they're the site's whole copyrighted page. Cuisine, category, keywords and the source's own ratings are dropped, since tags belong to the household.
 - **Editor fields:** tags (strings, matched case-insensitively, keeping the first spelling), Difficulty, `images [{id (content hash), width, height, origin}]` and `preview {image_id, focal_x, focal_y}`. Images live at `images/<hash>.webp` in S3, with a card-size copy (about 400 px wide) next to each for the grid and the offline prefetch ([offline cache and sync ADR](2026-10-01-offline-cache-and-sync.md)).
 - **Enrichment:** `status` (*Pending* / *Awaiting Review* / *Ready*), `ingest_channel`, `enrichment_version`, `fdc_release`, pending flags on lines, and `issues [{id, fact_id, before, after, reason, model, status, confirm_batch}]`.
 - **Not stored:** per-serving nutrition, scaled and converted amounts, grocery totals, and a "cooked N times" count. They are all derived when read.

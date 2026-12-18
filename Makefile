@@ -259,7 +259,7 @@ tf-test:
 	terraform -chdir=infra/tests init -backend=false -input=false >/dev/null
 	terraform -chdir=infra/tests test -no-color
 links:
-	lychee --offline --no-progress --include-fragments --exclude-path node_modules --exclude-path .venv --exclude-path .claude '**/*.md'
+	lychee --offline --no-progress --include-fragments --exclude-path node_modules --exclude-path .venv --exclude-path .claude '**/*.md' '.out-of-scope/*.md'
 # SC1087 is off: the wizard library at the top of scripts/aws-setup.sh writes `$$e[Enter …`, the
 # escape variable followed by a bracket, which shellcheck mistakes for an array index.
 sh-lint:

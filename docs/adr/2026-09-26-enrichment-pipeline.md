@@ -8,6 +8,8 @@ Superseded in part by [The CLI turns a Queued Ingest into a recipe through a bro
 
 Superseded in part by [Our Version's lines are the editor's, and its steps wait for enrich under an Our Version Status](2026-11-18-our-version-lines-are-the-editors-steps-wait-for-enrich.md): saving Our Version runs nothing. The editor gives an edited or added line's facts, so no Our Version line is pending, and an edited or added step waits for `enrich` under the recipe's Our Version Status.
 
+Partly superseded by [There is no manual re-ingest: the Original stays as captured](2026-12-17-no-manual-re-ingest.md): the Re-ingest bullet.
+
 Enrichment runs after a recipe is saved, not during ingest. Deterministic code fills every field it can. An LLM then checks **every** field and fills in the ones that need judgment, but it may only **choose among options that code offers** or write text. Every density, gram weight and nutrient value comes from the bundled USDA FoodData Central (FDC) snapshot. We chose this over letting an LLM enrich freely and validating afterwards, because a model that invents a density or a calorie count produces errors that look plausible and that nobody would catch.
 
 ## Who fills what
@@ -42,7 +44,6 @@ A fact an editor accepts or corrects becomes **Confirmed**.
 - **Never stored, so always current:** per-serving nutrition, scaled and converted amounts, and grocery totals. These are computed when read.
 - **Re-enrichment** is an explicit command, never automatic. It shows what it would change before writing and never touches Confirmed facts. Each recipe records its enrichment version and snapshot release, so recipes that are out of date can be found.
 - **Our Version:** saving Our Version runs the deterministic path on new or changed lines at once. Lines it can't resolve are marked pending, but the recipe stays *Ready*, and those lines appear on the Grocery List as written under "Other".
-- **Re-ingest:** a reviewed re-ingest re-enriches the Original and keeps Confirmed facts wherever the ingredient line hasn't changed.
 
 ## Considered options
 
