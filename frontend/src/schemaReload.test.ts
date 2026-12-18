@@ -14,6 +14,7 @@ function fakeWorker({ found = true } = {}) {
     postMessage(message: unknown) {
       steps.push(`message ${JSON.stringify(message)}`);
       queueMicrotask(() => {
+        registration.waiting = null;
         steps.push("controllerchange");
         container.dispatchEvent(new Event("controllerchange"));
       });
@@ -112,6 +113,35 @@ it("leaves the caches and the page alone while the server still has the old buil
   later.installed();
   expect(await done).toBe(true);
   expect(laterSteps).toContain("reload");
+});
+
+it("reloads into an older waiting build once, then again when the new build arrives", async () => {
+  const older = fakeWorker({ found: false });
+  older.installed();
+  const { steps, deps: d } = deps(older.serviceWorker);
+  expect(await reloadForSchema(2, noReplay, d)).toBe(true);
+  // Nothing newer to take over yet, so the older build's polls don't loop.
+  expect(await reloadForSchema(2, noReplay, d)).toBe(false);
+  expect(steps.filter((step) => step === "reload")).toHaveLength(1);
+
+  const newer = fakeWorker();
+  d.serviceWorker = newer.serviceWorker as unknown as ServiceWorkerContainer;
+  const done = reloadForSchema(2, noReplay, d);
+  await vi.waitFor(() => expect(newer.steps).toEqual(["update"]));
+  newer.installed();
+  expect(await done).toBe(true);
+  expect(steps.filter((step) => step === "reload")).toHaveLength(2);
+});
+
+it("takes the new build's service worker even where this version is already marked", async () => {
+  const sw = fakeWorker();
+  const { steps, stored, deps: d } = deps(sw.serviceWorker);
+  stored.set("plateful.reloadedForSchema", "2");
+  const done = reloadForSchema(2, noReplay, d);
+  await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
+  sw.installed();
+  expect(await done).toBe(true);
+  expect(steps).toContain("reload");
 });
 
 it("doesn't reload when it can't keep the once-per-version mark", async () => {
