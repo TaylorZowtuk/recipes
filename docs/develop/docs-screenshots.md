@@ -150,6 +150,11 @@ under the image.
 | --- | --- | --- |
 | `phone` | iPhone 15 viewport in WebKit, 2× pixels, light scheme | Every test that has no `@desktop` tag. |
 | `desktop` | Desktop Chrome (1280 × 720) in Chromium, light scheme | Only tests tagged `@desktop`. |
+| `phone-writes`, `desktop-writes` | The same two devices | The tests in `adding.spec.ts`, after all the others. |
+
+All specs share one API. A spec that saves a recipe changes the Collection that every later shot shows.
+So the specs that save (only `adding.spec.ts` now) run last, in their own projects. If your spec must save,
+add it to `WRITES` in the config. Otherwise, stub every write with `page.route`.
 
 Each test runs on one project only, so each image is made once. To use the desktop, add the tag:
 

@@ -3,7 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The docs site's annotated screenshots (`make docs-screenshots`), against the same local build
 // as `make e2e`: FastAPI on the seeded moto stack and the Vite preview. Each image is made once: a
-// test runs on the phone unless it's tagged @desktop, and then only on the desktop.
+// test runs on the phone unless it's tagged @desktop, and then only on the desktop. Every spec
+// shares one API, so the specs that save recipes (WRITES) run last: the other shots then always
+// show the seeded Collection alone, whichever specs run.
 const root = path.resolve(import.meta.dirname, "../..");
 
 const settings = {
@@ -13,6 +15,9 @@ const settings = {
   locale: "en-US",
   timezoneId: "UTC",
 } as const;
+const phone = { ...devices["iPhone 15"], deviceScaleFactor: 2, ...settings };
+const desktop = { ...devices["Desktop Chrome"], ...settings };
+const WRITES = /adding\.spec\.ts/;
 
 export default defineConfig({
   testDir: ".",
@@ -23,12 +28,28 @@ export default defineConfig({
     {
       name: "phone",
       grepInvert: /@desktop/,
-      use: { ...devices["iPhone 15"], deviceScaleFactor: 2, ...settings },
+      testIgnore: WRITES,
+      use: phone,
     },
     {
       name: "desktop",
       grep: /@desktop/,
-      use: { ...devices["Desktop Chrome"], ...settings },
+      testIgnore: WRITES,
+      use: desktop,
+    },
+    {
+      name: "phone-writes",
+      grepInvert: /@desktop/,
+      testMatch: WRITES,
+      dependencies: ["phone", "desktop"],
+      use: phone,
+    },
+    {
+      name: "desktop-writes",
+      grep: /@desktop/,
+      testMatch: WRITES,
+      dependencies: ["phone", "desktop"],
+      use: desktop,
     },
   ],
   webServer: [

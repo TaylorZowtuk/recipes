@@ -32,6 +32,8 @@ export const test = base.extend<{ page: Page }>({
     );
     await page.clock.setFixedTime(NOW);
     await use(page);
+    // A route callback can still be in flight as a test ends, such as a sync poll.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     expect(errors, "uncaught errors on the page").toEqual([]);
   },
 });

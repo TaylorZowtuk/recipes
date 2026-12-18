@@ -8,9 +8,6 @@ import { expect, signInAsEditor, test } from "./fixtures";
 // placements, ticks and Extras all work in the page, and nothing reaches the API. `/api/sync` is
 // answered with the fake weeks' versions, so another page on the same fake sees a tick by the poll.
 
-// A route callback can still be in flight as a test ends, such as a sync poll.
-test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
-
 const MONDAY = "2026-11-02";
 
 const CHICKEN = "01K7SEED000000000000000001";
