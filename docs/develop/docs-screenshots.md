@@ -171,7 +171,7 @@ test.describe(() => {
 | Command | What it does |
 | --- | --- |
 | `make docs-screenshots` | Makes every image. |
-| `make docs-screenshots SHOTS=guide/collection` | Makes only the images whose test title matches. `SHOTS` is a Playwright `--grep` regular expression. |
+| `make docs-screenshots SHOTS=guide/collection` | Makes only the images whose test title matches. `SHOTS` is a Playwright `--grep` regular expression. It cannot hold `$`: make expands it. To make one image only, give a name that no other image's name starts with. |
 
 Each run builds the PWA and starts a fresh API with the seeded Collection.
 
