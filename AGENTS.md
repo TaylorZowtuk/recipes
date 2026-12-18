@@ -1,6 +1,6 @@
 # Plateful
 
-An installable, offline-capable PWA for one household's recipe collection: browse and cook recipes, plan the week, shop from one shared grocery list. A FastAPI backend and a React + Vite frontend run on AWS Always Free behind CloudFront. Read [`CONTEXT.md`](CONTEXT.md) for the domain glossary, [`docs/adr/`](docs/adr/) for the decisions, and [`docs/agents/`](docs/agents/) for how agents use the issue tracker, triage labels and domain docs.
+An installable, offline-capable PWA for one household's recipe collection: browse and cook recipes, plan the week, shop from one shared grocery list. A FastAPI backend and a React + Vite frontend run on AWS Always Free behind CloudFront. Read [`CONTEXT.md`](CONTEXT.md) for the domain glossary, [`docs/adr/`](docs/adr/) for the decisions, [`docs/agents/`](docs/agents/) for how agents use the issue tracker, triage labels and domain docs, and [`.out-of-scope/`](.out-of-scope/) for features decided against.
 
 ## Commands
 
