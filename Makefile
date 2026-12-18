@@ -6,7 +6,7 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 .PHONY: help setup check fix e2e screenshots api-client lambda build deploy smoke kill-switch-test \
-	kill-switch-reset backup-snapshot migrate migrate-end dev browser browser-run browser-stop shell enrich fallback backup \
+	kill-switch-reset backup-snapshot migrate migrate-end dev docs docs-serve docs-screenshots browser browser-run browser-stop shell enrich fallback backup \
 	bulk-import clean prune gitleaks aws deps nltk-data dev-api dev-web py-lint py-types py-test ts-lint ts-types ts-test tf \
 	tf-test links api-drift sh-lint sh-test workflows
 
@@ -63,7 +63,7 @@ setup: ## Build the toolchain image, install dependencies and the pre-commit hoo
 	$(RUN) make deps
 	uv tool install --quiet --upgrade pre-commit && uv tool run pre-commit install
 
-check: ## Lint, type-check, unit-test, validate Terraform, check links and API-client drift (in parallel)
+check: ## Lint, type-check, unit-test, validate Terraform, check links, build the docs and check API-client drift (in parallel)
 	$(RUN) make check
 
 fix: ## Auto-format and apply safe lint fixes
@@ -108,6 +108,16 @@ migrate-end: ## Close STACK's Updating window, which `make migrate` opened (AWS 
 dev: ## FastAPI (seeded fake table) + Vite with hot reload on localhost:$DEV_PORT (5173); STAGING_PROFILE=<profile> for staging
 	$(PREPARE)
 	$(COMPOSE) $(if $(STAGING_PROFILE),-f compose.yaml -f compose.staging.yaml) up --build api web
+
+docs: ## Build the docs site (mkdocs.yml) strictly into site/
+	$(RUN) make docs
+
+docs-serve: ## Serve the docs site with live reload on localhost:$DOCS_PORT (8000)
+	$(PREPARE)
+	$(COMPOSE) up --build docs
+
+docs-screenshots: ## Regenerate the docs' annotated screenshots into docs/images/ (SHOTS=<grep> for some)
+	$(RUN) make docs-screenshots SHOTS='$(SHOTS)'
 
 browser: ## A watched browser at URL=<local make dev or staging URL>, seen through noVNC (TIME_LIMIT=2h)
 	TIME_LIMIT='$(or $(TIME_LIMIT),2h)' scripts/browser.sh start '$(URL)' '$(STAGING_URL)'
@@ -173,7 +183,7 @@ nltk-data: deps
 			"$(NLTK_TAGGER)", download_dir=os.environ["NLTK_DATA"], quiet=True))')
 
 check: deps nltk-data
-	@$(MAKE) --no-print-directory -j -O py-lint py-types py-test ts-lint ts-types ts-test tf tf-test links \
+	@$(MAKE) --no-print-directory -j -O docs py-lint py-types py-test ts-lint ts-types ts-test tf tf-test links \
 		api-drift sh-lint sh-test workflows
 	@echo "make check: all passed"
 
@@ -230,6 +240,14 @@ dev-api:
 	cd backend && uv run --locked uvicorn $(or $(API_APP),recipes.local:app) --host 0.0.0.0 --port 8787 --reload
 dev-web:
 	cd frontend && pnpm install --frozen-lockfile --silent && pnpm exec vite --host 0.0.0.0 --port 5173 --strictPort
+
+# The docs site, from the backend's venv (its docs group). mkdocs.yml's paths are relative to itself.
+docs: deps
+	cd backend && NO_MKDOCS_2_WARNING=1 uv run --locked mkdocs build --strict -f ../mkdocs.yml
+docs-serve: deps
+	cd backend && NO_MKDOCS_2_WARNING=1 uv run --locked mkdocs serve -f ../mkdocs.yml -a 0.0.0.0:8000
+docs-screenshots: deps
+	cd frontend && pnpm exec playwright test -c docs-screenshots/playwright.config.ts $(if $(SHOTS),--grep '$(SHOTS)')
 
 py-lint:
 	cd backend && uv run --locked ruff check . && uv run --locked ruff format --check .
