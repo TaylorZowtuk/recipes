@@ -133,6 +133,16 @@ the line's Canonical Ingredient, the wording *butter* would point to *salted but
 in the Collection, and the next recipe with "butter" would be offered only *salted butter*. *butter*
 would stay in the Collection, unconfirmed.
 
+The edit sheet tells you this reach before you save:
+
+![The Canonical Ingredient part of a line's edit sheet, with Keep butter, the butter choice and the reach note marked](../images/concepts/facts-and-propagation-reach.png)
+
+| # | Control | What it does |
+| --- | --- | --- |
+| 1 | **Keep butter** | Keeps the line's current Canonical Ingredient. |
+| 2 | **butter** | A Canonical Ingredient that matches the search. Select it to use it for this line. |
+| 3 | Reach note | Says which lines take your pick: here, every line worded like this one, in every recipe. |
+
 ### Match the olive oil in Tomato Lentil Soup
 
 Tomato Lentil Soup's "1 tbsp olive oil" and the roast chicken's "2 tbsp olive oil" are parsed but have
