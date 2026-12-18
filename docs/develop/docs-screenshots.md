@@ -201,7 +201,7 @@ are fixed:
 | ID | Title | State | Good for |
 | --- | --- | --- | --- |
 | `01K7SEED000000000000000001` | Lemon Herb Roast Chicken | Ready. Has an Our Version (less salt, garlic for thyme, a note) whose edited step waits for enrich (Our Version Status pending). | Our Version, markers, the Steps badge, timers (70-80 minutes) |
-| `01K7SEED000000000000000002` | Sesame Noodles with Crispy Tofu | Ready, with components (For the sauce, For the tofu, For the noodles). Tags weeknight, vegetarian. | Recipe view, Adjust, Cooking Mode, timers (8-10 minutes), "why it stays in this unit" |
+| `01K7SEED000000000000000002` | Sesame Noodles with Crispy Tofu | Ready, with components (For the sauce, For the tofu, For the noodles). Tags weeknight, vegetarian. | Recipe view, Adjust, Cooking mode, timers (8-10 minutes), "why it stays in this unit" |
 | `01K7SEED000000000000000003` | Overnight Oats | Ready. Cups and ounces; a Confirmed yogurt-for-milk substitute. | Units in Adjust, swaps, the About tab's nutrition, the Fridge |
 | `01K7SEED000000000000000004` | Tomato Lentil Soup | Ready. Its only Difficulty is enrichment's suggestion. | Suggested Difficulty, Grocery List aggregation |
 | `01K7SEED000000000000000005` | Grandma-Style Slow-Simmered Beef and Barley Stew … | Pending (enrichment not run). Long title, no photo. | "Enrichment pending", long titles |

@@ -69,7 +69,7 @@ in different ways:
 | Screen | Layer | Notes |
 | --- | --- | --- |
 | Recipe view | Our Version by default; the Original with **Adjust** > **Version** > **Original** | The choice stays on the device and resets on leaving the recipe. Switching resets swaps. |
-| Cooking Mode | The version that Adjust shows when you open it | Fixed while Cooking Mode is open. |
+| Cooking mode | The version that Adjust shows when you open it | Fixed while Cooking mode is open. |
 | Nutrition per serving | The version shown, with any swaps | Only lines with a Confirmed conversion at a confidence of at least 0.8. |
 | Grocery List | Always Our Version's effective lines | Only for Ready recipes. Adjust does not change it. |
 | Fridge matching | Always Our Version's effective lines | Only for Ready recipes. Confirmed substitutes, Our Version's in place of the recipe's. |

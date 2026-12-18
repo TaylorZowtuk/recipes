@@ -5,7 +5,7 @@ facts. This page tells you what each part shows, what each marker means, and wha
 are signed in as an [Editor](../reference/glossary.md).
 
 To change how the amounts show (scale, units, version), see [Adjust a recipe](adjust.md). To cook
-step by step, see [Cooking Mode and timers](cooking-mode-and-timers.md).
+step by step, see [Cooking mode and timers](cooking-mode-and-timers.md).
 
 ## Open a recipe
 
@@ -36,7 +36,7 @@ gets a new title, the app corrects the address in place. A link with an old titl
 | 5 | Difficulty | Three meters (**Prep**, **Cook**, **Cleanup**) and **Total N/9**. See [Difficulty](../concepts/difficulty.md). |
 | 6 | Tags | Every Tag of the recipe, in stored order. |
 | 7 | **Adjust** | Opens the Adjust sheet. See [Adjust a recipe](adjust.md). |
-| 8 | **Cook** | Opens Cooking mode. It says **Resume** when a step has a Step tick. It is not shown if the recipe has no steps. See [Cooking Mode and timers](cooking-mode-and-timers.md). |
+| 8 | **Cook** | Opens Cooking mode. It says **Resume** when a step has a Step tick. It is not shown if the recipe has no steps. See [Cooking mode and timers](cooking-mode-and-timers.md). |
 | 9 | Tab bar | The app's four tabs. It is not part of the recipe. |
 
 ### The time and energy line
@@ -286,7 +286,7 @@ Other differences for an Editor:
 ## Related
 
 - [Adjust a recipe](adjust.md)
-- [Cooking Mode and timers](cooking-mode-and-timers.md)
+- [Cooking mode and timers](cooking-mode-and-timers.md)
 - [Amounts, scaling and units](../concepts/amounts-scaling-and-units.md)
 - [Difficulty](../concepts/difficulty.md)
 - [Our Version and the Original](../concepts/our-version-and-original.md)

@@ -221,7 +221,7 @@ Review. For the review itself, see [Review enrichment](../guide/review-enrichmen
 | Search and Filters | Included | Included | Included |
 | Recipe view: **Adjust** (scale, units) | Off | On | On |
 | Recipe view: swaps, nutrition | None | Only Confirmed substitutions | Only Confirmed substitutions |
-| Cooking Mode | Works, with the text as written | Works | Works |
+| Cooking mode | Works, with the text as written | Works | Works |
 | Week Plan | Can be planned | Can be planned | Can be planned |
 | Grocery List | Named under "Not on the list until they’re Ready:" | Named under "Not on the list until they’re Ready:" | Its lines are on the list |
 | Fridge matching | Never matched | Never matched | Matched by its Canonical Ingredients |

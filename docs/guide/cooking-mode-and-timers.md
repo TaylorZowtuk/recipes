@@ -1,4 +1,4 @@
-# Cooking Mode and timers
+# Cooking mode and timers
 
 Cooking mode shows a recipe full-screen, one step at a time, with the screen kept on. Timers count
 down the durations in the steps. Both work for Visitors and Editors, and both work offline.
@@ -21,6 +21,11 @@ down the durations in the steps. Both work for Visitors and Editors, and both wo
 | **Cook** | No step of the version shown has a Step tick. |
 | **Resume** | At least one step has a Step tick. |
 | *(no button)* | The recipe has no steps. |
+
+![A recipe's Steps tab with the Resume button, a ticked step and an unticked step marked](../images/guide/cooking-mode-resume.png){ width="320" }
+
+**Resume** (1) shows because steps 1 and 2 have a Step tick (2). Cooking mode opens at step 3, the first
+step with no tick (3).
 
 ![Cooking mode at step 3 of Sesame Noodles, with eight callouts](../images/guide/cooking-mode.png){ width="320" }
 

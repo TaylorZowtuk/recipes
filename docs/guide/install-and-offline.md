@@ -70,7 +70,7 @@ works.
 | --- | --- | --- |
 | Browse, search and filter the Collection | Yes | From the device's copy. |
 | Read a recipe | Yes, if it is on the device | Otherwise the recipe shows **Not available offline.** |
-| Adjust, swaps, Cooking Mode, timers, step ticks | Yes | |
+| Adjust, swaps, Cooking mode, timers, step ticks | Yes | |
 | Nutrition, units, Difficulty | Yes | |
 | Fridge | Yes | |
 | Week Plan (Editor) | Read only | This week and next week. Edits show **You’re offline. Plan the week once you’re back online.** |
@@ -176,7 +176,7 @@ When the Collection changed, the screen keeps the old version until the new one 
 | --- | --- | --- |
 | A new version of the app, same data format | It downloads in the background and starts the next time you open Plateful (after you close every Plateful window or tab). | Close Plateful and open it again to get it sooner. |
 | A new data format | Plateful sends the Queued Changes it can, deletes its copy of the data, and reloads into the new version. Then it copies the data again. | Nothing. |
-| A new data format while Cooking Mode is open | Plateful waits. It reloads after you close Cooking Mode. | Finish cooking. |
+| A new data format while Cooking mode is open | Plateful waits. It reloads after you close Cooking mode. | Finish cooking. |
 
 ## Troubleshooting
 

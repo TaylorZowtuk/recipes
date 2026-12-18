@@ -245,6 +245,10 @@ turns the entry into the recipe, and it leaves the list.
 
 ### Fetch messages
 
+A fetch message shows under the address field (1):
+
+![The address field with a red fetch message under it, marked](../images/guide/add-a-recipe-error.png){ width="320" }
+
 | Message | Cause | What to do |
 | --- | --- | --- |
 | That isn’t a web address. Paste one that starts with https://. | The field is empty, or the text is not an http or https address | Paste the full address |

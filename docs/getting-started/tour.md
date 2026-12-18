@@ -68,7 +68,7 @@ For every part of a Card, see [Card anatomy](../guide/collection.md#card-anatomy
 | --- | --- | --- |
 | 1 | Difficulty | How hard the recipe is to prep, cook and clean up. |
 | 2 | **Adjust** | Opens the Adjust sheet: scale and units. |
-| 3 | **Cook** | Opens Cooking Mode: one step at a time, full screen. |
+| 3 | **Cook** | Opens Cooking mode: one step at a time, full screen. |
 | 4 | **Ingredients**, **Steps**, **About** | The three tabs of the recipe. **Ingredients** opens first. |
 
 The **Ingredients** tab lists the ingredients, in groups if the recipe has Components (here **For the sauce**,
@@ -84,7 +84,7 @@ The **Ingredients** tab lists the ingredients, in groups if the recipe has Compo
 
     ![The Steps tab with five numbered steps and a timer button](../images/getting-started/tour-steps.png){ width="320" }
 
-For timers and step ticks, see [Cooking Mode and timers](../guide/cooking-mode-and-timers.md).
+For timers and step ticks, see [Cooking mode and timers](../guide/cooking-mode-and-timers.md).
 
 ## 6. Look at About
 

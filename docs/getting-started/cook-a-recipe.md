@@ -102,7 +102,7 @@ again. Your Adjust choices stay until you leave the recipe.
 | You used | To | Read more |
 | --- | --- | --- |
 | The Adjust sheet | Double the recipe and show it in metric | [Adjust a recipe](../guide/adjust.md) |
-| Cooking mode | Cook one step at a time with the screen on | [Cooking Mode and timers](../guide/cooking-mode-and-timers.md) |
+| Cooking mode | Cook one step at a time with the screen on | [Cooking mode and timers](../guide/cooking-mode-and-timers.md) |
 | A Timer | Know when to check and when to stop | [Timers](../guide/cooking-mode-and-timers.md#timers) |
 | Step ticks | Keep your place | [Read a recipe](../guide/recipe-view.md#step-ticks) |
 

@@ -218,5 +218,5 @@ A link can set the starting scale or Batch Size. A Week Plan day's links do this
 ## Related
 
 - [Amounts, scaling and units](../concepts/amounts-scaling-and-units.md): how each amount is computed.
-- [Cooking Mode and timers](cooking-mode-and-timers.md)
+- [Cooking mode and timers](cooking-mode-and-timers.md)
 - [Cook a recipe](../getting-started/cook-a-recipe.md): a tutorial.

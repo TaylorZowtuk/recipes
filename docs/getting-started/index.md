@@ -9,7 +9,7 @@ of it works offline.
 | Task | Where | Read |
 | --- | --- | --- |
 | Find a recipe by title, Tag, Difficulty or time | **Recipes** tab | [Browse the Collection](../guide/collection.md) |
-| Read a recipe, change its scale or units, cook step by step | A recipe | [Read a recipe](../guide/recipe-view.md), [Adjust a recipe](../guide/adjust.md), [Cooking Mode and timers](../guide/cooking-mode-and-timers.md) |
+| Read a recipe, change its scale or units, cook step by step | A recipe | [Read a recipe](../guide/recipe-view.md), [Adjust a recipe](../guide/adjust.md), [Cooking mode and timers](../guide/cooking-mode-and-timers.md) |
 | Plan the recipes for each day of a week | **Week** tab | [Week Plan](../guide/week-plan.md) |
 | Shop from the week's combined list | **Week** tab, then **Grocery List** | [Grocery List](../guide/grocery-list.md) |
 | Find what you can cook with what you have | **Fridge** tab | [Fridge](../guide/fridge.md) |
@@ -28,7 +28,7 @@ Plateful has two roles. You do not need an account to read the Collection.
 | What you can do | Visitor | Editor |
 | --- | --- | --- |
 | Browse, search and filter the Collection | Yes | Yes |
-| Read a recipe, use Adjust, swaps, step ticks, Cooking Mode and timers | Yes (on this device only) | Yes (on this device only) |
+| Read a recipe, use Adjust, swaps, step ticks, Cooking mode and timers | Yes (on this device only) | Yes (on this device only) |
 | Use the Fridge | Yes (on this device only) | Yes (on this device only) |
 | See the Favorite Sites and the Kitchen settings | Yes | Yes |
 | Week Plan and Grocery List | A [Demo](../guide/roles-and-sign-in.md#the-demo-for-visitors) only: changes are never saved | The household's own, shared with the other Editors |
