@@ -8,6 +8,9 @@ are, so MkDocs still checks them. Links in code (fenced, indented or inline) are
 links, so they stay as they are too.
 """
 
+# MkDocs loads a hook by its path, not as part of a package.
+# ruff: noqa: INP001
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from mkdocs.config.defaults import MkDocsConfig
     from mkdocs.structure.pages import Page
 
@@ -27,8 +32,9 @@ log = logging.getLogger("mkdocs.plugins.repo_links")
 LINK = re.compile(r"(\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 FENCE = re.compile(r"^\s*(```|~~~)")
 CODE_SPAN = re.compile(r"(`+).+?\1")
-# A line that opens a container whose content is indented: an admonition or a list item.
-OPENER = re.compile(r"^(\s*)(?:(?:!!!|\?\?\?\+?)\s|(?:[-*+]|\d+\.)\s+)")
+# A line that opens a container whose content is indented 4 more than the line: an admonition, a
+# content tab or a list item (Python-Markdown indents a list item's content 4, whatever the marker).
+OPENER = re.compile(r"^\s*(?:(?:!!!|\?\?\?\+?|===[+!]?)\s|(?:[-*+]|\d+\.)\s+)")
 
 
 def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: Any) -> str:  # noqa: ANN401
@@ -50,16 +56,15 @@ def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: Any) 
         url = f"{GITHUB}/{kind}/main/{resolved.relative_to(repo).as_posix()}{hash_}{fragment}"
         return f"{match[1]}{url}{match[3]}"
 
-    def outside_code_spans(line: str) -> str:
-        parts, end = [], 0
-        for span in CODE_SPAN.finditer(line):
-            parts += [LINK.sub(rewrite, line[end : span.start()]), span[0]]
-            end = span.end()
-        return "".join([*parts, LINK.sub(rewrite, line[end:])])
+    return outside_code(markdown, lambda text: LINK.sub(rewrite, text))
 
+
+def outside_code(markdown: str, sub: Callable[[str], str]) -> str:
+    """Applies `sub` to the markdown's text outside fenced, indented and inline code."""
     # `content` is the indent of the current container's text; a block indented 4 more after a
     # blank line is indented code.
-    lines, fenced, content, code, blank = [], None, 0, None, True
+    lines: list[str] = []
+    fenced, content, code, blank = None, 0, None, True
     for line in markdown.splitlines(keepends=True):
         indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(" "))
         if not line.strip():
@@ -79,10 +84,18 @@ def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: Any) 
             code = None
             if blank and indent < content:
                 content = indent
-            if opener := OPENER.match(line.expandtabs(4)):
-                admonition = line.lstrip().startswith(("!!!", "???"))
-                content = indent + 4 if admonition else len(opener[0])
-            line = outside_code_spans(line)  # noqa: PLW2901
+            if OPENER.match(line):
+                content = indent + 4
+            line = outside_code_spans(line, sub)  # noqa: PLW2901
         blank = False
         lines.append(line)
     return "".join(lines)
+
+
+def outside_code_spans(line: str, sub: Callable[[str], str]) -> str:
+    parts: list[str] = []
+    end = 0
+    for span in CODE_SPAN.finditer(line):
+        parts += [sub(line[end : span.start()]), span[0]]
+        end = span.end()
+    return "".join([*parts, sub(line[end:])])

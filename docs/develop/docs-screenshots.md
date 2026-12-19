@@ -125,7 +125,7 @@ It returns the path of the PNG.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `fullPage` | `boolean` | `false` | The whole page. For the shot, the viewport becomes as tall as the page, so the tab bar stays at the bottom. |
-| `element` | `Locator` | none | Only this element and `padding` around it, for example an open sheet. The script scrolls it into view first. If the element is still cut off or under the tab bar, the viewport becomes as tall as the page, as for `fullPage`. |
+| `element` | `Locator` | none | Only this element and `padding` around it, for example an open sheet. The script scrolls it into view first. If the element is still cut off or under the tab bar, the viewport becomes as tall as the page, as for `fullPage`, and the tab bar is hidden for the shot. |
 | `padding` | `number` | `16` | The space around `element`, in CSS pixels. |
 
 The kinds of shot:
