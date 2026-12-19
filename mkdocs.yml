@@ -9,6 +9,9 @@ edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
 
+extra_css:
+  - stylesheets/extra.css
+
 theme:
   name: material
   icon:
@@ -17,14 +20,14 @@ theme:
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: deep orange
-      accent: deep orange
+      accent: custom
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: deep orange
-      accent: deep orange
+      accent: custom
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode

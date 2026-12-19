@@ -1,0 +1,14 @@
+/* The site's accent is the app's accent green (frontend/src/index.css, --accent). */
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: #2e5e45;
+  --md-accent-fg-color--transparent: rgba(46, 94, 69, 0.1);
+  --md-accent-bg-color: #ffffff;
+  --md-accent-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+[data-md-color-scheme="slate"][data-md-color-accent="custom"] {
+  --md-accent-fg-color: #8cc5a2;
+  --md-accent-fg-color--transparent: rgba(140, 197, 162, 0.1);
+  --md-accent-bg-color: #0f1a14;
+  --md-accent-bg-color--light: rgba(15, 26, 20, 0.7);
+}
