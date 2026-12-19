@@ -41,8 +41,13 @@ fallback = [
     "playwright==1.63.0",
 ]
 
+# The docs site's builder (mkdocs.yml, `make docs`), kept out of the Lambda zip.
+docs = [
+    "mkdocs-material>=9.8.3",
+]
+
 [tool.uv]
-default-groups = ["dev", "enrich", "fallback"]
+default-groups = ["dev", "enrich", "fallback", "docs"]
 
 [tool.ruff]
 line-length = 100

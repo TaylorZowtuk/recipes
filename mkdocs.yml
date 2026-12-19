@@ -1,0 +1,152 @@
+# The docs site: `make docs` builds it strictly into site/, `make docs-serve` serves it with live reload.
+# Pages live in docs/. Relative links out of docs/ (to code, CONTEXT.md, AGENTS.md) become GitHub links
+# (docs/hooks/repo_links.py), so they work both on GitHub and on the site.
+site_name: Plateful
+site_description: A household's recipe collection, week plan and grocery list, as an offline-capable PWA.
+repo_url: https://github.com/TaylorZowtuk/recipes
+repo_name: TaylorZowtuk/recipes
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+
+extra_css:
+  - stylesheets/extra.css
+
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - toc.follow
+
+hooks:
+  - docs/hooks/repo_links.py
+
+# The hook is code, not a page.
+exclude_docs: |
+  hooks/
+
+# The ADRs and the agents' docs are built and linkable, but not in the navigation.
+not_in_nav: |
+  /adr/
+  /agents/
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.keys
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.snippets:
+      # Paths are relative to the repo root, wherever mkdocs runs from: `--8<-- "CONTEXT.md"`.
+      base_path: !relative $config_dir
+      check_paths: true
+
+# mkdocs serve also rebuilds when the glossary, which reference/glossary.md includes, changes.
+watch:
+  - CONTEXT.md
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started/index.md
+      - A first look as a Visitor: getting-started/tour.md
+      - Add a recipe and check it: getting-started/add-and-validate-a-recipe.md
+      - Cook a recipe: getting-started/cook-a-recipe.md
+      - Plan a week and shop for it: getting-started/plan-and-shop.md
+  - User guide:
+      - Roles and sign-in: guide/roles-and-sign-in.md
+      - Install and use offline: guide/install-and-offline.md
+      - Browse the Collection: guide/collection.md
+      - Read a recipe: guide/recipe-view.md
+      - Adjust a recipe: guide/adjust.md
+      - Cooking mode and timers: guide/cooking-mode-and-timers.md
+      - Add a recipe: guide/add-a-recipe.md
+      - Favorite Sites: guide/favorite-sites.md
+      - Review enrichment: guide/review-enrichment.md
+      - Edit a recipe: guide/edit-a-recipe.md
+      - Our Version: guide/our-version.md
+      - Week Plan: guide/week-plan.md
+      - Grocery List: guide/grocery-list.md
+      - Fridge: guide/fridge.md
+      - Kitchen settings: guide/kitchen-settings.md
+  - Concepts:
+      - Recipe lifecycle: concepts/recipe-lifecycle.md
+      - Facts and how changes propagate: concepts/facts-and-propagation.md
+      - Our Version and the Original: concepts/our-version-and-original.md
+      - Amounts, scaling and units: concepts/amounts-scaling-and-units.md
+      - Difficulty: concepts/difficulty.md
+      - Grocery aggregation: concepts/grocery-aggregation.md
+      - Fridge matching: concepts/fridge-matching.md
+      - Offline and sync: concepts/offline-and-sync.md
+  - Operate:
+      - operate/index.md
+      - Architecture: operate/architecture.md
+      - First-time setup: operate/first-time-setup.md
+      - Deploys and environments: operate/deploys-and-environments.md
+      - Cost guard and kill switch: operate/cost-guard-and-kill-switch.md
+      - Backups and restore: operate/backups-and-restore.md
+      - Enrichment and the Fallback Chain: operate/enrich-and-fallback.md
+      - Bulk import: operate/bulk-import.md
+      - Access: operate/access.md
+      - Troubleshooting: operate/troubleshooting.md
+  - Reference:
+      - Make targets: reference/make-targets.md
+      - CLI: reference/cli.md
+      - API: reference/api.md
+      - Configuration: reference/configuration.md
+      - Data model: reference/data-model.md
+      - Glossary: reference/glossary.md
+      - Decisions: reference/decisions.md
+  - Develop:
+      - develop/index.md
+      - Repo layout: develop/repo-layout.md
+      - Backend: develop/backend.md
+      - Frontend: develop/frontend.md
+      - Infrastructure code: develop/infrastructure-code.md
+      - Testing: develop/testing.md
+      - Contributing: develop/contributing.md
+      - Writing docs: develop/writing-docs.md
+      - Docs screenshots: develop/docs-screenshots.md
