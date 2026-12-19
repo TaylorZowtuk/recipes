@@ -336,7 +336,8 @@ A failure maps to a Queued Ingest reason:
 
 A `waiting` Queued Ingest is for the [Fallback Chain](../operate/enrich-and-fallback.md). A `needs_page` one
 waits for an Editor to paste the page. The extractor recorded on the Original tells how it was captured:
-`recipe-scrapers`, `pasted-page`, `playwright+recipe-scrapers` or `llm`.
+`recipe-scrapers`, `pasted-page`, `playwright+recipe-scrapers` or `llm`. A spreadsheet entry's Original
+has `spreadsheet` ([`sheet.py`](../../backend/src/recipes/sheet.py)).
 
 ### The Source Guard
 

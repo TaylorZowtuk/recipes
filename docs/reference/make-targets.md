@@ -35,7 +35,7 @@ On the host, targets run one at a time (`.NOTPARALLEL`), because they share the 
 
 | Target | Variables | What it does | When to use it |
 | --- | --- | --- | --- |
-| `make check` | | Runs `py-lint`, `py-types`, `py-test`, `ts-lint`, `ts-types`, `ts-test`, `tf`, `tf-test`, `links`, `api-drift`, `sh-lint`, `sh-test` and `workflows` in parallel. Must stay under 60 s warm | Before every push. CI runs it. Each part: [Testing](../develop/testing.md#make-check) |
+| `make check` | | Runs the docs site's strict build (what `make docs` runs), `py-lint`, `py-types`, `py-test`, `ts-lint`, `ts-types`, `ts-test`, `tf`, `tf-test`, `links`, `api-drift`, `sh-lint`, `sh-test` and `workflows` in parallel. Must stay under 60 s warm | Before every push. CI runs it. Each part: [Testing](../develop/testing.md#make-check) |
 | `make fix` | | `ruff check --fix` and `ruff format` (backend), `biome check --write` (frontend), `terraform fmt -recursive infra` | Before you commit |
 | `make e2e` | `E2E_BASE_URL`, `E2E_SHARD` (`<current>/<total>`), `CI` | Playwright. Without `E2E_BASE_URL`: builds the PWA, serves it with `vite preview` and FastAPI on moto, and runs every spec in six projects. With it: only `@deployed` tests on `iphone-light` and `desktop-dark` against that URL. Takes no other arguments | CI runs it. Locally, run one spec in `make shell` instead. See [Testing](../develop/testing.md#end-to-end-tests) |
 | `make screenshots` | `BASE` (`origin/main`) | `scripts/screenshots.sh`: shoots every page in `frontend/screenshots/pages.spec.ts` from the working tree (after) and from `BASE` in a temporary worktree (before), into `.screenshots/` | For a PR that changes UI |

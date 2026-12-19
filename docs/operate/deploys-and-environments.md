@@ -191,10 +191,13 @@ role does not have yet.
     admin credentials, which break the rule that nothing local holds prod credentials. Prefer a fix
     on `main` and a normal run.
 
-1. Export temporary credentials and the state bucket in your shell:
+1. Put temporary credentials and the state bucket in your shell. `read -rs` keeps each key out of
+   your shell history; paste the value, then press ++enter++:
 
     ```sh
-    export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… AWS_SESSION_TOKEN=…
+    read -rs AWS_ACCESS_KEY_ID && export AWS_ACCESS_KEY_ID
+    read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY
+    read -rs AWS_SESSION_TOKEN && export AWS_SESSION_TOKEN
     export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2
     export TF_STATE_BUCKET=plateful-tfstate-<account id>
     ```
@@ -205,26 +208,30 @@ role does not have yet.
     make build
     ```
 
-3. Open the Updating window if the schema changed (it does nothing otherwise):
+3. For prod only, take a pre-release snapshot. If it fails, stop:
 
     ```sh
-    make migrate STACK=staging
+    make backup-snapshot STACK=prod
     ```
 
-4. Deploy. Read the plan, then type `yes`:
+4. Open the Updating window if the schema changed (it does nothing otherwise):
 
     ```sh
-    make deploy STACK=staging
+    make migrate STACK=<stack>
     ```
 
-5. Close the window, then check the stack:
+5. Deploy. Read the plan, then type `yes`:
 
     ```sh
-    make migrate-end STACK=staging
+    make deploy STACK=<stack>
+    ```
+
+6. Close the window, then check the stack:
+
+    ```sh
+    make migrate-end STACK=<stack>
     make smoke URL=https://<distribution domain>
     ```
-
-For prod, take a pre-release snapshot first: `make backup-snapshot STACK=prod`.
 
 Only `make deploy`, `make migrate`, `make migrate-end`, `make kill-switch-test`,
 `make kill-switch-reset` and `make backup-snapshot` pass AWS credentials into the container. The
@@ -242,10 +249,12 @@ environments accept only `main`, and **Run workflow** builds the head of `main`.
 | Manual deploy of an older checkout | `make build` and `make deploy` from an older commit, with admin credentials | Only when CI is broken and prod is down | Breaks the "no local prod credentials" rule. The next push to `main` deploys `main` again. |
 
 !!! warning "A release that changed the schema cannot be rolled back by code alone"
-    If the bad release moved `META#schema` up, older code refuses it: `make migrate` fails with
-    `SchemaMismatch`, and an older API refuses to start. The upgrade chain only goes forward. To go
-    back, fix forward, or restore a Backup Snapshot taken before the release (the prod job's
-    pre-release snapshot). See [Backups and restore](backups-and-restore.md#restore).
+    If the bad release moved `META#schema` up, older code refuses the table: the revert's staging
+    `make migrate` fails with `SchemaMismatch`, and an older API refuses to start. The upgrade chain
+    only goes forward. Fix forward if you can. Otherwise put both tables back at the old schema from
+    Backup Snapshots, then merge the revert: see
+    [Undo a release that changed the schema](backups-and-restore.md#undo-a-release-that-changed-the-schema).
+    That procedure loses prod's changes since the release, and CI does not test it.
 
 Infrastructure changes roll back the same way: revert the Terraform change on `main`. A change to
 `infra/bootstrap` is applied by a human with the setup wizard (stage 3), not by CI.

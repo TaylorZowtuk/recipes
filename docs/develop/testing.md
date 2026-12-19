@@ -10,6 +10,7 @@ the dependencies and the NLTK tagger. CI runs the same command on every pull req
 
 | Target | Tool | What it checks |
 | --- | --- | --- |
+| The docs build (the same as `make docs`) | MkDocs, `build --strict` | The docs site builds with no warning: every page outside `adr/` and `agents/` is in the nav, and every link, anchor and image resolves |
 | `py-lint` | ruff | Every rule (`select = ["ALL"]`) and the formatter (`ruff format --check`) on `backend/` |
 | `py-types` | pyright | Strict type checking of `backend/` |
 | `py-test` | pytest, 4 xdist workers, `--dist loadgroup` | Every backend test |
@@ -36,6 +37,7 @@ When `make check` fails:
 | A ruff or Biome format error | `make fix` |
 | `API client is stale: run make api-client` | `make api-client`, then commit `schema.ts` |
 | `Not executable (git update-index --chmod=+x): …` | Run that command for the script |
+| A MkDocs warning (strict build) | Fix the page, link or nav entry it names. Run `make docs` to see the warning alone |
 | A broken link or anchor | Fix the link. Heading anchors are the heading in lower case, with spaces as hyphens |
 | A stale volume (imports that cannot be found in the container) | `make clean`, then `make setup` |
 

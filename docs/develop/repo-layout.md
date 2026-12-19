@@ -113,9 +113,9 @@ Every module is in [`backend/src/recipes/`](../../backend/src/recipes/). Who use
 | [`enrich.py`](../../backend/src/recipes/enrich.py) | CLI | The enrich CLI: `substitutes`, `packet`, `apply`, `stale` |
 | [`packet.py`](../../backend/src/recipes/packet.py) | CLI | The Work Packet, and the checks on a model's answer before anything is written. `ENRICHMENT_VERSION` |
 | [`substitutes.py`](../../backend/src/recipes/substitutes.py) | CLI | The Substitutes Packet and the checks on the substitutes file |
-| [`parse.py`](../../backend/src/recipes/parse.py) | CLI | The ingredient parser (ingredient-parser-nlp): one line into its parse fact. Not in the Lambda zip |
+| [`parse.py`](../../backend/src/recipes/parse.py) | CLI | The ingredient parser (ingredient-parser-nlp): one line into its parse fact. In the Lambda zip, but its dependency (the `enrich` group) is not, so only the CLI can run it |
 | [`fallback.py`](../../backend/src/recipes/fallback.py) | CLI | The Fallback Chain CLI: browser, then recipe-scrapers, then a model, for waiting Queued Ingests |
-| [`browser.py`](../../backend/src/recipes/browser.py) | CLI | The Fallback Chain's headless Chromium fetcher, under the same fetch policy. Not in the Lambda zip |
+| [`browser.py`](../../backend/src/recipes/browser.py) | CLI | The Fallback Chain's headless Chromium fetcher, under the same fetch policy. In the Lambda zip, but Playwright (the `fallback` group) is not, so only the CLI can run it |
 | [`bulk_import.py`](../../backend/src/recipes/bulk_import.py) | CLI | The bulk import CLI: a sources file's website and spreadsheet Sources |
 | [`sheet.py`](../../backend/src/recipes/sheet.py) | CLI | Reads the blends in a Google Sheet's CSV export, each a Ratio Recipe |
 | [`seed.py`](../../backend/src/recipes/seed.py) | Dev | The synthetic Collection for `make dev` and the e2e tests |
@@ -124,8 +124,9 @@ Every module is in [`backend/src/recipes/`](../../backend/src/recipes/). Who use
 | [`dev.py`](../../backend/src/recipes/dev.py) | Dev | The `/images/*` route that only the dev apps serve |
 | [`e2e_server.py`](../../backend/src/recipes/e2e_server.py) | Dev | Serves `recipes.local:app` on 127.0.0.1:8787 for Playwright |
 
-The Lambda zip holds only the runtime dependencies. `pyproject.toml`'s dependency groups keep the rest
-out: `dev` (tests and linters), `enrich` (the NLTK-based parser) and `fallback` (Playwright).
+The Lambda zip holds every module in `src/recipes/`, but only the runtime dependencies.
+`pyproject.toml`'s dependency groups keep the rest out: `dev` (tests and linters), `enrich` (the NLTK-based
+parser), `fallback` (Playwright) and `docs` (MkDocs, for the docs site).
 
 ## Frontend modules
 

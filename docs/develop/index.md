@@ -88,7 +88,7 @@ The fake stack under `make dev`:
 | Command | When | What it does |
 | --- | --- | --- |
 | `make fix` | Before you commit | Formats and applies safe lint fixes: ruff (backend), biome (frontend), `terraform fmt` (infra) |
-| `make check` | Before you push, and after `make fix` | Runs every lint, type check, unit test, Terraform check, link check and the API-client drift check in parallel. It must stay under 60 s warm. See [Testing](testing.md) |
+| `make check` | Before you push, and after `make fix` | Runs the docs site's strict build and every lint, type check, unit test, Terraform check, link check and the API-client drift check in parallel. It must stay under 60 s warm. See [Testing](testing.md) |
 
 ### Run one test
 
