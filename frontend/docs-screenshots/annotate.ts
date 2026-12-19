@@ -19,7 +19,11 @@ export type Callout = {
 export type ShotOptions = {
   /** The whole page, not only the viewport: the viewport grows to the page's height for the shot. */
   fullPage?: boolean;
-  /** Only this element and `padding` CSS pixels around it, scrolled into view. */
+  /**
+   * Only this element and `padding` CSS pixels around it, scrolled into view. If the viewport
+   * can't show all of it, clear of the tab bar, the viewport grows to the page's height, as for
+   * `fullPage`.
+   */
   element?: Locator;
   /** Around `element`, in CSS pixels. Default 16. */
   padding?: number;
@@ -48,18 +52,26 @@ export async function shot(
   await settle(page);
 
   // A full-page shot makes the viewport as tall as the page, so the tab bar and other fixed parts
-  // stay where they belong (WebKit's own fullPage paints them mid-page), then puts it back.
+  // stay where they belong (WebKit's own fullPage paints them mid-page), then puts it back. So does
+  // an element shot whose element, scrolled into view, is still cut off by the viewport's edge or
+  // hidden under the tab bar.
   const viewport = page.viewportSize();
-  if (options.fullPage && !options.element && viewport) {
+  const grow = async () => {
+    if (!viewport) return;
     await page.evaluate(() => window.scrollTo(0, 0));
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.setViewportSize({ width: viewport.width, height });
     await settle(page);
-  }
+  };
+  if (options.fullPage && !options.element) await grow();
   try {
     let clip: Box | undefined;
     if (options.element) {
       await options.element.scrollIntoViewIfNeeded();
+      if (await hidden(options.element)) {
+        await grow();
+        await options.element.scrollIntoViewIfNeeded();
+      }
       clip = await clipAround(page, options.element, options.padding ?? 16);
     }
     const frame = clip ?? (await frameOf(page));
@@ -93,6 +105,18 @@ export async function settle(page: Page): Promise<void> {
   await page.evaluate(() =>
     Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
   );
+}
+
+/** Whether the element's top or bottom edge is out of the viewport or under another element. */
+async function hidden(element: Locator): Promise<boolean> {
+  return element.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const seen = (y: number) => {
+      const hit = document.elementFromPoint(box.left + box.width / 2, y);
+      return hit !== null && el.contains(hit);
+    };
+    return !seen(box.top + 1) || !seen(box.bottom - 1);
+  });
 }
 
 async function clipAround(page: Page, element: Locator, padding: number): Promise<Box> {

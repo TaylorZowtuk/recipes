@@ -6,11 +6,11 @@ draws numbered callouts on the elements that the text refers to, and saves each 
 
 ![The Collection with three callouts](../images/example/collection.png){ width="320" }
 
-| Callout | Element |
-| --- | --- |
-| 1 | The search field |
-| 2 | A Tag chip |
-| 3 | A Card |
+| # | Control | What it does |
+| --- | --- | --- |
+| 1 | Search field | Finds recipes by title. |
+| 2 | Tag chip | Shows only the recipes with that Tag. |
+| 3 | Card | Opens the recipe. |
 
 ## The parts
 
@@ -19,8 +19,16 @@ draws numbered callouts on the elements that the text refers to, and saves each 
 | [`frontend/docs-screenshots/annotate.ts`](../../frontend/docs-screenshots/annotate.ts) | `shot()`: draws the callouts, saves the PNG, removes the callouts. `settle()`: waits for fonts, images and animations. |
 | [`frontend/docs-screenshots/fixtures.ts`](../../frontend/docs-screenshots/fixtures.ts) | `test` and `expect` for docs screenshots, `signInAsEditor()` and `NOW`, the frozen clock's date. |
 | [`frontend/docs-screenshots/playwright.config.ts`](../../frontend/docs-screenshots/playwright.config.ts) | The `phone` and `desktop` projects and the local build that the shots run against. |
-| `frontend/docs-screenshots/<section>.spec.ts` | One spec file for each docs section. Each test makes one or more images. |
+| [`frontend/docs-screenshots/reading.spec.ts`](../../frontend/docs-screenshots/reading.spec.ts) | The Getting started overview and tour; the guide's pages on roles and sign-in, install and offline use, the Collection and Kitchen settings. |
+| [`frontend/docs-screenshots/recipe.spec.ts`](../../frontend/docs-screenshots/recipe.spec.ts) | Read, Adjust and cook a recipe, Cooking Mode and timers; the concept pages on amounts and Difficulty. |
+| [`frontend/docs-screenshots/adding.spec.ts`](../../frontend/docs-screenshots/adding.spec.ts) | The Getting started tutorial on adding a recipe; Add a recipe, Favorite Sites and the recipe lifecycle. |
+| [`frontend/docs-screenshots/review.spec.ts`](../../frontend/docs-screenshots/review.spec.ts) | Review enrichment, Edit a recipe and Our Version; the concept pages on facts and Our Version. |
+| [`frontend/docs-screenshots/plan.spec.ts`](../../frontend/docs-screenshots/plan.spec.ts) | The Week Plan, the Grocery List and the Fridge, in Getting started, the guide and the concept pages. |
 | [`frontend/docs-screenshots/example.spec.ts`](../../frontend/docs-screenshots/example.spec.ts) | The examples on this page. |
+
+There is one spec file for each area of the app, not for each docs section. A spec file holds the
+images of every page about its area, in Getting started, the user guide and the concepts. Each test
+makes one or more images.
 
 The shots run against the same local build as `make e2e`: FastAPI on a fake DynamoDB (moto) that holds
 the synthetic Collection, and the Vite preview of the PWA.
@@ -34,15 +42,16 @@ the synthetic Collection, and the Vite preview of the PWA.
 - Give each image a name of the form `<section>/<page>-<what>`, for example
   `guide/recipe-view-header`. The file is `docs/images/<section>/<page>-<what>.png`.
 - Use the image's name as the test's title. Then `SHOTS=<name>` finds it.
-- Put your tests in the spec file of your section only.
+- Put your tests in the spec file of the app area that the image shows.
 - Keep each image below 300 KB. Prefer a viewport shot or an element shot to a full-page shot.
 - Use the light scheme. Use the dark scheme only when the text is about the dark scheme.
 - Commit the PNGs with the page that uses them.
 
 ## Add an annotated screenshot
 
-1. Open the spec file of your section, for example `frontend/docs-screenshots/guide.spec.ts`. If it
-   does not exist, make it.
+1. Open the spec file of the app area that the image shows, for example
+   `frontend/docs-screenshots/recipe.spec.ts` for a recipe page. If no spec file is about that area,
+   make one.
 2. Import `shot` from `./annotate`, and `test`, `expect` (and `signInAsEditor` if necessary) from
    `./fixtures`. Do not import `test` from `@playwright/test`: the fixtures freeze the clock, stub
    Google's script and fail the test on a page error.
@@ -50,10 +59,11 @@ the synthetic Collection, and the Vite preview of the PWA.
    there. `shot()` waits for fonts, images and animations, but it cannot know when the data is there.
 4. Do the clicks that open the state you need, for example a sheet.
 5. Call `shot()` with the image name and one callout for each element that the text refers to.
-6. Run the section: `make docs-screenshots SHOTS=guide/recipe-view`.
+6. Run the page's shots: `make docs-screenshots SHOTS=guide/recipe-view`.
 7. Open the PNG and examine it. Make sure that each badge is visible, that no badge covers an
    important part, and that the page has no spinner.
-8. In the Markdown page, add the image, then a table or a list that refers to the callouts.
+8. In the Markdown page, add the image, then refer to the callouts as
+   [Writing docs](writing-docs.md#screenshots) says.
 
 ### Example
 
@@ -115,7 +125,7 @@ It returns the path of the PNG.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `fullPage` | `boolean` | `false` | The whole page. For the shot, the viewport becomes as tall as the page, so the tab bar stays at the bottom. |
-| `element` | `Locator` | none | Only this element and `padding` around it, for example an open sheet. The script scrolls it into view first. |
+| `element` | `Locator` | none | Only this element and `padding` around it, for example an open sheet. The script scrolls it into view first. If the element is still cut off or under the tab bar, the viewport becomes as tall as the page, as for `fullPage`. |
 | `padding` | `number` | `16` | The space around `element`, in CSS pixels. |
 
 The kinds of shot:
@@ -131,8 +141,9 @@ The callouts are drawn above an open sheet, so you can call out the elements of 
 
 ## Refer to callouts in the text
 
-Use the callout number in brackets after the name of the element. Give a table or a numbered list
-under the image.
+The rules are in [Writing docs](writing-docs.md#screenshots): put the callout number in parentheses
+after the name of the element, and give a callout table after an image that has three or more
+callouts. For one or two callouts, the steps or the text can refer to them:
 
 ```markdown
 ![The Adjust sheet](../images/guide/adjust-sheet.png){ width="320" }
@@ -150,11 +161,10 @@ under the image.
 | --- | --- | --- |
 | `phone` | iPhone 15 viewport in WebKit, 2× pixels, light scheme | Every test that has no `@desktop` tag. |
 | `desktop` | Desktop Chrome (1280 × 720) in Chromium, light scheme | Only tests tagged `@desktop`. |
-| `phone-writes`, `desktop-writes` | The same two devices | The tests in `adding.spec.ts`, after all the others. |
 
-All specs share one API. A spec that saves a recipe changes the Collection that every later shot shows.
-So the specs that save (only `adding.spec.ts` now) run last, in their own projects. If your spec must save,
-add it to `WRITES` in the config. Otherwise, stub every write with `page.route`.
+All specs share one API, and the specs run at the same time. So no test writes to the API: stub every
+write with `page.route` (see [Shape data without changing it](#shape-data-without-changing-it)).
+Then every shot shows the seeded Collection only.
 
 Each test runs on one project only, so each image is made once. To use the desktop, add the tag:
 
@@ -235,8 +245,8 @@ Each Source can be ingested once per run. Use a new slug for each test.
 
 ### Shape data without changing it
 
-All the tests in one run share one API, and spec files run at the same time. So do not change the seeded
-recipes that other sections show. Instead:
+All the tests in one run share one API, and spec files run at the same time. So never write to the
+API. Instead:
 
 - Answer a request with `page.route()`, as
   [`frontend/screenshots/pages.spec.ts`](../../frontend/screenshots/pages.spec.ts) does. Its
@@ -244,7 +254,11 @@ recipes that other sections show. Instead:
   marks Pantry Staples in the Collection that the page loads.
 - Put state in `localStorage` before the page opens with `page.addInitScript()`, for example the Fridge
   (`plateful.fridge`) or Queued Changes (`plateful.queue`).
-- If a test must write, write to a recipe that it added itself from the fake web.
+- To show the result of a write, answer the write with `page.route()` and change what the page
+  reads next. In
+  [`adding.spec.ts`](../../frontend/docs-screenshots/adding.spec.ts), `fakeSave` answers a save and
+  adds the new recipe's card to the Collection, and `onlyMyQueue` answers a refused ingest as a
+  Queued Ingest.
 
 ## Troubleshooting
 

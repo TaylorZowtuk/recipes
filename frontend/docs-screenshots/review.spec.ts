@@ -303,16 +303,19 @@ test("guide/edit-a-recipe-form", async ({ page }) => {
   const form = page.getByRole("form", { name: "Edit recipe" });
   await expect(form.getByText("1 photo")).toBeVisible();
   await page.getByLabel("Tags").fill("side, weeknight");
+  // The image is of the fields above Our Version, which has its own images: hide it, so the
+  // fieldset ends at Tags and fits in the viewport, clear of the tab bar.
+  await page.addStyleTag({ content: ".our-version-field { display: none }" });
   await shot(
     page,
     "guide/edit-a-recipe-form",
     [
       { target: form.locator(".photo-options"), label: 1 },
       { target: form.getByRole("slider", { name: "Focal Point" }), label: 2 },
-      { target: form.locator(".difficulty-field"), label: 3 },
+      { target: form.locator(".difficulty-field"), label: 3, corner: "top-right" },
       { target: page.getByLabel("Tags"), label: 4 },
     ],
-    { element: form.locator(".review-fields > .photo-picker, .review-fields").first() },
+    { element: form.locator(".review-fields") },
   );
 });
 

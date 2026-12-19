@@ -7,7 +7,7 @@ SHELL := bash
 
 .PHONY: help setup check fix e2e screenshots api-client lambda build deploy smoke kill-switch-test \
 	kill-switch-reset backup-snapshot migrate migrate-end dev docs docs-serve docs-screenshots browser browser-run browser-stop shell enrich fallback backup \
-	bulk-import clean prune gitleaks aws deps nltk-data dev-api dev-web py-lint py-types py-test ts-lint ts-types ts-test tf \
+	bulk-import clean prune gitleaks aws deps nltk-data dev-api dev-web docs-build py-lint py-types py-test ts-lint ts-types ts-test tf \
 	tf-test links api-drift sh-lint sh-test workflows
 
 ifeq ($(filter 4.% 5.%,$(MAKE_VERSION)),)
@@ -183,7 +183,7 @@ nltk-data: deps
 			"$(NLTK_TAGGER)", download_dir=os.environ["NLTK_DATA"], quiet=True))')
 
 check: deps nltk-data
-	@$(MAKE) --no-print-directory -j -O docs py-lint py-types py-test ts-lint ts-types ts-test tf tf-test links \
+	@$(MAKE) --no-print-directory -j -O docs-build py-lint py-types py-test ts-lint ts-types ts-test tf tf-test links \
 		api-drift sh-lint sh-test workflows
 	@echo "make check: all passed"
 
@@ -242,7 +242,9 @@ dev-web:
 	cd frontend && pnpm install --frozen-lockfile --silent && pnpm exec vite --host 0.0.0.0 --port 5173 --strictPort
 
 # The docs site, from the backend's venv (its docs group). mkdocs.yml's paths are relative to itself.
-docs: deps
+# check runs docs-build alongside the other checks, after its own deps.
+docs: deps docs-build
+docs-build:
 	cd backend && NO_MKDOCS_2_WARNING=1 uv run --locked mkdocs build --strict -f ../mkdocs.yml
 docs-serve: deps
 	cd backend && NO_MKDOCS_2_WARNING=1 uv run --locked mkdocs serve -f ../mkdocs.yml -a 0.0.0.0:8000
