@@ -112,17 +112,25 @@ The reset puts the API's reserved concurrency back to the stack's `api_reserved_
 
 === "make target"
 
-    1. Export the stack's credentials and the state bucket:
+    !!! warning
+        This needs credentials that can change the stack's API function. For prod, that breaks the
+        rule that nothing local holds prod credentials. Reset prod with the workflow. Use this tab
+        for staging, or for prod only when CI is down.
+
+    1. Put the stack's credentials and the state bucket in your shell. `read -rs` keeps each key
+       out of your shell history; paste the value, then press ++enter++:
 
         ```sh
-        export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… AWS_SESSION_TOKEN=…
+        read -rs AWS_ACCESS_KEY_ID && export AWS_ACCESS_KEY_ID
+        read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY
+        read -rs AWS_SESSION_TOKEN && export AWS_SESSION_TOKEN
         export AWS_REGION=us-west-2 TF_STATE_BUCKET=plateful-tfstate-<account id>
         ```
 
     2. Run the reset:
 
         ```sh
-        make kill-switch-reset STACK=prod
+        make kill-switch-reset STACK=<stack>
         ```
 
     The script reads the function name and the configured value from Terraform outputs, puts the

@@ -97,7 +97,7 @@ Under `recipes.local` (plain `make dev`), the settings are fixed in
 
 ## Make variables
 
-Pass these on the command line: `make deploy STACK=prod`.
+Pass these on the command line: `make deploy STACK=<stack>`.
 
 | Variable | Used by | Default | Meaning |
 | --- | --- | --- | --- |

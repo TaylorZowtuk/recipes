@@ -219,7 +219,8 @@ There is no restore CLI. Pick the procedure that fits.
 | Do nothing; fix in the app | Edit the recipe or plan again in the app | A small mistake you can remember | Normal edit history |
 | Restore one recipe | Puts one recipe and its Card back from a snapshot | A recipe was damaged by an edit or a bad enrichment | Edits to that recipe since the snapshot are lost. Phones reload the Collection. |
 | Restore one Week Plan | Puts one week back | A week's plan or ticks were lost | Changes to that week since the snapshot are lost |
-| Restore the whole table | Loads every item from a snapshot | The table is lost or badly damaged; a bad release needs undoing across a schema change | Everything since the snapshot is lost |
+| Restore the whole table | Loads every item from a snapshot | The table is lost or badly damaged, and the deployed code stays | Everything since the snapshot is lost |
+| Undo a release that changed the schema | Puts prod's and staging's tables back at the old schema, then reverts the code | A bad release moved `META#schema` up, and you cannot fix forward | Everything on prod since the release's pre-release snapshot is lost |
 | Rebuild off AWS | Use the pulled snapshot and images to set up a new account | The AWS account is gone | A new account, new URLs, new secrets |
 
 ### Rules for every restore
@@ -232,16 +233,29 @@ wrong data.
    `version` (and its Card's `recipe_version`) and each restored Week Plan's `version` and
    `grocery_version` above the current value, and bump `META#collection`. See the
    [path-versioned reads ADR](../adr/2026-10-26-path-versioned-reads-cached-at-cloudfront.md).
-2. **Match the schema version.** If the snapshot header's `schema_version` is lower than the table's
-   `META#schema`, the items need the upgrade chain (`UPGRADES` in
-   [`migrate.py`](../../backend/src/recipes/migrate.py)) first. Never restore items newer than the
-   table's schema.
+2. **Match the schema version.** Restore one recipe or one Week Plan only from a snapshot whose
+   header `schema_version` equals the table's `META#schema`. A whole-table restore brings the
+   snapshot's `META#schema` with it: if that is lower than the deployed code's `SCHEMA_VERSION`
+   (in [`models.py`](../../backend/src/recipes/models.py)), the table needs the upgrade chain
+   (`UPGRADES` in [`migrate.py`](../../backend/src/recipes/migrate.py)) before the API can start.
+   Never restore items newer than the deployed code's schema.
 3. **Never restore `META#updating`.** A snapshot taken while the table was Updating has it. Leave it
    out, or delete it after the restore.
-4. **Prod writes need prod credentials.** Use AWS CloudShell in the console (no keys on your
-   machine), in `us-west-2`. Try the same procedure on staging first.
-5. **Take a pre-release snapshot first**, so you can undo the restore: `make backup-snapshot` with
-   the stack's credentials, or invoke the function from the console with `{"kind":"pre-release"}`.
+4. **Prod writes need prod credentials.** Use AWS CloudShell or the AWS console, in `us-west-2`, so
+   no keys are on your machine. Try the same procedure on staging first. Two steps have no
+   CloudShell way: `make deploy` for a lost table, and `make migrate` when the Deploy workflow
+   cannot run. They are the exception, and need the credentials that
+   [Deploy by hand](deploys-and-environments.md#deploy-by-hand) warns about.
+5. **Take a pre-release snapshot first**, so you can undo the restore. In CloudShell, invoke the
+   stack's function, then wait (up to 15 minutes) for a new key:
+
+    ```sh
+    aws lambda invoke --function-name plateful-<stack>-backup --invocation-type Event \
+      --cli-binary-format raw-in-base64-out --payload '{"kind":"pre-release"}' /dev/null
+    aws s3 ls s3://plateful-<stack>-backup-<account>/snapshots/pre-release/
+    ```
+
+    For staging, `make backup-snapshot STACK=staging` with staging's credentials does the same.
 
 ### Restore one recipe
 
@@ -326,28 +340,99 @@ The same as one recipe, with these differences:
 
 ### Restore the whole table
 
-This is a large, slow job. At 5 WCU, loading about 15 MB takes roughly 50 minutes. Plan it.
+Use this when the table is lost or badly damaged, and the code that is deployed now stays. To go
+back to older code across a schema change, use
+[Undo a release that changed the schema](#undo-a-release-that-changed-the-schema).
 
-1. Take a pre-release snapshot of the current table.
-2. Trip the kill switch for the stack (publish to `plateful-<stack>-kill-switch`), so the API does
-   not run during the restore. The app becomes read-only. This matters: an API that cold-starts on
-   an empty table writes a fresh `META#schema`, `META#collection` and settings over your restore.
+This is a large, slow job. At 5 WCU, loading about 15 MB takes roughly 50 minutes. Plan it. Do each
+step in CloudShell or the AWS console, unless the step says otherwise.
+
+1. If the table still exists, take a pre-release snapshot of it (rule 5).
+2. Trip the kill switch for the stack: in the console, open **SNS** → **Topics** →
+   `plateful-<stack>-kill-switch` → **Publish message**, and publish any message. Wait until the
+   function `plateful-<stack>-api` reserves 0 (**Configuration** → **Concurrency**). With 0
+   reserved, every API call fails, reads too. Phones keep what they have cached, and editors see
+   **Editing is paused.** If the API ran during the load, it would read a half-loaded table, and the load
+   could overwrite an edit it saved. Deploys keep the switch tripped.
 3. Read and note the current `collection_version`, every recipe's `version`, and every Week Plan's
-   `version` and `grocery_version`.
-4. Empty the table, or for a lost table, deploy the stack so Terraform makes it again.
+   `version` and `grocery_version`. For a lost table you cannot: see step 6.
+4. Empty the table. For a lost table, make it again:
+    - CI's deploy cannot do it: prod's job first takes a pre-release snapshot, and `make migrate`
+      reads the table. Both fail on a missing table.
+    - Run only `make build` and `make deploy STACK=<stack>` by hand, from the head of `main`. Do not
+      run `make migrate` or `make backup-snapshot`. Follow
+      [Deploy by hand](deploys-and-environments.md#deploy-by-hand) and its warning: this is one of
+      the two exceptions in rule 4.
+    - The apply makes an empty table, and keeps the kill switch tripped.
 5. Load every snapshot item except `META#updating`, at a pace inside the table's write capacity
    (for example with `aws dynamodb batch-write-item`, 25 items a call, with pauses).
-6. Set `META#collection`'s `collection_version` to `max(current, restored) + 1`. Set each recipe's
-   `version` and its Card's `recipe_version` above both the noted and the restored values. Do the
-   same for each Week Plan's `version` and `grocery_version`, so phones fetch them again.
-7. If the snapshot's schema is older than the deployed code, run the upgrade: `make migrate` and
-   `make migrate-end` for the stack, with its credentials.
-8. Reset the kill switch (`make kill-switch-reset STACK=<stack>` or the workflow).
+6. Set every version above the old values, so phones fetch the restored items again:
+    - If you noted them in step 3: set `META#collection`'s `collection_version` to
+      `max(current, restored) + 1`. Set each recipe's `version` and its Card's `recipe_version`
+      above both the noted and the restored values. Do the same for each Week Plan's `version` and
+      `grocery_version`.
+    - If you could not note them: add a large margin, for example 1000, to each of these restored
+      values. The lost table may have reached higher versions after the snapshot, and CloudFront
+      caches each versioned read for a year. A restored item that reuses one of those versions gets
+      the old cached response. Use a larger margin for an old snapshot.
+7. If the snapshot's `schema_version` is lower than the deployed code's `SCHEMA_VERSION`, upgrade
+   the table:
+    - Open GitHub → **Actions** → **Deploy** → **Run workflow** on `main`, and approve prod. Its
+      `make migrate` upgrades the table with the deploy role. Its smoke step fails while the kill
+      switch is tripped; that is expected.
+    - Only if the workflow cannot run: `make migrate STACK=<stack>`, then
+      `make migrate-end STACK=<stack>`, with the stack's credentials. This is the other exception
+      in rule 4.
+8. Reset the kill switch with the **Kill switch reset** workflow. See
+   [Reset the kill switch](cost-guard-and-kill-switch.md#reset-the-kill-switch).
 9. Run `make smoke URL=<stack URL>`. Open the app on a phone.
 
+### Undo a release that changed the schema
+
+Use this when a bad release moved `META#schema` up, and you want the code from before it back. A
+revert alone fails, for two reasons:
+
+- The revert's staging job runs `make migrate` with the older code on a table at the newer schema.
+  It fails with `SchemaMismatch`, so the release stops before prod.
+- On prod, the older API refuses to start on the newer table.
+
+So you put both tables back at the old schema first, then merge the revert.
+
 !!! warning
-    Steps 4 and 5 need write access to the table outside the API. For prod, that is admin access.
-    Do it in CloudShell, never with keys on a laptop.
+    This loses every change made on prod since the bad release's pre-release snapshot. If you can
+    fix forward instead, do that. Like the other restores, this procedure is not tested by CI.
+
+#### Before you start
+
+- The bad release's pre-release snapshot on prod: the newest key in
+  `snapshots/pre-release/` from before its prod deploy. Its header's `schema_version` must be the
+  old version.
+- A staging snapshot at the old schema. CI takes no pre-release snapshot on staging, so use the
+  last nightly from before the release reached staging. Check its header the same way.
+- A PR that reverts the release, with CI passing. Do not merge it yet.
+
+#### Steps
+
+1. Trip prod's kill switch (step 2 of [Restore the whole table](#restore-the-whole-table)). Keep
+   it tripped until step 7.
+2. Take a pre-release snapshot of prod as it is now (rule 5). It keeps the changes since the
+   release, in case you need one of them later.
+3. Restore prod's table from the bad release's pre-release snapshot, with steps 3 to 6 of
+   [Restore the whole table](#restore-the-whole-table). Do not do step 7: the table must stay at
+   the old schema.
+4. Do the same on staging, from its snapshot: trip staging's kill switch, then steps 3 to 6, and no
+   step 7.
+5. Reset staging's kill switch with the **Kill switch reset** workflow. The revert's staging job
+   needs a working API for its smoke checks, and its kill switch test refuses a tripped switch.
+   Until the revert deploys, a new staging API instance refuses to start on the old schema.
+6. Merge the revert PR. Staging's `make migrate` finds the old schema and does nothing. Wait for
+   staging's job to pass, then approve prod. Prod's `make migrate` also does nothing, and the
+   deploy keeps the kill switch tripped. Prod's smoke step then fails on the API checks; that is
+   expected.
+7. Reset prod's kill switch with the **Kill switch reset** workflow.
+8. Run `make smoke URL=<prod URL>`. Open the app on a phone.
+
+**Result:** both stacks run the code from before the bad release, on tables at its schema.
 
 ### Copy images back
 

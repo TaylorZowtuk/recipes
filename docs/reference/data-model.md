@@ -126,7 +126,7 @@ flowchart TD
 | Field | `WebsiteSource` | `SpreadsheetSource` |
 | --- | --- | --- |
 | `kind` | `"website"` | `"spreadsheet"` |
-| `url` | The URL as pasted (http or https, at most 2000 bytes) | The Google Sheets link |
+| `url` | The URL as pasted (http or https, at most 2000 characters) | The Google Sheets link |
 | `site_name` | The site's name, or its host | |
 | `sheet_id` | | The id in the link's `/d/<id>/` |
 | `entry_name` | | The blend's name in the sheet |
@@ -144,7 +144,7 @@ bad capture, delete the recipe and add the Source again (see the
 | `title` | string (at most 300) | |
 | `description` | string (at most 5000) or null | |
 | `author` | string or null | |
-| `extractor` | string | `recipe-scrapers`, `pasted-page`, `playwright+recipe-scrapers` or `llm` |
+| `extractor` | string | `recipe-scrapers`, `pasted-page`, `playwright+recipe-scrapers` or `llm` for a website Source; `spreadsheet` for a spreadsheet entry |
 | `ingredients` | `[{id, component, text}]` | Ingredient lines. `id` is stable (`i1`, `i2`, …); `component` names its Component, or null |
 | `steps` | `[{id, component, text}]` | Steps, ids `s1`, `s2`, … |
 | `yield` | `{text, servings, unit}` or null | As written, with servings when they could be read |

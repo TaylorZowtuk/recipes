@@ -76,6 +76,7 @@ phones never conflict.
 | Status | Body | Meaning |
 | --- | --- | --- |
 | 307 | | Not the current version: follow `Location` |
+| 401 | `{"detail": "Sign-in failed: try again"}` | `POST /api/session`: not a valid Google ID token for this stack |
 | 403 | `{"detail": "…"}` | Not an Editor, or a Service-Token-only action |
 | 403 | Not the API's JSON | The WAF blocked this IP (rate limit) |
 | 404 | `{"detail": "…"}` | No such recipe, entry, Queued Ingest or Canonical Ingredient, or the week has no plan |
@@ -191,7 +192,7 @@ Visitor. Signs out on this device: deletes the cookie. `204`.
 | | |
 | --- | --- |
 | Auth | Editor |
-| Body | `{url}`: `http` or `https`, at most 2000 bytes |
+| Body | `{url}`: `http` or `https`, at most 2000 characters |
 | Response 200 | `Ingested`: `{source: WebsiteSource, original: Original, candidate_photos: url[]}`. Nothing is stored |
 | Response 202 | `QueuedIngest`: the page could not be captured, so it was queued and its Source reserved |
 | Errors | 404 `That page isn't on the website` (404 or 410; nothing queued); 409 `Duplicate` (checked before any fetch); 422 not an http(s) URL with a host |
