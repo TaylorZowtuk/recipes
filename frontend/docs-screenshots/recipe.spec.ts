@@ -579,25 +579,6 @@ test("concepts/difficulty-suggested", async ({ page }) => {
   );
 });
 
-test("concepts/difficulty-review", async ({ page }) => {
-  await signInAsEditor(page);
-  await page.setViewportSize({ width: 393, height: 2000 });
-  await open(page, SOUP, "red lentils");
-  await tab(page, "About").click();
-  const about = panel(page, "About");
-  const section = about.locator("section").filter({ hasText: "Suggested Difficulty" });
-  await expect(section).toBeVisible();
-  await shot(
-    page,
-    "concepts/difficulty-review",
-    [
-      { target: section.locator(".review-item"), label: 1, corner: "top-right" },
-      { target: about.locator(".review-bar"), label: 2, corner: "top-right" },
-    ],
-    { element: about },
-  );
-});
-
 test("concepts/difficulty-filters", async ({ page }) => {
   await page.goto("/recipes");
   await expect(page.getByText(NOODLES_TITLE).first()).toBeVisible();
