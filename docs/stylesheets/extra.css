@@ -1,9 +1,23 @@
-/* The site's accent is the app's accent green (frontend/src/index.css, --accent). */
+/* The site uses the app's greens (frontend/src/index.css: --accent, --accent-text, --on-accent). */
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #2e5e45;
+  --md-primary-fg-color--light: #4a7d62;
+  --md-primary-fg-color--dark: #24513a;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
+  --md-typeset-a-color: #2e5e45;
+}
+
 [data-md-color-accent="custom"] {
-  --md-accent-fg-color: #2e5e45;
+  --md-accent-fg-color: #24513a;
   --md-accent-fg-color--transparent: rgba(46, 94, 69, 0.1);
   --md-accent-bg-color: #ffffff;
   --md-accent-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+/* Dark: the header keeps the deep green; links and the accent use the app's light greens. */
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-typeset-a-color: #9ed2b2;
 }
 
 [data-md-color-scheme="slate"][data-md-color-accent="custom"] {
