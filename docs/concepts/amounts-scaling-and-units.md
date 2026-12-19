@@ -144,7 +144,7 @@ When a scaled amount is in spoons or cups, the app picks the measure that a cook
 | --- | --- |
 | The amount is at least ¼ cup (low end at least ⅛ cup), or more than 1 cup | cup |
 | The amount is at least 1 tbsp, and not above 1 cup when cups are possible | tbsp |
-| Always | tsp |
+| The amount is not above 1 cup when cups are possible | tsp |
 
 The app tries the possible measures from largest to smallest. It uses the first one where the amount
 is a whole number or a kitchen fraction. If none fits exactly, it uses the largest possible measure

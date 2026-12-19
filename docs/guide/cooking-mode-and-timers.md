@@ -116,8 +116,10 @@ stateDiagram-v2
     Chimed --> Alarming: High end
     Counting --> Paused: Pause
     Chimed --> Paused: Pause
-    Paused --> Counting: Resume
-    Alarming --> Chimed: +1 (a minute from now)
+    Paused --> Counting: Resume (paused while Counting)
+    Paused --> Chimed: Resume (paused while Chimed)
+    Alarming --> Chimed: +1, range (a minute from now)
+    Alarming --> Counting: +1, single duration (a minute from now)
     Alarming --> [*]: Cancel
     Counting --> [*]: Cancel
     Chimed --> [*]: Cancel

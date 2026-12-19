@@ -288,14 +288,14 @@ A fetch message shows under the address field (1):
 
 Only the latest message shows. A new fetch hides the list's message, and the other way round.
 
-## Offline and paused
+## Offline and other Read-only modes
 
 Every write in **Add a recipe** needs Plateful. Nothing is queued for later.
 
 | State | What you see |
 | --- | --- |
 | Offline | The form is off: "You’re offline. Add a recipe once you’re back online." On the review: "You’re offline. Save the recipe once you’re back online." On Paste: "You’re offline. Paste the page once you’re back online." **Paste its page** and **Discard** are off. A list that loaded stays on screen. |
-| Paused (Plateful is updating, or its API stopped answering) | The same controls are off, with "Editing is paused." |
+| Updating, or the API does not answer while the network is up | The same controls are off, with "Editing is paused." |
 
 ![Add a recipe offline, with the note and the address field that is off marked](../images/guide/add-a-recipe-offline.png){ width="320" }
 

@@ -201,14 +201,16 @@ screen tells you.
 | --- | --- | --- |
 | *Still saving. Tap again in a moment.* | You selected a control while the last change was saving. Nothing was sent. | Wait a moment and select it again. |
 | *This Week Plan changed on another device. Showing the newer version.* | Another phone changed the week first. The app shows the newer week. | Look at the week again. Repeat your change if it is still necessary. |
+| *This Week Plan changed on another device, but couldn't refresh. Reload to see the newer version.* | As above, and the newer week did not load. | Reload the page. Repeat your change if it is still necessary. |
 | *That recipe is no longer here, so nothing changed.* | The recipe was deleted from the Collection. | Pick another recipe. |
+| *That recipe is no longer here, so nothing changed. Reload to see the latest Week Plan.* | As above, and the week did not reload. | Reload the page. Pick another recipe. |
 | *Only the household's editors can change the Week Plan. Sign in again.* | Your session ended. | [Sign in](roles-and-sign-in.md) again. |
 | *Couldn't reach Plateful. Try again.* | No answer from the API. | Try again. |
 | **The Week Plan couldn't be loaded.** with **Try again** | The week did not load. | Select **Try again**. |
 
-## Offline and read-only modes
+## Offline and other Read-only modes
 
-Week Plan edits need the API. Offline, while Plateful is Updating, and while editing is paused, the
+Week Plan edits need the API. Offline, while Plateful is Updating, and while the API does not answer, the
 week still shows, but its controls are off.
 
 ![The Week tab offline, with the offline banner, the note and a disabled + Add called out](../images/guide/week-plan-offline.png){ width="320" }

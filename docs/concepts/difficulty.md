@@ -47,25 +47,17 @@ The household's Difficulty always wins. Enrichment never changes it.
 
 **Suggested** (1) beside the total tells you that the Difficulty is enrichment's guess.
 
-## Confirm or change a Suggested Difficulty
+## What an Editor's choices do
 
-!!! info "Editors only"
+An Editor sees the suggestion as a Review Item on the recipe's **About** tab. For the steps, see
+[Review enrichment](../guide/review-enrichment.md#confirm-or-set-the-suggested-difficulty).
 
-An Editor sees the suggestion as a Review Item on the recipe's **About** tab.
-
-![The Suggested Difficulty Review Item on the About tab](../images/concepts/difficulty-review.png){ width="320" }
-
-| # | Control | What it does |
-| --- | --- | --- |
-| 1 | **Suggested Difficulty** Review Item | Opens its sheet, with the suggestion and enrichment's confidence. From the sheet, confirm it or edit it. |
-| 2 | Review bar | **Confirm 1 on this tab** confirms every unchecked item on the tab, the suggestion included. |
-
-| Choice | What it does | When to use it | What it changes elsewhere |
-| --- | --- | --- | --- |
-| Confirm the suggestion | Makes the suggestion the recipe's Difficulty. **Suggested** goes away. | The suggestion is right. | The Card and the header drop **Suggested**. The Review Item is done, so Needs Review counts one less. Re-enrichment keeps it. |
-| Edit the suggestion in its sheet | Sets the household's Difficulty to your ratings. | The suggestion is wrong. | As for confirm. It also settles any open Enrichment Issue on the suggestion. |
-| Set a Difficulty in **Edit** | Sets the household's Difficulty. | At any time, with or without a suggestion. | The suggestion's Review Item goes away. |
-| **Clear Difficulty** in **Edit** | Removes the household's Difficulty. | The rating no longer fits and you want none. | If there is a suggestion, it shows again (marked **Suggested** unless it was Confirmed). |
+| Cause | Effect |
+| --- | --- |
+| An Editor confirms the suggestion | The suggestion stays enrichment's: the recipe still has no household Difficulty, and **Edit** shows an empty **Difficulty**. The app shows the suggestion without **Suggested**. The Review Item is done. |
+| An Editor edits the suggestion in its sheet | Your ratings become the household's Difficulty and the confirmed suggestion. Any open Enrichment Issue on the suggestion is settled. |
+| An Editor sets a Difficulty in **Edit** | The household's Difficulty wins. The suggestion stops being a Review Item. |
+| An Editor selects **Clear Difficulty** in **Edit** | The suggestion, if there is one, shows again: marked **Suggested** unless it was confirmed. |
 
 A Difficulty belongs to the recipe, not to a version. Our Version and the Original show the same one.
 

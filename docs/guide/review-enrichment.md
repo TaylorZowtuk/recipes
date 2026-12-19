@@ -223,8 +223,10 @@ Under **Canonical Ingredient**, type in **Find or create one** to search by name
 | Another existing one | Matches the line to it, and confirms it if it was unconfirmed. | Enrichment chose the wrong one, for example *ice cream* for "cream". | Every line in the Collection with this wording takes it. |
 | **New:** *name* (2) | Creates a Canonical Ingredient, Confirmed. Fill in **New name**, **Family** (a lowercase word that groups it, such as rice or dairy) and **Store Category** (3). | Nothing in the list fits. | Every line in the Collection with this wording takes it. It appears in Kitchen settings and on the Grocery List in its Store Category. |
 
-When you choose anything other than **Keep**, a note (4) says what it reaches: "Every line worded
-like this one, in every recipe, will use the new Canonical Ingredient."
+When you choose anything other than **Keep**, a note (4) says what it reaches. For **New:**, it says
+"Every line worded like this one, in every recipe, will use the new Canonical Ingredient." For an
+existing one, it names it, for example "Every line worded like this one, in every recipe, will use
+butter."
 
 If you change the **Name** to a new wording, **Keep** is not offered. The form says "The name’s
 wording changed, so choose its Canonical Ingredient." If an Editor already confirmed a Canonical
@@ -312,7 +314,7 @@ A Step Portion changes the amount that the step shows: "Melt **1 tbsp** butter" 
 | 1 | **Ratio** | How much substitute to use for each 1 of the line, such as 0.75. Above 0 and at most 10. |
 | 2 | **Note** | A short tip shown with the substitute, such as "add a pinch more salt". |
 | 3 | **Find an FDC food** | The substitute's FDC food. It starts from the substitute's wording. |
-| 4 | **Portion** | The substitute's portion. It must fit the *line's* unit, because the substitute replaces the line's amount. |
+| 4 | **Portion** | The substitute's portion. Choose one that fits the *line's* unit, because the substitute replaces the line's amount. If it does not fit, the form says, for example, "This portion is a volume, but the line is in clove, so the substitute gets no weight." You can still save. |
 
 Each substitute saves on its own. When a line has more than one, the form says "Save each substitute
 on its own." Removing the last substitute leaves the line with none. A substitute's food and portion

@@ -103,10 +103,10 @@ sequenceDiagram
 
 | Change | Our Version's own facts | Our Version's issues |
 | --- | --- | --- |
-| A review edit of an Original line | Unchanged, unless the edit fixes a wording that an Our Version line has (then that line changes as any line with the wording does) | A line prepared another way can get an issue asking for its food. |
+| A review edit of an Original line | Unchanged, unless the edit fixes a wording that an Our Version line has (then that line changes as any line with the wording does) | A line prepared another way, with no match or another Canonical Ingredient, gets an issue asking for its food. A line prepared the same way gets an issue asking for a portion if none fits its unit. |
 | A review edit of an Original step's Step Portions | Unchanged | Over-use issues on Our Version steps that use the line, or settled when the line is back within 1. |
 | Re-enrichment | Unchanged | Issues on unchanged steps whose facts it replaced are settled; new mention and over-use issues are raised. |
-| A wording fixed in another recipe | Lines with the wording change: same preparation takes the food, Confirmed; another preparation keeps its food, unconfirmed, with an issue. | A Ready Our Version becomes Awaiting Review if it gains an issue. |
+| A wording fixed in another recipe | Lines with the wording can change: same preparation takes the food, Confirmed (with an issue if no portion fits its unit); another preparation changes only if it has no match or another Canonical Ingredient, and then is unconfirmed, with an issue. | A Ready Our Version becomes Awaiting Review if it gains an issue. |
 
 ### Re-enrichment
 

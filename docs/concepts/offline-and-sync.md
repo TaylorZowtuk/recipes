@@ -3,7 +3,7 @@
 This page explains how Plateful keeps working with no signal, how a phone finds out that something
 changed, and how two phones share a Week Plan and its ticks. For the steps a user takes, see
 [Install and use offline](../guide/install-and-offline.md) and
-[Grocery List](../guide/grocery-list.md#offline-read-only-modes-and-queued-changes).
+[Grocery List](../guide/grocery-list.md#read-only-modes-and-queued-changes).
 
 The decision records are:
 
@@ -157,7 +157,7 @@ conflict with no one there to look.
 Only ticks and Extras queue, because they cannot conflict: each is an add or remove of one item, with
 no version check, and sending one twice has the same result.
 
-| Write | Offline and read-only modes |
+| Write | Read-only modes |
 | --- | --- |
 | Tick, untick | Queued |
 | Add, move or remove an Extra; add a Pantry Staple back | Queued |
@@ -215,7 +215,7 @@ tick. A Visitor sees no banner, with one exception: if a lapsed Editor's changes
 device, the banner shows them with **Sign in to sync them.**
 
 If an edit gets a 429 or a server error, the phone polls at once. Then the banner and the greyed-out
-controls show a new Updating or paused state without delay.
+controls show a new Updating or API-unreachable state without delay.
 
 ### Sign-out
 

@@ -57,7 +57,8 @@ flowchart LR
 | Card-size photos | Installed or Editor: all | |
 | Full-size photos | When you open the recipe | Up to about 200 MB. The photos opened least recently go first. Offline, a recipe without its full-size photo shows the Card-size photo. |
 | This week's and next week's Week Plans | Editors | Other weeks are kept after you look at them. |
-| Fridge, Adjust choices, swaps, step ticks | Always on this device | They are never sent to the API. |
+| Fridge, step ticks | Always on this device | They are never sent to the API. |
+| Adjust choices, swaps | Only while the recipe is open | They reset when you leave the recipe. See [Adjust a recipe](adjust.md#what-is-remembered). |
 | Queued Changes (grocery ticks and Extras) | Editors, until the API takes them | See [Queued Changes](#queued-changes). |
 
 Plateful copies the recipes slowly, about one request a second, so that a few phones together stay under the
@@ -93,6 +94,9 @@ If you are a Visitor in a browser tab and you open a recipe that you never opene
 Offline, an Editor's edit controls are greyed out with the reason under them. **Adjust** (1) and **Cook** (2)
 still work. **Edit** (3) is off.
 
+**Add to a day** on a recipe and **+ Week** on a Card are not greyed out. They open the day sheet, which shows
+the week. Its day rows are off, with **You’re offline. Plan the week once you’re back online.**
+
 ![A recipe offline for an Editor: Adjust and Cook work, Edit is greyed out with the offline note](../images/guide/install-offline-edit-off.png){ width="320" }
 
 ## The sync banner
@@ -121,11 +125,11 @@ Visitors never see it, except after a session ended with changes waiting (see
 
     ![The banner Updating — editing is back in a few minutes.](../images/guide/install-updating.png){ width="320" }
 
-=== "Paused"
+=== "API does not answer"
 
     ![The banner Editing is paused.](../images/guide/install-paused.png){ width="320" }
 
-All three read-only modes (offline, Updating, paused) act the same way: ticks and Extras queue, and every other
+All three Read-only modes (offline, Updating, and the API not answering) act the same way: ticks and Extras queue, and every other
 edit is greyed out.
 
 ## Queued Changes

@@ -107,7 +107,7 @@ Batch Size.
 | An Extra that matches nothing | Its own item in its Store Category, with no amount. |
 
 An Extra matches a Canonical Ingredient when its text, the text without a leading amount
-(`2 lemons`), or the text without the amount and one unit word (`2 L olive oil`) is a Confirmed
+(`1 onion`), or the text without the amount and one unit word (`2 L olive oil`) is a Confirmed
 wording in the Wording Cache or a Canonical Ingredient's name.
 
 ## Ticks

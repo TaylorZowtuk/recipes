@@ -103,7 +103,7 @@ The Fridge assumes that you always have your Pantry Staples.
 | --- | --- |
 | A recipe needs a Pantry Staple | It is never missing, and it is not a match. |
 | You add a Pantry Staple to the Fridge | It has no effect on the results. |
-| An Editor makes an ingredient a Pantry Staple | The ranking changes at once, on every phone, for every recipe. |
+| An Editor makes an ingredient a Pantry Staple | The ranking changes at once on that phone, and on the other phones at their next sync, for every recipe. |
 
 Editors set Pantry Staples in [Kitchen settings](kitchen-settings.md) or from the
 [Grocery List](grocery-list.md#item-actions).

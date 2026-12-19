@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | On the phone | It works offline, and while the API is read-only. |
 | From an index on each Card | The phone does not have to download every full recipe. |
-| Pantry Staples applied at match time, not in the index | A new Pantry Staple takes effect at once, with no Card rewritten. |
+| Pantry Staples applied at match time, not in the index | A new Pantry Staple takes effect with no Card rewritten: at once on the Editor's phone, and at the next sync on the others. |
 | No free text, no AI | Visitors use the Fridge, so a public AI call could spend the free quota, and it could not work offline. |
 
 The decision records are [Fridge matching](../adr/2026-10-01-fridge-matching.md) and

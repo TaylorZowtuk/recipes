@@ -83,19 +83,21 @@ such as **1 tbsp olive oil**, are at the end under **Other**, as written.
 You also need paper towels, which no recipe asks for.
 
 1. Type `paper towels` in **Add to the list**.
-2. Select **Add**.
-3. The app does not know this item, so it asks for a Store Category. Select **Household** (1).
+2. Wait a moment. The app does not know this item, so **Store Category for “paper towels”** shows under
+   the field. If the app has a suggestion, it is already selected.
+3. Select **Household** (1), if it is not already selected.
 
     ![The add field with paper towels and the Store Category Household, with the Add button](../images/getting-started/plan-and-shop-extra.png){ width="320" }
 
-4. Select **Add** (2).
+4. Select **Add** (2). If no category is selected yet, the app asks for one first.
 
 **Result:** **paper towels** is under **Household** with the note **+ added**. It is on this week's
 list only.
 
 !!! tip
-    If you type an ingredient the app knows, such as `2 lemons`, it joins the lemon row with
-    **+ added · 2 lemons** and does not ask for a category.
+    If you type the name of an ingredient the app knows, such as `1 onion`, it joins the onion row
+    with **+ added · 1 onion** and does not ask for a category. The name must be as the app has it:
+    `2 onions` does not match *onion*.
 
 ## Step 7: Mark a Pantry Staple
 
@@ -114,8 +116,8 @@ You always have ground cumin, so you do not want it on any list.
     Select **Undo** if you did this only to try it. To change it later, use
     [Kitchen settings](../guide/kitchen-settings.md).
 
-If you run out of cumin one week, open the footer (1) and select **Add** (2) next to it. It comes
-back on this week's list only.
+If you kept cumin a Pantry Staple and you run out of it one week, open the footer (1). Select **Add** (2)
+next to it. It comes back on this week's list only. If you selected **Undo**, there is no footer.
 
 ![The open Pantry staples footer with ground cumin and its Add button](../images/getting-started/plan-and-shop-staples-footer.png){ width="320" }
 

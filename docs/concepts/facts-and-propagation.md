@@ -27,7 +27,7 @@ never reaches the other.
 | | Confirm (**Confirm**, **Accept correction**, **Confirm N on this tab**) | Correct (**Edit** and **Save**, or an Our Version line) |
 | --- | --- | --- |
 | Says | "This is right." | "This is what it should be." |
-| Facts | Marked Confirmed. They keep enrichment's provenance and confidence. | Rewritten with your values: provenance `editor`, confidence 1, Confirmed. |
+| Facts | Marked Confirmed. They keep enrichment's provenance and confidence. | The parse is rewritten with your values: provenance `editor`, confidence 1, Confirmed. A match and conversion that you did not change keep their provenance, and are Confirmed. A new pick is yours. |
 | Other lines and recipes | Never change. | Change when you pick a new Canonical Ingredient, FDC food or portion. |
 | Wording Cache | Confirms the line's wording for its Canonical Ingredient, unless an Editor already confirmed that wording. | The same if nothing new is picked. A new pick *overwrites* the wording, even a Confirmed one. |
 | Undo | **Undo** on the toast reverses the Confirm Batch (but not the wording). | No Undo. Edit again. |
@@ -48,8 +48,8 @@ has the same wording, in the Original and in Our Version.
 | Create a new Canonical Ingredient | ✔ | ✔ | ✔ | ✔ | ✔ a new Grocery Item in its Store Category | ✔ | ✔ | ✔ | Yes | No | Pick another (the new one stays in the Collection) |
 | Pick the current Canonical Ingredient again | ✔ | ✔ | ✔ only lines that do not have it yet, or have the same preparation | ✔ wording Confirmed | ✔ | ✔ | ✔ | ✔ | Yes | No | Pick again |
 | Change the line's **Name** (a new wording) | ✔ | ✔ lines with the *new* wording | ✔ lines with the *new* wording | ✔ the new wording is Confirmed; the old wording is unchanged | ✔ | ✔ | ✔ | ✔ | Yes | No | Edit again |
-| Pick an FDC food, keep the Canonical Ingredient | ✔ | ✔ same preparation only | ✔ same preparation only (and unmatched lines) | ✔ wording Confirmed | amounts by weight | — | ✔ | ✔ | Yes | No | Pick again |
-| Pick an FDC portion, keep the food | ✔ | ✔ same preparation only | ✔ same preparation only | ✔ | amounts by weight | — | ✔ | ✔ portion issues | Yes | No | Pick again |
+| Pick an FDC food, keep the Canonical Ingredient | ✔ | ✔ same preparation; also, unconfirmed, unmatched lines and lines with another Canonical Ingredient (see [below](#who-takes-what)) | ✔ as for this recipe | ✔ wording Confirmed | amounts by weight | — | ✔ | ✔ | Yes | No | Pick again |
+| Pick an FDC portion, keep the food | ✔ | ✔ as for an FDC food | ✔ as for an FDC food | ✔ | amounts by weight | — | ✔ | ✔ portion issues | Yes | No | Pick again |
 | **Keep the written unit** / **Convert to a weight** | ✔ | — | — | — | ✔ how the amount shows | — | — (a kept line keeps its weight) | — | Yes | No | Choose the other option |
 | Edit a substitute (ratio, note, FDC food, portion) or remove it | ✔ that substitute | — | — | — | — | ✔ the line's substitutes are now Confirmed | ✔ when cooked as a swap | ✔ | Yes | No | Edit again |
 | Edit a step's Step Portions or timers | ✔ that step | — | — | — | — | — | — | ✔ can flag Our Version steps | Yes | No | Edit again |
@@ -165,7 +165,7 @@ the portion "1 tablespoon", and save.
 
 ### Pick a portion for the green onions
 
-Tomato Lentil Soup's "2 tbsp green onions, sliced" and Sesame Noodles' "1–2 green onions, sliced"
+Tomato Lentil Soup's "2 tbsp sliced green onions" and Sesame Noodles' "1-2 green onions, sliced"
 have the same wording (*green onions*) and the same preparation (*sliced*). Both match *green onion*
 with the food "Onions, young green, tops only", unconfirmed. The food's portions are "1 tbsp",
 "1 stalk" and "1 cup chopped".

@@ -15,7 +15,7 @@ of it works offline.
 | Find what you can cook with what you have | **Fridge** tab | [Fridge](../guide/fridge.md) |
 | Keep the recipe websites you trust | **Sites** tab | [Favorite Sites](../guide/favorite-sites.md) |
 | Add a recipe from a website, then check it | Account menu, **Add a recipe** | [Add a recipe](../guide/add-a-recipe.md), [Review enrichment](../guide/review-enrichment.md) |
-| Set the store aisles and the Pantry Staples | Account menu, **Kitchen settings** | [Kitchen settings](../guide/kitchen-settings.md) |
+| Set the Store Categories and the Pantry Staples | Account menu, **Kitchen settings** | [Kitchen settings](../guide/kitchen-settings.md) |
 
 ## Visitor or Editor
 

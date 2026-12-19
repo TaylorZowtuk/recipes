@@ -136,14 +136,14 @@ ran out. It is on this week's list only.
 | --- | --- |
 | A wording the Wording Cache knows and is Confirmed, such as `garlic cloves` | Joins that Canonical Ingredient's item, as **+ added**. It adds no amount. |
 | The name of a Canonical Ingredient, such as `lemon` | Joins that item. |
-| A known ingredient after an amount, such as `2 lemons` or `2 L olive oil` | Joins that item. The full text shows in the note: **+ added · 2 L olive oil**. |
+| A known name after an amount, such as `2 lemon` or `2 L olive oil` | Joins that item. The full text shows in the note: **+ added · 2 L olive oil**. The name must be exact: `2 lemons` does not match *lemon*. |
 | Anything else, such as `paper towels` | Its own item, in the Store Category you choose. |
 
 | Category choice | How it is made |
 | --- | --- |
 | Suggested | When you stop typing for a moment, the app asks the API which category fits. If the API has a suggestion, the list shows it already selected. It is a suggestion only. |
 | Your choice | Select any category. Your choice replaces the suggestion. |
-| No suggestion | Offline, while editing is paused, in the Demo, or when the API has no answer. Choose one yourself. |
+| No suggestion | In a Read-only mode, in the Demo, or when the API has no answer. Choose one yourself. |
 
 !!! note
     An Extra has no amount of its own. Put the amount in the text if it matters, for example
@@ -224,8 +224,10 @@ If the item had an Extra, the toast says **What you added stays on this week's l
 | --- | --- | --- |
 | **Undone.** | You selected **Undo**. | Nothing. |
 | *The Kitchen settings changed on another device. Showing the newer version.* | The other phone changed the same ingredient first. Nothing saved. There is no Undo. | Look at the list again. Repeat the action if it is still necessary. |
+| *The Kitchen settings changed on another device, but couldn't refresh. Reload to see the newer version.* | As above, and the list did not reload. | Reload the page, then repeat the action if it is still necessary. |
 | *Saved, but couldn't refresh. Reload to see the latest.* | The change saved, but the list did not reload. | Reload the page. |
 | *Only the household's editors can change Kitchen settings. Sign in again.* | Your session ended. | Sign in again. |
+| *Couldn't reach Plateful. Try again.* | No answer from the API. Nothing saved. | Try again. |
 | *You're offline. Undo once you're back online.* | You are offline, and the Undo changes an ingredient. | Undo after you are back online. |
 
 ## Other
@@ -263,11 +265,11 @@ If the phone cannot load a planned recipe, the screen says **The planned recipes
 loaded.** with **Try again**, or **Not available offline.** when the phone is offline and does not
 have the recipe.
 
-## Offline, read-only modes and Queued Changes
+## Read-only modes and Queued Changes
 
 Ticks and Extras are **Queued Changes**. The phone shows them at once, keeps them on the device, and
-sends them in order when it can. They work offline, while Plateful is Updating, and while editing is
-paused. Every other action on this screen needs the API.
+sends them in order when it can. They work offline, while Plateful is Updating, and while the API does
+not answer. Every other action on this screen needs the API.
 
 ![The Grocery List offline: the banner with 1 change waiting to sync, the offline note, a ticked item and a greyed-out actions button](../images/guide/grocery-list-offline.png){ width="320" }
 

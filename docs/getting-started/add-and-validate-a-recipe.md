@@ -55,6 +55,8 @@ If a message shows, or the recipe goes to **Waiting to be added** (3), see
 The review screen shows the Original: the recipe exactly as the page gives it. You cannot change the
 text here.
 
+![The review screen with the hero plate, the title and the photo picker marked](../images/getting-started/add-and-validate-review.png){ width="320" }
+
 1. Read the title (2) and the site name.
 2. Scroll down. Read the Prep, Cook and Total times and the Yield.
 3. Read the **Ingredients** tab. Select **Steps** and read the steps.
@@ -63,18 +65,16 @@ text here.
 **Result:** You know that ingest captured the recipe correctly.
 
 !!! tip
-    If ingest captured the recipe badly, select **Start over**. You can fix small problems later in
-    [Our Version](../guide/our-version.md). The Original never changes after you save.
+    If ingest captured the recipe badly, select **Start over**. You can fix small problems in the
+    lines and steps later in [Our Version](../guide/our-version.md). The Original never changes after
+    you save.
 
 ## 3. Choose a Preview Photo and its Focal Point
 
 1. Wait until the photos are in. "Getting the photos…" changes to "N photos".
-2. Select a photo (3). Or select **No photo** for the Empty Plate.
-
-   ![The review screen with the hero plate, the title and the photo picker marked](../images/getting-started/add-and-validate-review.png){ width="320" }
-
+2. Select a photo (3 in the review screen image). Or select **No photo** for the Empty Plate.
 3. Scroll to the large photo. Drag the ring (1) to the part of the food to show.
-4. Look at the small plate (2) and the plate at the top (1 in the previous image). They show the
+4. Look at the small plate (2) and the plate at the top (1 in the review screen image). They show the
    round crop.
 
    ![The Focal Point picker, with the Focal Point ring and the small round preview marked](../images/getting-started/add-and-validate-focal.png){ width="320" }
@@ -94,7 +94,8 @@ text here.
 
 ![The new recipe's Card with the Enrichment pending badge marked](../images/getting-started/add-and-validate-pending-card.png){ width="200" }
 
-The recipe is **Pending**. It has no facts yet, so Plateful shows it as written:
+The recipe is **Pending**. It has no facts yet, so Plateful shows it as written. The image shows
+another Pending recipe from the synthetic Collection, which looks the same:
 
 ![A Pending recipe, with the note under Adjust and the ingredient lines marked](../images/getting-started/add-and-validate-pending-recipe.png){ width="320" }
 
@@ -203,7 +204,7 @@ Lines with no Canonical Ingredient are under **Other**, with the recipe's name. 
 | Part | Where to check | It is right when | If it is not |
 | --- | --- | --- | --- |
 | Address | **Add a recipe** | The review screen opens | See [Messages](../guide/add-a-recipe.md#messages) |
-| Title, author, site | Review screen | They match the page | **Start over**. Or fix it later in Our Version. |
+| Title, author, site | Review screen | They match the page | **Start over**. After you save, Our Version cannot change these: delete the recipe and add it again. |
 | Ingredient lines and steps | Review screen, both tabs | Every line and step is there, in order, with component headings | Delete the recipe later and add it again, or use Our Version |
 | Times and Yield | Review screen | They match the page | Our Version cannot change these. Delete and add again. |
 | Preview Photo and Focal Point | Both plates on the review screen | The food is in the round crop | Change it later in [Edit a recipe](../guide/edit-a-recipe.md) |

@@ -145,7 +145,7 @@ A line's household substitutes replace the recipe's own substitutes on that line
 | **Ratio** | How much to use for each 1 of the line, above 0 and at most 10. |
 | **Note** | Optional. |
 | FDC food | Required ("Choose an FDC food for this substitute: the closest one if none fits."). An added substitute's search starts from its Canonical Ingredient's usual food. A substitute kept from the recipe starts from its wording. |
-| Portion | Optional. It must fit the line's unit. |
+| Portion | Optional. If it does not fit the line's unit, the form says so and the substitute gets no weight. You can still save. |
 | How many | Up to 5 substitutes on one line. |
 
 | Option | What it does | What it changes elsewhere |
@@ -191,16 +191,23 @@ Grocery List and in fridge matching. The app shows the status by its effects, no
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Ready: Saved with no new or changed step
-    [*] --> Pending: Saved with a new or changed step
-    Ready --> Pending: A step is added or edited
-    Pending --> AwaitingReview: Enrichment segments the steps
-    AwaitingReview --> Pending: A step is edited again
-    AwaitingReview --> Ready: The last Our Version Review Item is checked
-    Ready --> AwaitingReview: An issue is raised
-    Ready --> AwaitingReview: Undo of the batch that made it Ready
-    Ready --> [*]: Remove Our Version
+    state "Our Version" as OurVersion {
+        state "Awaiting Review" as AwaitingReview
+        [*] --> Ready: Saved with no new or changed step
+        [*] --> Pending: Saved with a new or changed step
+        Ready --> Pending: A step is added or edited
+        AwaitingReview --> Pending: A step is added or edited
+        Pending --> AwaitingReview: Enrichment segments the steps
+        Pending --> AwaitingReview: Saved with no new or changed step left
+        AwaitingReview --> Ready: Nothing is left to check
+        Ready --> AwaitingReview: An Enrichment Issue opens
+        Ready --> AwaitingReview: Undo of the batch that made it Ready
+    }
+    OurVersion --> [*]: Remove Our Version (from any status)
 ```
+
+If Our Version becomes Awaiting Review with nothing left to check, it becomes Ready at once.
+**Remove Our Version** also settles its open Enrichment Issues.
 
 | Status | Meaning | What you see |
 | --- | --- | --- |
@@ -211,8 +218,10 @@ stateDiagram-v2
 Issues that make a Ready Our Version Awaiting Review:
 
 - a removed or renamed line that an unchanged step mentions;
-- a wording that an Editor fixed on another line with another preparation, which leaves this line's
-  food unconfirmed;
+- a wording that an Editor fixed on another line with another preparation, which gives this line a
+  new Canonical Ingredient and leaves its food unconfirmed;
+- a wording that an Editor fixed on another line with the same preparation, when none of the food's
+  portions fits this line's unit;
 - a line whose Step Portions add up past 1 across the effective steps, after the Original's steps
   changed.
 

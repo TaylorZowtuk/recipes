@@ -50,7 +50,7 @@ see [Fridge matching](../concepts/fridge-matching.md).
 
 ## Store Categories
 
-A Store Category is an aisle-style group on the Grocery List, for example **Produce** or **Spices**. Each
+A Store Category is a group of items on the Grocery List, for example **Produce** or **Spices**. Each
 Canonical Ingredient is in one Store Category. A new Collection starts with **Household**, **Produce**,
 **Meat**, **Aisles**, **Spices**, **Dairy**, **Frozen** and **Bakery**.
 
@@ -151,6 +151,7 @@ To keep the category, select **Cancel** (4) in the sheet.
 | **Saved, but couldn’t refresh. Reload to see the latest.** | Saved, but the new Collection did not load. | Edit closes. | Reload. |
 | **The Kitchen settings changed on another device. Showing the newer version.** | Another Editor saved first. | Discarded. The newer list shows. | Select **Edit** and make your changes again. |
 | **The Kitchen settings changed on another device, but couldn’t refresh. Reload to see the newer version.** | As above, and the refresh failed. | Discarded. | Reload, then edit again. |
+| The API's reason, for example **Two Store Categories have the same name** | The API refused the change. | Kept. | Fix what the message names, then select **Save N changes** again. |
 | **Only the household’s editors can change Kitchen settings. Sign in again.** | Your session ended. | Kept on the screen. | See [When a session ends during an action](roles-and-sign-in.md#when-a-session-ends-during-an-action). |
 | **Couldn’t reach Plateful. Try again.** | No answer from the API. | Kept. | Select **Save N changes** again. |
 
@@ -212,14 +213,16 @@ Store Category under its name.
 | --- | --- | --- |
 | **No Canonical Ingredients yet.** | Enrichment has not made any Canonical Ingredients. | Nothing. They come with the first enriched recipe. |
 | **No Canonical Ingredients match “*text*”.** | No name contains the search text. | Change the text. |
+| **Saved, but couldn’t refresh. Reload to see the latest.** | Saved, but the new Collection did not load. | Reload. |
 | **The Kitchen settings changed on another device. Showing the newer version.** | The ingredient changed elsewhere first. | Look at the row and select the toggle again if necessary. |
+| **The Kitchen settings changed on another device, but couldn’t refresh. Reload to see the newer version.** | As above, and the refresh failed. | Reload, then select the toggle again if necessary. |
 | **Only the household’s editors can change Kitchen settings. Sign in again.** | Your session ended. | Sign in again. |
 | **Couldn’t reach Plateful. Try again.** | No answer from the API. | Select the toggle again. |
 
-## Offline and read-only modes
+## Offline and other Read-only modes
 
-Kitchen settings is never queued. While the device is offline, while Plateful updates, or while editing is
-paused, **Edit** and the **Pantry Staple** toggles are greyed out, and a note tells you why. An open Draft
+Kitchen settings is never queued. While the device is offline, while Plateful updates, or while the API does
+not answer, **Edit** and the **Pantry Staple** toggles are greyed out, and a note tells you why. An open Draft
 stays, but its fields are off until editing is back.
 
 ![Kitchen settings offline: the banner, the greyed-out Edit button and the offline note marked](../images/guide/kitchen-settings-offline.png){ width="320" }

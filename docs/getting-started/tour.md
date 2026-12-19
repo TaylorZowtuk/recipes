@@ -78,7 +78,8 @@ The **Ingredients** tab lists the ingredients, in groups if the recipe has Compo
 
 1. Select the **Steps** tab.
 
-    **Result:** the steps show, numbered, in their groups. Amounts in a step are in bold. A duration such as
+    **Result:** the steps show, numbered, in their groups. The amount of an ingredient line in a step is in
+    bold. A number that is only in the step's text, such as "2 tbsp warm water", is not bold. A duration such as
     **8-10 minutes** is a button that starts a timer. Under each step number is a tick that marks the step done
     on this device.
 
@@ -105,8 +106,9 @@ For timers and step ticks, see [Cooking mode and timers](../guide/cooking-mode-a
 3. Optional: in **Units**, select **Metric** (2).
 4. Select **Done**.
 
-    **Result:** the button now says **Adjust · 2×**. Every amount on the **Ingredients** and **Steps** tabs is
-    doubled.
+    **Result:** the button now says **Adjust · 2×**. Every ingredient amount on the **Ingredients** tab, and
+    each bold ingredient amount on the **Steps** tab, is doubled. A number that is only in a step's text, such as
+    "2 tbsp warm water", does not change.
 
 !!! note
     Adjust choices stay on this device only. They reset when you leave the recipe. They do not change the

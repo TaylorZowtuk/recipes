@@ -236,28 +236,10 @@ Our Version is the household's own layer of changes on top of the Original. It h
 the recipe can stay Ready, on the Grocery List and in fridge matching, while the household's edits
 wait for enrichment.
 
-```mermaid
-stateDiagram-v2
-    state "Awaiting Review" as AwaitingReview
-    [*] --> Ready: save Our Version with no new step
-    [*] --> Pending: save an edited or added step
-    Ready --> Pending: save an edited or added step
-    Pending --> AwaitingReview: enrich
-    AwaitingReview --> Ready: last Our Version Review Item checked
-    Ready --> AwaitingReview: an Enrichment Issue opens
-```
-
-| Our Version Status | Meaning |
-| --- | --- |
-| None | The recipe has no Our Version. |
-| Pending | An edited or added step waits for enrichment. |
-| Awaiting Review | Enriched, or flagged by an Enrichment Issue. An Editor must check it. |
-| Ready | Nothing is left to check in Our Version. |
-
-An Enrichment Issue can open on Our Version when a wording is fixed on another line, when an unchanged
-step mentions a line that Our Version removed or renamed, when a line's Step Portions add up past 1,
-or after re-enrichment. A Pending recipe cannot have an Our Version: make one after enrichment. See
-[Our Version](../guide/our-version.md).
+Our Version Status is Pending while an added or edited step waits for enrichment, Awaiting Review
+while it has Review Items left, and Ready when nothing is left to check. For every change of status,
+see the diagram in [Our Version Status](../guide/our-version.md#our-version-status). A Pending recipe
+cannot have an Our Version: make one after enrichment.
 
 ## Re-enrichment
 
