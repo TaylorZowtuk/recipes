@@ -1,10 +1,13 @@
 import type { Page } from "@playwright/test";
+import { SCHEMA_VERSION } from "../src/schemaVersion";
 import { shot } from "./annotate";
 import { expect, signInAsEditor, test } from "./fixtures";
 
 // The images of the pages about adding recipes: Getting started's tutorial, Add a recipe, Favorite
-// Sites and the recipe lifecycle. Every spec file shares one API, so each test that ingests uses
-// its own path on the fake web, under MINE, and the Waiting to be added list shows only MINE.
+// Sites and the recipe lifecycle. Every spec file shares one API, so these tests write nothing to
+// it: a save, a Queued Ingest and a duplicate are answered with page.route. Ingest itself stores
+// nothing, and the Candidate Photos it stores are in no Collection. Each test that ingests uses
+// its own path on the fake web, under MINE.
 
 const MINE = "docs-adding";
 const fake = (path: string) => `https://plateful.test/${path}`;
@@ -19,22 +22,97 @@ const REVIEW_ID = "01K7SEED000000000000000007";
 const REVIEW = `/recipes/${REVIEW_ID}/garlic-butter-green-beans`;
 const BUTTER = "01K7SEED0000000000000000C1";
 
-// Only this file's Queued Ingests, all queued at the same moment, so the list is the same on
-// every run whatever other spec files queue.
+// The fake web's refusals (local.py), answered as the API would queue them, without the write.
+const REFUSALS: Record<string, { state: string; reason: string }> = {
+  blocked: { state: "waiting", reason: "blocked" },
+  "robots-denied": { state: "needs_page", reason: "robots" },
+};
+
+// The Waiting to be added list holds only this page's own Queued Ingests, all queued at the same
+// moment, so it's the same on every run. An ingest the fake web refuses joins it, writing nothing.
 async function onlyMyQueue(page: Page) {
-  await page.route("**/api/queued-ingests", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    // A request still in flight when the test ends has nobody to answer.
-    const response = await route.fetch().catch(() => undefined);
-    if (!response) return;
-    const list: { source: { url: string } }[] = await response.json();
+  const queue: object[] = [];
+  await page.route("**/api/queued-ingests", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: queue }) : route.continue(),
+  );
+  await page.route("**/api/ingest", async (route) => {
+    const { url } = route.request().postDataJSON() as { url: string };
+    const refusal = REFUSALS[new URL(url).pathname.split("/")[1] ?? ""];
+    if (!refusal) return route.fallback();
+    const queuedAt = "2026-11-04T11:30:00Z";
+    const queued = {
+      schema_version: SCHEMA_VERSION,
+      id: `01K7ADD000000000000000Q00${queue.length}`,
+      source: { kind: "website", url, site_name: "plateful.test", captured_at: queuedAt },
+      dedupe_key: url,
+      ...refusal,
+      queued_at: queuedAt,
+    };
+    queue.push(queued);
+    await route.fulfill({ status: 202, json: queued });
+  });
+}
+
+const SAVED_ID = "01K7ADD0000000000000000SV1";
+
+// A save answered as stored, writing nothing. As after a real save, /api/sync then names a newer
+// Collection version, whose bundle is the seeded one with the new recipe's card, Pending enrichment.
+async function fakeSave(page: Page) {
+  type NewRecipe = {
+    source: { url: string; site_name: string };
+    original: { title: string; stated_times: Record<string, { seconds?: number | null } | null> };
+    tags: string[];
+    difficulty: unknown;
+    preview: unknown;
+  };
+  let saved: NewRecipe | undefined;
+  let seeded = 0; // the API's own Collection version
+  await page.route("**/api/recipes", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    saved = route.request().postDataJSON() as NewRecipe;
     await route.fulfill({
-      response,
-      json: list
-        .filter((item) => item.source.url.includes(MINE))
-        .map((item) => ({ ...item, queued_at: "2026-11-04T11:30:00Z" })),
+      status: 201,
+      json: { ...saved, id: SAVED_ID, version: 1, status: "pending" },
     });
   });
+  await page.route(/\/api\/sync/, async (route) => {
+    const response = await route.fetch();
+    const sync = await response.json();
+    seeded = sync.collection_version;
+    if (saved) sync.collection_version = seeded + 1;
+    await route.fulfill({ response, json: sync });
+  });
+  await page.route("**/api/v/collection/*", async (route) => {
+    const url = route.request().url();
+    if (!saved || !url.endsWith(`/${seeded + 1}`)) return route.fallback();
+    const response = await route.fetch({ url: url.replace(/\d+$/, String(seeded)) });
+    const collection = await response.json();
+    // The seeded Pending recipe's card, for the fields a new recipe's card shares with it.
+    const pending = collection.cards.find((c: { status: string }) => c.status === "pending");
+    const card = {
+      ...pending,
+      id: SAVED_ID,
+      title: saved.original.title,
+      site_name: saved.source.site_name,
+      host: new URL(saved.source.url).host,
+      stated_seconds: statedSeconds(saved.original.stated_times),
+      tags: saved.tags,
+      difficulty: saved.difficulty,
+      preview: saved.preview,
+      recipe_version: 1,
+    };
+    await route.fulfill({
+      response,
+      json: { ...collection, collection_version: seeded + 1, cards: [...collection.cards, card] },
+    });
+  });
+}
+
+// As models.stated_seconds: the stated total, or else prep + cook when both are stated.
+function statedSeconds(times: Record<string, { seconds?: number | null } | null>) {
+  const { total, prep, cook } = times;
+  if (total?.seconds != null) return total.seconds;
+  return prep?.seconds != null && cook?.seconds != null ? prep.seconds + cook.seconds : null;
 }
 
 async function openAdd(page: Page) {
@@ -129,6 +207,7 @@ test("getting-started/add-and-validate-fetch", async ({ page }) => {
 test("getting-started/add-and-validate-review", async ({ page }) => {
   const url = fake(`${MINE}-tutorial-herb-rice`);
   await onlyMyQueue(page);
+  await fakeSave(page);
   await openAdd(page);
   await reviewOf(page, url);
   const picker = page.getByRole("group", { name: "Photo" });
@@ -164,7 +243,8 @@ test("getting-started/add-and-validate-review", async ({ page }) => {
     page,
     "getting-started/add-and-validate-save",
     [
-      { target: page.getByRole("group", { name: "Difficulty" }), label: 1 },
+      // Clear of the heading "Difficulty", at the group's top left.
+      { target: page.getByRole("group", { name: "Difficulty" }), label: 1, corner: "top-right" },
       { target: page.getByRole("textbox", { name: "Tags" }), label: 2 },
       { target: page.getByRole("button", { name: "Save recipe" }), label: 3 },
     ],
@@ -191,6 +271,8 @@ test("getting-started/add-and-validate-pending-recipe", async ({ page }) => {
   await signInAsEditor(page);
   await page.goto(PENDING);
   await expect(page.getByRole("heading", { level: 1, name: /Grandma-Style/ })).toBeVisible();
+  // The card's data shows the heading first; the page is its full height once the recipe is in.
+  await expect(page.getByText("3/4 cup pearl barley")).toBeVisible();
   await shot(
     page,
     "getting-started/add-and-validate-pending-recipe",
@@ -335,7 +417,7 @@ test("guide/add-a-recipe-review", async ({ page }) => {
     page,
     "guide/add-a-recipe-review-form",
     [
-      { target: page.getByRole("group", { name: "Difficulty" }), label: 1 },
+      { target: page.getByRole("group", { name: "Difficulty" }), label: 1, corner: "top-right" },
       { target: page.getByRole("textbox", { name: "Tags" }), label: 2 },
       { target: page.getByRole("button", { name: "Save recipe" }), label: 3 },
       { target: page.getByRole("button", { name: "Start over" }), label: 4 },
@@ -377,14 +459,17 @@ test("guide/add-a-recipe-storing", async ({ page }) => {
 
 test("guide/add-a-recipe-duplicate", async ({ page }) => {
   const url = fake(`${MINE}-guide-saved-soup`);
-  await signInAsEditor(page);
-  const ingested = await page.request.post("/api/ingest", { data: { url } });
-  expect(ingested.status()).toBe(200);
-  const { source, original } = await ingested.json();
-  const saved = await page.request.post("/api/recipes", {
-    data: { source, original, difficulty: null, tags: [] },
-  });
-  expect(saved.status()).toBe(201);
+  // Answered as a Source already in the Collection, as Sesame Noodles, writing nothing.
+  await page.route("**/api/ingest", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        detail: "Already in the Collection",
+        recipe_id: "01K7SEED000000000000000002",
+        queued_ingest_id: null,
+      },
+    }),
+  );
   await onlyMyQueue(page);
   await openAdd(page);
   await fetchRecipe(page, url);

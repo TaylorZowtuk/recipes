@@ -94,12 +94,17 @@ Every screenshot comes from the script in `frontend/docs-screenshots/`. Never ad
 
 - Mark the controls the text refers to with numbered callouts.
 - Refer to a callout in the text with its number in parentheses: "Select **Adjust** (2)."
-- After the image, give a callout table when there are three or more callouts:
+- After an image with three or more callouts, give a callout table. Its first column is `#`, the
+  callout number. Use these columns when the callouts are controls:
 
   | # | Control | What it does |
   | --- | --- | --- |
 
-- Write alt text that says what the image shows: `![The Recipes tab with the search field, a Tag chip and a Card marked](../images/guide/collection/overview.png)`.
+  When they are not controls, keep `#` and name the other columns after what they hold, for example
+  `| # | Part | What it shows |`.
+- For one or two callouts, a table is not necessary: the steps or the text refer to them.
+
+- Write alt text that says what the image shows: `![The Recipes tab with the search field, a Tag chip and a Card marked](../images/guide/collection-overview.png)`.
 - The repo is public. Screenshots show only the synthetic Collection. Never a household recipe, never a
   real account, never Google's sign-in pages.
 
