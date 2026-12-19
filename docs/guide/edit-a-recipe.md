@@ -67,7 +67,7 @@ The Focal Point affects only how this recipe's photo is cropped on its Card and 
 | Option | What it does | What it changes elsewhere |
 | --- | --- | --- |
 | Rate all three | Sets the recipe's own Difficulty. | The Card and header show it (with **Total** 3–9) and the Difficulty filters use it. The Suggested Difficulty stops being a Review Item. If that was the last thing to check, the recipe becomes Ready: "Saved. This recipe is now Ready, so it joins the Grocery List and fridge matching." |
-| **Clear Difficulty** | Removes the recipe's own Difficulty. | If enrichment suggested one, the Card shows it again, labelled **Suggested**, and the filters use it. An unconfirmed suggestion becomes a Review Item again. |
+| **Clear Difficulty** | Removes the recipe's own Difficulty. | If enrichment suggested one, the Card shows it again and the filters use it. The label **Suggested** shows only when an Editor has not confirmed the suggestion. An unconfirmed suggestion becomes a Review Item again. |
 | Rate only one or two | Not allowed. | The save stops with "Rate all of Prep, Cook and Cleanup, or clear them." |
 
 !!! note "Suggested Difficulty"

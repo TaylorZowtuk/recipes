@@ -151,7 +151,7 @@ To keep the category, select **Cancel** (4) in the sheet.
 | **Saved, but couldn’t refresh. Reload to see the latest.** | Saved, but the new Collection did not load. | Edit closes. | Reload. |
 | **The Kitchen settings changed on another device. Showing the newer version.** | Another Editor saved first. | Discarded. The newer list shows. | Select **Edit** and make your changes again. |
 | **The Kitchen settings changed on another device, but couldn’t refresh. Reload to see the newer version.** | As above, and the refresh failed. | Discarded. | Reload, then edit again. |
-| The API's reason, for example **Two Store Categories have the same name** | The API refused the change. | Kept. | Fix what the message names, then select **Save N changes** again. |
+| The API's reason for the refusal | The API refused the change. This is rare: the app checks the rules above before it saves. | Kept. | Fix what the message names, then select **Save N changes** again. |
 | **Only the household’s editors can change Kitchen settings. Sign in again.** | Your session ended. | Kept on the screen. | See [When a session ends during an action](roles-and-sign-in.md#when-a-session-ends-during-an-action). |
 | **Couldn’t reach Plateful. Try again.** | No answer from the API. | Kept. | Select **Save N changes** again. |
 

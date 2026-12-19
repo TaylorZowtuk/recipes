@@ -328,6 +328,12 @@ of its own.
 
 ![Tomato Lentil Soup's About tab with the Suggested Difficulty item and the review bar](../images/guide/review-enrichment-suggested-difficulty.png){ width="320" }
 
+| # | Control | What it does |
+| --- | --- | --- |
+| 1 | **About** tab, with its count | Shows the recipe's details. The count is the number of Review Items left to check on this tab. |
+| 2 | **Suggested Difficulty** (empty circle) | The unchecked Review Item: Prep, Cook and Cleanup with their **Total**, labelled **Suggested**. Select it to open its sheet. |
+| 3 | Review bar | What is left on this tab, and **Confirm N on this tab**, which confirms the suggestion with the other unchecked items. |
+
 | Option | What it does | What it changes elsewhere |
 | --- | --- | --- |
 | **Confirm** | Accepts the suggestion. The Card and the recipe no longer label it "Suggested". | The Difficulty filters use it. Edit still shows no Difficulty of the recipe's own. |

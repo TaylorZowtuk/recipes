@@ -220,7 +220,7 @@ There is no restore CLI. Pick the procedure that fits.
 | Restore one recipe | Puts one recipe and its Card back from a snapshot | A recipe was damaged by an edit or a bad enrichment | Edits to that recipe since the snapshot are lost. Phones reload the Collection. |
 | Restore one Week Plan | Puts one week back | A week's plan or ticks were lost | Changes to that week since the snapshot are lost |
 | Restore the whole table | Loads every item from a snapshot | The table is lost or badly damaged, and the deployed code stays | Everything since the snapshot is lost |
-| Undo a release that changed the schema | Puts prod's and staging's tables back at the old schema, then reverts the code | A bad release moved `META#schema` up, and you cannot fix forward | Everything on prod since the release's pre-release snapshot is lost |
+| Undo a release that changed the schema | Puts staging's table, and prod's if the release reached prod, back at the old schema, then reverts the code | A bad release moved `META#schema` up, and you cannot fix forward | Everything on staging since its snapshot is lost. If the release reached prod, everything on prod since the release's pre-release snapshot is lost too. |
 | Rebuild off AWS | Use the pulled snapshot and images to set up a new account | The AWS account is gone | A new account, new URLs, new secrets |
 
 ### Rules for every restore
@@ -382,7 +382,10 @@ step in CloudShell or the AWS console, unless the step says otherwise.
       switch is tripped; that is expected.
     - Only if the workflow cannot run: `make migrate STACK=<stack>`, then
       `make migrate-end STACK=<stack>`, with the stack's credentials. This is the other exception
-      in rule 4.
+      in rule 4. Run them from a checkout of the commit that the stack runs now: the commit of the
+      last **Deploy** run whose job for this stack passed, or the commit you deployed by hand in
+      step 4. `make migrate` upgrades the table to the checkout's `SCHEMA_VERSION`. From a newer
+      commit, it can move the table past the deployed code, and the API then refuses to start.
 8. Reset the kill switch with the **Kill switch reset** workflow. See
    [Reset the kill switch](cost-guard-and-kill-switch.md#reset-the-kill-switch).
 9. Run `make smoke URL=<stack URL>`. Open the app on a phone.
@@ -396,22 +399,38 @@ revert alone fails, for two reasons:
   It fails with `SchemaMismatch`, so the release stops before prod.
 - On prod, the older API refuses to start on the newer table.
 
-So you put both tables back at the old schema first, then merge the revert.
+So you put the tables back at the old schema first, then merge the revert.
 
 !!! warning
-    This loses every change made on prod since the bad release's pre-release snapshot. If you can
-    fix forward instead, do that. Like the other restores, this procedure is not tested by CI.
+    If the release reached prod, this loses every change made on prod since the bad release's
+    pre-release snapshot. If you can fix forward instead, do that. Like the other restores, this
+    procedure is not tested by CI.
 
 #### Before you start
 
-- The bad release's pre-release snapshot on prod: the newest key in
-  `snapshots/pre-release/` from before its prod deploy. Its header's `schema_version` must be the
-  old version.
-- A staging snapshot at the old schema. CI takes no pre-release snapshot on staging, so use the
-  last nightly from before the release reached staging. Check its header the same way.
-- A PR that reverts the release, with CI passing. Do not merge it yet.
+1. Read prod's `META#schema`, with the get-item command in
+   [Restore one recipe](#restore-one-recipe) step 3 and `TABLE=plateful-prod`. Compare it with the
+   bad release's `SCHEMA_VERSION`:
+
+    | Prod's `META#schema` | What happened | What to do |
+    | --- | --- | --- |
+    | The old version | The release stopped at staging. Prod still runs the older code. | Do only the staging steps (4 to 6). If the bad release's **Deploy** run still waits for approval of prod, open the run and select **Review deployments**, then **Reject**. Never approve it. |
+    | The new version | The release reached prod. | Do every step. |
+
+2. Merge nothing else to `main` until the revert has deployed (step 6). Each push to `main` runs the
+   **Deploy** workflow. A commit that still has the bad release runs `make migrate` with the newer
+   code and moves the restored tables up again.
+3. Get these:
+    - If the release reached prod: the bad release's pre-release snapshot on prod, the newest key in
+      `snapshots/pre-release/` from before its prod deploy. Its header's `schema_version` must be
+      the old version.
+    - A staging snapshot at the old schema. CI takes no pre-release snapshot on staging, so use the
+      last nightly from before the release reached staging. Check its header the same way.
+    - A PR that reverts the release, with CI passing. Do not merge it yet.
 
 #### Steps
+
+Steps 1 to 3 and 7 to 8 are for prod. If the release stopped at staging, start at step 4.
 
 1. Trip prod's kill switch (step 2 of [Restore the whole table](#restore-the-whole-table)). Keep
    it tripped until step 7.
@@ -426,9 +445,10 @@ So you put both tables back at the old schema first, then merge the revert.
    needs a working API for its smoke checks, and its kill switch test refuses a tripped switch.
    Until the revert deploys, a new staging API instance refuses to start on the old schema.
 6. Merge the revert PR. Staging's `make migrate` finds the old schema and does nothing. Wait for
-   staging's job to pass, then approve prod. Prod's `make migrate` also does nothing, and the
-   deploy keeps the kill switch tripped. Prod's smoke step then fails on the API checks; that is
-   expected.
+   staging's job to pass, then approve prod. Prod's `make migrate` also does nothing.
+    - If you did steps 1 to 3: the deploy keeps prod's kill switch tripped, so prod's smoke step
+      fails on the API checks. That is expected. Continue with step 7.
+    - If the release stopped at staging: prod's smoke step passes, and you are done.
 7. Reset prod's kill switch with the **Kill switch reset** workflow.
 8. Run `make smoke URL=<prod URL>`. Open the app on a phone.
 

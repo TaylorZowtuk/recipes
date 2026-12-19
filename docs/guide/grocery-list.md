@@ -122,12 +122,14 @@ ran out. It is on this week's list only.
 1. Type in **Add to the list** (2), for example `paper towels` or `2 L olive oil`.
 2. Select **Add**, or press ++enter++.
 3. If the app knows the ingredient, it adds the Extra at once (see the table).
-4. If the app does not know it, it asks for a Store Category:
+4. If the app does not know it, it needs a Store Category. If a suggested category already shows
+   under the field, **Add** puts the Extra in that category. If no category shows, the app asks for
+   one:
 
     ![The add field with birthday candles typed and the Store Category list open for a choice](../images/guide/grocery-list-extra-category.png){ width="320" }
 
     1. Check the text (1).
-    2. Select a category in **Store Category for "**…**"** (2). It can already show a suggested category.
+    2. Select a category in **Store Category for "**…**"** (2).
     3. Select **Add** (3).
 
 **Result:** the Extra is on the list with **+ added**. The field stays focused, so you can type the next one.
@@ -136,7 +138,7 @@ ran out. It is on this week's list only.
 | --- | --- |
 | A wording the Wording Cache knows and is Confirmed, such as `garlic cloves` | Joins that Canonical Ingredient's item, as **+ added**. It adds no amount. |
 | The name of a Canonical Ingredient, such as `lemon` | Joins that item. |
-| A known name after an amount, such as `2 lemon` or `2 L olive oil` | Joins that item. The full text shows in the note: **+ added · 2 L olive oil**. The name must be exact: `2 lemons` does not match *lemon*. |
+| A known name after an amount, such as `2 lemon` or `2 L olive oil` | Joins that item. The full text shows in the note: **+ added · 2 L olive oil**. If neither the name nor a Confirmed wording matches, it does not join: for example `2 lemons` when only *lemon* is known. |
 | Anything else, such as `paper towels` | Its own item, in the Store Category you choose. |
 
 | Category choice | How it is made |
