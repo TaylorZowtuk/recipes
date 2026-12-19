@@ -22,7 +22,7 @@ export type ShotOptions = {
   /**
    * Only this element and `padding` CSS pixels around it, scrolled into view. If the viewport
    * can't show all of it, clear of the tab bar, the viewport grows to the page's height, as for
-   * `fullPage`.
+   * `fullPage`, and the tab bar is hidden for the shot.
    */
   element?: Locator;
   /** Around `element`, in CSS pixels. Default 16. */
@@ -54,7 +54,7 @@ export async function shot(
   // A full-page shot makes the viewport as tall as the page, so the tab bar and other fixed parts
   // stay where they belong (WebKit's own fullPage paints them mid-page), then puts it back. So does
   // an element shot whose element, scrolled into view, is still cut off by the viewport's edge or
-  // hidden under the tab bar.
+  // hidden under the tab bar; that shot hides the tab bar.
   const viewport = page.viewportSize();
   const grow = async () => {
     if (!viewport) return;
@@ -70,6 +70,10 @@ export async function shot(
       await options.element.scrollIntoViewIfNeeded();
       if (await hidden(options.element)) {
         await grow();
+        // Grown, the element runs under the fixed tab bar, which would show in the clip's padding.
+        await page.evaluate(() =>
+          document.querySelector<HTMLElement>(".places")?.style.setProperty("visibility", "hidden"),
+        );
         await options.element.scrollIntoViewIfNeeded();
       }
       clip = await clipAround(page, options.element, options.padding ?? 16);
@@ -89,7 +93,10 @@ export async function shot(
     await page.evaluate(draw, place(callouts, boxes, frame));
     await page.screenshot({ path: file, clip, animations: "disabled", caret: "hide" });
   } finally {
-    await page.evaluate(() => document.getElementById("docs-callouts")?.remove());
+    await page.evaluate(() => {
+      document.getElementById("docs-callouts")?.remove();
+      document.querySelector<HTMLElement>(".places")?.style.removeProperty("visibility");
+    });
     if (viewport) await page.setViewportSize(viewport);
   }
   return file;

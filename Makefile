@@ -188,7 +188,7 @@ check: deps nltk-data
 	@echo "make check: all passed"
 
 fix: deps
-	cd backend && uv run --locked ruff check --fix . && uv run --locked ruff format .
+	cd backend && uv run --locked ruff check --fix . ../docs/hooks && uv run --locked ruff format . ../docs/hooks
 	cd frontend && pnpm exec biome check --write .
 	terraform fmt -recursive infra
 
@@ -251,10 +251,11 @@ docs-serve: deps
 docs-screenshots: deps
 	cd frontend && pnpm exec playwright test -c docs-screenshots/playwright.config.ts $(if $(SHOTS),--grep '$(SHOTS)')
 
+# The docs site's hooks (docs/hooks/) run in the backend's venv, so they're checked with it.
 py-lint:
-	cd backend && uv run --locked ruff check . && uv run --locked ruff format --check .
+	cd backend && uv run --locked ruff check . ../docs/hooks && uv run --locked ruff format --check . ../docs/hooks
 py-types:
-	cd backend && uv run --locked pyright
+	cd backend && uv run --locked pyright . ../docs/hooks
 # Four pytest-xdist workers: GitHub's runners have four CPUs, and more workers here only contend
 # with the other checks. loadgroup keeps each xdist_group's tests on one worker.
 py-test:
