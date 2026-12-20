@@ -383,8 +383,8 @@ step in CloudShell or the AWS console, unless the step says otherwise.
     - Only if the workflow cannot run: `make migrate STACK=<stack>`, then
       `make migrate-end STACK=<stack>`, with the stack's credentials. This is the other exception
       in rule 4. Run them from a checkout of the commit that the stack runs now: the commit of the
-      last **Deploy** run whose job for this stack passed, or the commit you deployed by hand in
-      step 4. `make migrate` upgrades the table to the checkout's `SCHEMA_VERSION`. From a newer
+      last **Deploy** run whose `make deploy` step for this stack passed (the job can still fail
+      after that step, at smoke or e2e), or the commit you deployed by hand in step 4. `make migrate` upgrades the table to the checkout's `SCHEMA_VERSION`. From a newer
       commit, it can move the table past the deployed code, and the API then refuses to start.
 8. Reset the kill switch with the **Kill switch reset** workflow. See
    [Reset the kill switch](cost-guard-and-kill-switch.md#reset-the-kill-switch).
