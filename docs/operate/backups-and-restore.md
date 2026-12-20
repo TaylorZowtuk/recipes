@@ -382,10 +382,13 @@ step in CloudShell or the AWS console, unless the step says otherwise.
       switch is tripped; that is expected.
     - Only if the workflow cannot run: `make migrate STACK=<stack>`, then
       `make migrate-end STACK=<stack>`, with the stack's credentials. This is the other exception
-      in rule 4. Run them from a checkout of the commit that the stack runs now: the commit of the
-      last **Deploy** run whose `make deploy` step for this stack passed (the job can still fail
-      after that step, at smoke or e2e), or the commit you deployed by hand in step 4. `make migrate` upgrades the table to the checkout's `SCHEMA_VERSION`. From a newer
-      commit, it can move the table past the deployed code, and the API then refuses to start.
+      in rule 4. Run them from a checkout of the commit that the stack runs now. This is the
+      commit of the last **Deploy** run whose `make deploy` step for this stack passed, even if a
+      later step in that job (such as smoke) failed. If a `make deploy` step failed after its
+      `terraform apply` finished, the stack runs that run's commit. If you deployed by hand in
+      step 4, it is the commit you deployed. `make migrate` upgrades the table to the checkout's
+      `SCHEMA_VERSION`. From a newer commit, it can move the table past the deployed code, and the
+      API then refuses to start.
 8. Reset the kill switch with the **Kill switch reset** workflow. See
    [Reset the kill switch](cost-guard-and-kill-switch.md#reset-the-kill-switch).
 9. Run `make smoke URL=<stack URL>`. Open the app on a phone.
