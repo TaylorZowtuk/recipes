@@ -1,7 +1,7 @@
 name: Docs
 
 # Builds the docs site strictly and publishes it to GitHub Pages, on every push to main that can
-# change it. The repo's Pages source must be "GitHub Actions" (Settings → Pages).
+# change it: its pages, its dependencies or the toolchain that builds it. The repo's Pages source must be "GitHub Actions" (Settings → Pages).
 on:
   push:
     branches: [main]
@@ -11,6 +11,10 @@ on:
       - CONTEXT.md # the glossary page includes it
       - backend/pyproject.toml # the docs dependency group
       - backend/uv.lock
+      - backend/.python-version # the toolchain the build runs in
+      - Makefile
+      - docker/**
+      - compose.yaml
       - .github/workflows/docs.yml
   workflow_dispatch:
 
