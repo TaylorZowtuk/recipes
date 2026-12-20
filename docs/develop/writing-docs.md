@@ -7,6 +7,10 @@ These rules apply to every page on this site. They combine two standards:
 | [Diátaxis](https://diataxis.fr/) | Which kind of page you write, and where it goes |
 | [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE) | How you write each sentence |
 
+The site is published at <https://taylorzowtuk.github.io/recipes/>. Each push to `main` that changes
+the docs runs the [Docs workflow](../../.github/workflows/docs.yml), which builds the site strictly and
+publishes it. To preview locally, run `make docs-serve`.
+
 ## Choose the kind of page
 
 | Kind | Section | Purpose | Reader's question | Form |

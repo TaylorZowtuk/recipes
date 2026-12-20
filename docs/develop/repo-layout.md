@@ -16,7 +16,7 @@ recipes/
 ├── .pre-commit-config.yaml← the pre-commit hook: gitleaks only
 ├── .out-of-scope/         ← ideas decided against, with the reason (for triage)
 ├── .claude/skills/        ← the repo's Claude Code skills (enrich-pending)
-├── .github/workflows/     ← ci.yml, deploy.yml, kill-switch-reset.yml
+├── .github/workflows/     ← ci.yml, deploy.yml, docs.yml, kill-switch-reset.yml
 ├── backend/               ← the API, ingest and the CLIs: one uv project, one `recipes` package
 │   ├── AGENTS.md
 │   ├── pyproject.toml     ← dependencies and the ruff and pyright settings

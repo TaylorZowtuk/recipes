@@ -2,6 +2,7 @@
 # Pages live in docs/. Relative links out of docs/ (to code, CONTEXT.md, AGENTS.md) become GitHub links
 # (docs/hooks/repo_links.py), so they work both on GitHub and on the site.
 site_name: Plateful
+site_url: https://taylorzowtuk.github.io/recipes/
 site_description: A household's recipe collection, week plan and grocery list, as an offline-capable PWA.
 repo_url: https://github.com/TaylorZowtuk/recipes
 repo_name: TaylorZowtuk/recipes

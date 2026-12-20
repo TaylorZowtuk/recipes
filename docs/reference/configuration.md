@@ -276,6 +276,7 @@ Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
 | --- | --- | --- | --- |
 | `staging` | `main` only | None | `deploy.yml` `staging` job, `kill-switch-reset.yml` |
 | `prod` | `main` only | The operator | `deploy.yml` `prod` job, `kill-switch-reset.yml` |
+| `github-pages` | `main` only | None | `docs.yml` `deploy` job. GitHub made it when Pages was turned on. |
 
 ### Secrets
 
@@ -287,6 +288,7 @@ No workflow reads a secret today. There are no AWS keys in GitHub: deploys use O
 | --- | --- | --- |
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull requests, manual | None |
 | [`deploy.yml`](../../.github/workflows/deploy.yml) | Push to `main`, manual | None |
+| [`docs.yml`](../../.github/workflows/docs.yml) | Push to `main` that changes the docs site or its toolchain, manual | None |
 | [`kill-switch-reset.yml`](../../.github/workflows/kill-switch-reset.yml) | Manual | `stack`: `staging` or `prod` |
 
 ## `.aws-setup.env`
