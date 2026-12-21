@@ -220,7 +220,7 @@ See the [grocery version and replay ADR](../adr/2026-12-01-grocery-version-and-r
 must equal the backend's `SCHEMA_VERSION` (a test checks it). When `/api/sync` reports a newer one,
 [`schemaReload.ts`](../../frontend/src/schemaReload.ts):
 
-1. Does nothing while Cooking mode is open. The next poll tries again.
+1. Does nothing unless it is a safe moment (see [Release switch](#release-switch)). The next poll tries again.
 2. Asks the service worker registration to update, and waits for the new worker to install. If none is
    uploaded yet, it tries again on the next poll.
 3. Tells the waiting worker to `SKIP_WAITING` and waits for it to take control.
@@ -229,6 +229,30 @@ must equal the backend's `SCHEMA_VERSION` (a test checks it). When `/api/sync` r
 6. Reloads the page into the new build.
 
 Without a service worker (an insecure origin), a session mark allows one reload per schema version.
+Its protections against reloading forever are the same with the safe-moment check.
+
+## Release switch
+
+A new build that doesn't change the schema is switched to on return to the foreground, with no prompt
+and no banner. See the
+[release switch ADR](../adr/2026-12-20-switch-to-a-new-release-on-return-at-a-safe-moment.md).
+
+1. When the document becomes visible, the app calls `registration.update()`. It doesn't check while the
+   app stays on screen.
+2. If a new worker is installed and waiting, and it is a safe moment, the app sends the Queued Changes it
+   can, tells the worker to `SKIP_WAITING` and reloads. Cached data is kept.
+3. If it isn't a safe moment, nothing happens. The next return to the foreground tries again.
+4. A tab whose worker was replaced by another tab's switch remembers that it runs old code, and reloads
+   on its next safe return.
+
+A **safe moment** is shared with the schema reload: Cooking mode is closed, the Timer dock holds no Timer
+(paused or ringing: Timers live only in the page), and no screen has unsaved input. A screen raises the
+app-wide unsaved-input signal while it has some: an open Recipe edit or Review item edit (even before a
+field changes), text in Add a recipe's paste box or URL field, or an Extra being typed. A new screen with
+input worth keeping must raise it too.
+
+A phone can run the previous build against a newer API. An API change without a schema bump must keep
+working for the previous build, and a breaking change goes through a schema bump.
 
 ## The service worker
 
@@ -238,13 +262,14 @@ Without a service worker (an insecure origin), a session mark allows one reload 
 | --- | --- |
 | `precacheAndRoute(self.__WB_MANIFEST)` | Precaches the build: JS, CSS, HTML and the WOFF2 fonts |
 | `cleanupOutdatedCaches()` | Deletes precaches of older builds |
-| `SKIP_WAITING` message | A new build installs beside the old one and takes over on the next launch, or at once when the page asks (a schema change) |
+| `SKIP_WAITING` message | A new build installs beside the old one and takes over when the page asks: on return to the foreground at a safe moment, or for a schema change |
 | `clients.claim()` on activate | The first install controls the page that installed it |
 | `NavigationRoute` | Every app route opens `index.html` |
 | The data route | `/api/v/*` and `/images/*` GETs come from the sync engine's caches, else the network |
 
-`registerType` is `prompt`: a new build never reloads the page by itself. While Cooking mode is open, the
-engine holds off installing a new build.
+`registerType` is `prompt`: the worker never reloads the page by itself. The page asks for the switch only
+at a safe moment, so a new build never replaces one in the middle of cooking mode, with a Timer running or
+with unsaved input.
 
 Deploys upload `assets/*` as immutable and never delete old assets, because phones on the previous release
 and their precaches still ask for them. See [Deploys and environments](../operate/deploys-and-environments.md).

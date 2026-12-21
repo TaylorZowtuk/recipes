@@ -178,7 +178,7 @@ The script prints `ok` or `FAIL` per check and exits 1 if any failed.
 ## After a release
 
 1. Open the prod URL on a phone.
-2. Close the installed app fully, then open it again. A new build takes over on the next launch.
+2. Switch away from the installed app and back. A new build takes over on return, unless Cooking mode, a Timer or unsaved input is open.
 3. Check the Recipes tab loads.
 
 ## Deploy by hand

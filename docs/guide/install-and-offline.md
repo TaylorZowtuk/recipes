@@ -178,9 +178,9 @@ When the Collection changed, the screen keeps the old version until the new one 
 
 | Kind of update | What happens | What you do |
 | --- | --- | --- |
-| A new version of the app, same data format | It downloads in the background and starts the next time you open Plateful (after you close every Plateful window or tab). | Close Plateful and open it again to get it sooner. |
+| A new version of the app, same data format | It downloads in the background. When you come back to Plateful, it reloads into the new version, with one brief reload and no prompt. | Nothing. |
 | A new data format | Plateful sends the Queued Changes it can, deletes its copy of the data, and reloads into the new version. Then it copies the data again. | Nothing. |
-| A new data format while Cooking mode is open | Plateful waits. It reloads after you close Cooking mode. | Finish cooking. |
+| Cooking mode is open, a Timer is running, or you have unsaved input (an open edit, text in Add a recipe, an Extra being typed) | Plateful waits. It tries again the next time you come back to it. | Finish, save or discard, then switch away and back. |
 
 ## Troubleshooting
 
@@ -190,7 +190,7 @@ When the Collection changed, the screen keeps the old version until the new one 
 | **The Collection couldn’t be loaded.** | The first load failed, and the device has no copy. | Select **Try again**. |
 | The Week tab shows the Demo, but you are an Editor | The session ended, or you signed out. | Sign in again. |
 | Changes waiting to sync do not go | The device is offline, Plateful is updating, or the session ended. | Read the banner. See [The sync banner](#the-sync-banner). |
-| An old version of the app stays | The new version starts only on the next launch. | Close every Plateful window, then open it again. |
+| An old version of the app stays | The app switches only when you come back to it with no Cooking mode, Timer or unsaved input. | Finish those, then switch away and back, or close Plateful and open it again. |
 
 ## Related
 

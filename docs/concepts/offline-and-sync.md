@@ -227,8 +227,8 @@ does not delete the queue: it waits for sign-in.
 
 | Update | What happens |
 | --- | --- |
-| No schema change | The new build installs in the background and takes over at the next launch. |
-| Schema change (`/api/sync` reports a newer schema version) | The phone sends what it can of the queue, takes the new build, deletes the cached data, reloads, and fills the cache again. It never reloads during Cooking mode. The queue is kept apart from the Cache API, so it survives. Kept Week Plans of the old schema are dropped and read again. |
+| No schema change | The new build installs in the background. When the app comes back to the foreground at a safe moment, it sends the queue it can, takes the new build and reloads, keeping the cached data. There is no prompt. |
+| Schema change (`/api/sync` reports a newer schema version) | The phone sends what it can of the queue, takes the new build, deletes the cached data, reloads, and fills the cache again. It waits for the same safe moment: not in Cooking mode, with no Timer, and with no unsaved input. The queue is kept apart from the Cache API, so it survives. Kept Week Plans of the old schema are dropped and read again. |
 
 ## Related
 
