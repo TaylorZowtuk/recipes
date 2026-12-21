@@ -226,6 +226,7 @@ def test_an_alternative_left_out_still_lowers_the_lines_confidence(line: str) ->
     [
         ("1 cup milk (dairy or oat)", "milk", "dairy or oat"),
         ("salt and pepper", "salt and pepper", None),
+        ("1 tbsp coriander and cumin", "coriander and cumin", None),
         ("2 tbsp oil, or to taste", "oil", "or to taste"),
     ],
 )
