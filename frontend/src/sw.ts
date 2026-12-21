@@ -11,7 +11,8 @@ import { CARDS, DATA, PHOTOS } from "./syncEngine";
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (PrecacheEntry | string)[] };
 
 // The build, fonts included, so the app opens and keeps its look offline. A new build installs
-// beside the old one and takes over on the next launch, unless the page asks it to now.
+// beside the old one and takes over when the page asks it to: on a return to the foreground at a
+// safe moment, or on a schema change. With no page open, it takes over on the next launch.
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 self.addEventListener("message", (event) => {

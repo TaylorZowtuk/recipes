@@ -1,5 +1,5 @@
-// Whether cooking mode is open. While it is, the sync engine holds off installing a new build, so
-// the page can't reload under the cook; the next poll after it closes installs it.
+// Whether cooking mode is open. It is one part of the safe moment (safeMoment.ts): while it is
+// open the page doesn't reload into a new build under the cook; a later return or poll does.
 let opened = 0;
 
 export const isCookingModeOpen = () => opened > 0;
