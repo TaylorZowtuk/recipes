@@ -516,8 +516,16 @@ def normalize_wording(name: str) -> str:
 
 
 def _edge(character: str) -> bool:
-    """Whether a wording sheds the character at its ends: whitespace, punctuation or a symbol."""
-    return character.isspace() or unicodedata.category(character)[0] in "PS"
+    """Whether a wording sheds the character at its ends: whitespace, punctuation, a symbol, or an
+    invisible character that styles one ("✔️"). An accent written as its own character stays.
+    """
+    category = unicodedata.category(character)
+    return (
+        character.isspace() or category[0] in "PS" or category == "Cf" or character in EMOJI_STYLE
+    )
+
+
+EMOJI_STYLE = "\N{VARIATION SELECTOR-15}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"
 
 
 def _normalized(name: str) -> str:

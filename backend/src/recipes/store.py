@@ -38,6 +38,7 @@ from recipes.models import (
     WeekVersions,
     Wording,
     card_for,
+    normalize_wording,
 )
 
 if TYPE_CHECKING:
@@ -551,8 +552,13 @@ class Store:
         return None if item is None else _from_item(Wording, item)
 
     def wordings(self, page_size: int | None = None) -> list[Wording]:
-        """The Wording Cache, in wording order. `page_size` lets tests force several pages."""
-        return self._partition(Wording, "WORDING", page_size)
+        """The Wording Cache, in wording order. `page_size` lets tests force several pages. A key
+        stored before wordings shed their symbols ("▢ sea salt") is left out, so it can't stand in
+        for the wording it now normalizes to.
+        """
+        return self._partition(
+            Wording, "WORDING", page_size, keep=lambda sk: sk == normalize_wording(sk)
+        )
 
     # Source guards and Queued Ingests
 
@@ -1027,8 +1033,16 @@ class Store:
             raise
         return saved
 
-    def _partition[M: BaseModel](self, model: type[M], pk: str, page_size: int | None) -> list[M]:
-        """Every item in partition `pk`, in sort key order, read consistently."""
+    def _partition[M: BaseModel](
+        self,
+        model: type[M],
+        pk: str,
+        page_size: int | None,
+        keep: Callable[[str], bool] = lambda _: True,
+    ) -> list[M]:
+        """Every item in partition `pk` whose sort key it should `keep`, in sort key order, read
+        consistently.
+        """
         query: QueryInputTypeDef = {
             "TableName": self.table,
             "KeyConditionExpression": "PK = :pk",
@@ -1040,7 +1054,11 @@ class Store:
         items: list[M] = []
         while True:
             page = self.client.query(**query)
-            items += [_from_item(model, item) for item in page.get("Items", [])]
+            items += [
+                _from_item(model, item)
+                for item in page.get("Items", [])
+                if keep(item["SK"].get("S", ""))
+            ]
             if "LastEvaluatedKey" not in page:
                 return items
             query["ExclusiveStartKey"] = page["LastEvaluatedKey"]

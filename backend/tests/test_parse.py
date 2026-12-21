@@ -192,11 +192,15 @@ def test_a_name_past_its_limit_ends_in_an_ellipsis() -> None:
         ("▢ ¼ teaspoon sea salt", "¼ teaspoon sea salt"),
         ("▢ ½ cup olive oil", "½ cup olive oil"),
         ("▢ olive oil", "olive oil"),
+        ("▢ 1 cup", "1 cup"),
         ("☐ 2 eggs", "2 eggs"),
         ("• 2 cups flour", "2 cups flour"),
         ("□■ 3 tbsp butter, melted", "3 tbsp butter, melted"),
         ("✓ 1 onion, diced", "1 onion, diced"),
         ("✔ parsley, to garnish", "parsley, to garnish"),
+        ("✔️ parsley, to garnish", "parsley, to garnish"),
+        ("☑️ 2 eggs", "2 eggs"),
+        ("▢\u200b1 tsp salt", "1 tsp salt"),
         ("◦ 2 limes", "2 limes"),
         ("‣ 1 cup rice", "1 cup rice"),
         ("▪ 4 carrots", "4 carrots"),
@@ -224,7 +228,15 @@ def test_a_line_that_is_only_marks_is_named_by_its_text(line: str) -> None:
 
 @pytest.mark.parametrize(
     "line",
-    ["1. 2 cups flour", "(14 oz) can tomatoes", "½ cup olive oil", "-2 cups flour", "Salt", "#2"],
+    [
+        "1. 2 cups flour",
+        "(14 oz) can tomatoes",
+        "½ cup olive oil",
+        "-2 cups flour",
+        "Salt",
+        "#2",
+        "~ 1 cup sugar",
+    ],
 )
 def test_a_line_starting_with_a_digit_bracket_or_letter_keeps_its_start(line: str) -> None:
     assert unmarked(line) == line

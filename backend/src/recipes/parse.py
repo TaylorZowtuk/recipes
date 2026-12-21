@@ -17,6 +17,8 @@ SHORT_UNITS = {"cp": "cup"}
 # The parser leaves "2 dozen" as text, writing "1 1/2" as "1#1$2" and "a dozen" as "dozen".
 DOZEN = re.compile(r"^(?P<low>[\d#$./]*)(?:-(?P<high>[\d#$./]+))?\s*dozen$")
 DOZEN_WORD = re.compile(r"\bdozen\b", re.IGNORECASE)
+# Symbols ("▢", "✓"), and the invisible characters that join or style an emoji ("✔️").
+MARKS = {"So", "Mn", "Me", "Cf"}
 # Bullets that Unicode files as punctuation or maths, not as symbols like "▢" and "✓".
 BULLETS = "\N{BULLET}\N{TRIANGULAR BULLET}\N{HYPHEN BULLET}\N{BULLET OPERATOR}\N{MIDDLE DOT}"
 # The most confidence a line can have when one of its amounts isn't a number ("a few sprigs"),
@@ -72,12 +74,12 @@ def unmarked(text: str) -> str:
     """
     rest = text.lstrip()
     while rest and (
-        unicodedata.category(rest[0]) == "So"
+        unicodedata.category(rest[0]) in MARKS
         or rest[0] in BULLETS
         or (rest[0] in "-*" and rest[1:2].isspace())
     ):
         rest = rest[1:].lstrip()
-    return rest if rest != text.lstrip() else text
+    return rest
 
 
 def _label(text: str) -> str:
