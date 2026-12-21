@@ -150,7 +150,7 @@ Every file is in [`frontend/src/`](../../frontend/src/). Each `x.ts` has its tes
 | Fridge | `FridgeScreen.tsx`, `fridge.ts`, `fridgeStore.ts` | The Fridge and its matching |
 | Sites | `FavoriteSitesScreen.tsx`, `favoriteSites.ts` | The Sites tab and its Draft |
 | Kitchen settings | `KitchenSettingsScreen.tsx`, `kitchenSettings.ts` | Store Categories and Pantry Staples |
-| Sync and offline | `syncEngine.ts`, `collection.ts`, `sw.ts`, `syncStatus.ts`, `schemaReload.ts`, `schemaVersion.ts` | The cache, the poll, the service worker, the banners, the schema reload |
+| Sync and offline | `syncEngine.ts`, `collection.ts`, `sw.ts`, `syncStatus.ts`, `schemaReload.ts`, `schemaVersion.ts`, `releaseSwitch.ts`, `newBuild.ts`, `safeMoment.ts`, `unsavedInput.ts` | The cache, the poll, the service worker, the banners, the schema reload, the release switch and its safe moment |
 | Auth | `session.ts`, `SignInScreen.tsx`, `googleIdentity.ts`, `AccountMenu.tsx`, `accountMenu.ts` | Sign in and out, the remembered role, the account menu |
 
 Test-only helpers: `nutrition.fixtures.ts`, `review.fixtures.ts`, and in `e2e/`, `stubCollection.ts`.
