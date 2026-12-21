@@ -19,9 +19,13 @@ export const isTakingOver = () => takingOver;
 
 /**
  * Tells the waiting worker to take over. Says whether it did: false when the worker went redundant
- * first, as when a newer build replaced it while it waited.
+ * first, as when a newer build replaced it while it waited. True at once when another tab already
+ * made it take over, since no controllerchange is left to come.
  */
 export async function takeOver(container: ServiceWorkerContainer, waiting: ServiceWorker) {
+  if (container.controller === waiting || ["activating", "activated"].includes(waiting.state)) {
+    return true;
+  }
   takingOver = true;
   try {
     return await new Promise<boolean>((resolve) => {
