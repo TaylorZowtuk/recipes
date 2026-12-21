@@ -1,0 +1,183 @@
+import { expect, it } from "vitest";
+import { startReleaseSwitch } from "./releaseSwitch";
+
+// A page controlled by a service worker (none yet when `controlled` is false), whose update finds a
+// new build installed and waiting when `found` is true. Everything it does lands in `steps`.
+function fakePage({ found = true, controlled = true } = {}) {
+  const steps: string[] = [];
+  const container = Object.assign(new EventTarget(), {
+    controller: (controlled ? {} : null) as object | null,
+    getRegistration: async () => registration,
+  });
+  // Another build's worker taking over, as when this page or another tab asked it to.
+  const takeOver = () => {
+    registration.waiting = null;
+    container.controller = {};
+    steps.push("controllerchange");
+    container.dispatchEvent(new Event("controllerchange"));
+  };
+  // A worker that `page.replaced` makes redundant before it can take over, as when a newer build
+  // replaces it while it waits.
+  const worker = Object.assign(new EventTarget(), {
+    state: "installed",
+    postMessage(message: unknown) {
+      steps.push(`message ${JSON.stringify(message)}`);
+      if (!page.replaced) return queueMicrotask(takeOver);
+      queueMicrotask(() => {
+        worker.state = "redundant";
+        registration.waiting = null;
+        worker.dispatchEvent(new Event("statechange"));
+      });
+    },
+  });
+  const registration = {
+    installing: null,
+    waiting: null as typeof worker | null,
+    async update() {
+      steps.push("update");
+      if (page.found) registration.waiting = worker;
+    },
+  };
+  const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const page = {
+    found,
+    replaced: false,
+    steps,
+    safe: true,
+    takeOver,
+    show() {
+      document.visibilityState = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+    hide() {
+      document.visibilityState = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+    start: (replay = async () => void steps.push("replay")) =>
+      startReleaseSwitch({
+        serviceWorker: container as unknown as ServiceWorkerContainer,
+        document: document as unknown as Document,
+        reload: () => steps.push("reload"),
+        replay,
+        safe: () => page.safe,
+      }),
+  };
+  return page;
+}
+
+it("does nothing on a return to the foreground when no new build is waiting", async () => {
+  const page = fakePage({ found: false });
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(page.steps).toEqual(["update"]);
+});
+
+it("sends the Queued Changes, lets the waiting build take over, then reloads", async () => {
+  const page = fakePage();
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(page.steps).toEqual([
+    "update",
+    "replay",
+    'message {"type":"SKIP_WAITING"}',
+    "controllerchange",
+    "reload",
+  ]);
+});
+
+it("waits for a safe moment, then moves on a later return to the foreground", async () => {
+  const page = fakePage();
+  page.safe = false;
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+  expect(page.steps).not.toContain('message {"type":"SKIP_WAITING"}');
+
+  page.hide();
+  page.safe = true;
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
+});
+
+it("doesn't take over if the moment stopped being safe while it checked for a new build", async () => {
+  const page = fakePage();
+  const idle = page.start();
+  page.show();
+  page.safe = false;
+  await idle();
+  expect(page.steps).toEqual(["update"]);
+});
+
+it("still reloads when sending the Queued Changes fails", async () => {
+  const page = fakePage();
+  const idle = page.start(async () => {
+    throw new Error("offline");
+  });
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
+});
+
+it("does nothing when the page is hidden", async () => {
+  const page = fakePage();
+  const idle = page.start();
+  page.hide();
+  await idle();
+  expect(page.steps).toEqual([]);
+});
+
+it("runs once for two quick returns to the foreground", async () => {
+  const page = fakePage();
+  const idle = page.start();
+  page.show();
+  page.show();
+  await idle();
+  expect(page.steps.filter((step) => step === "reload")).toHaveLength(1);
+  expect(page.steps.filter((step) => step === "update")).toHaveLength(1);
+});
+
+it("reloads on the next safe return once another tab's switch replaced the worker", async () => {
+  const page = fakePage({ found: false });
+  page.safe = false;
+  const idle = page.start();
+  page.takeOver();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+
+  page.hide();
+  page.safe = true;
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
+  expect(page.steps).not.toContain('message {"type":"SKIP_WAITING"}');
+});
+
+it("isn't running old code when the first worker takes control of the page", async () => {
+  const page = fakePage({ found: false, controlled: false });
+  const idle = page.start();
+  page.takeOver();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+});
+
+it("doesn't reload when the waiting worker goes redundant, and a later return still runs", async () => {
+  const page = fakePage();
+  page.replaced = true;
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+
+  page.hide();
+  page.replaced = false;
+  page.found = true;
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
+});
