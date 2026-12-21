@@ -9,7 +9,7 @@ Supersedes in part the [offline cache and sync ADR](2026-10-01-offline-cache-and
 - **A safe moment** is when all of these hold:
   - Cooking mode isn't open.
   - The Timer dock holds no Timer, paused or ringing, because Timers live only in the page and a reload loses them.
-  - No screen has unsaved input: an open Recipe edit or Review item edit (even before a field changes), text in Add a recipe's paste box or URL field, or an Extra being typed. A screen raises an app-wide unsaved-input signal while it has some.
+  - No screen has unsaved input: an open Recipe edit or Review item edit (even before a field changes), text in Add a recipe's paste box or URL field, Add a recipe's review of an ingested recipe while it's open, an Extra being typed, or Favorite Sites or Kitchen Settings' Store Categories with unsaved changes. A screen raises an app-wide unsaved-input signal while it has some.
 - **If it isn't a safe moment, nothing happens.** The next return to the foreground tries again.
 - **The schema reload uses the same check.** `reloadForSchema` waits for a safe moment, where it only waited for Cooking mode to close. Its protections against reloading forever are unchanged.
 - **A second tab** whose service worker was replaced by another tab's switch remembers that it runs old code, and reloads on its next safe return.

@@ -248,8 +248,9 @@ and no banner. See the
 A **safe moment** is shared with the schema reload: Cooking mode is closed, the Timer dock holds no Timer
 (paused or ringing: Timers live only in the page), and no screen has unsaved input. A screen raises the
 app-wide unsaved-input signal while it has some: an open Recipe edit or Review item edit (even before a
-field changes), text in Add a recipe's paste box or URL field, or an Extra being typed. A new screen with
-input worth keeping must raise it too.
+field changes), text in Add a recipe's paste box or URL field, Add a recipe's review of an ingested recipe
+while it's open, an Extra being typed, or Favorite Sites or Kitchen Settings' Store Categories with unsaved
+changes. A new screen with input worth keeping must raise it too.
 
 A phone can run the previous build against a newer API. An API change without a schema bump must keep
 working for the previous build, and a breaking change goes through a schema bump.
