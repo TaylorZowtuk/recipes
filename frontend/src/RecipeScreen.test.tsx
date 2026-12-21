@@ -1,4 +1,6 @@
-import { isValidElement, type ReactElement } from "react";
+// @vitest-environment jsdom
+import { act, isValidElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +8,7 @@ import type { Card, Original, ParseFact, Recipe } from "./api/client";
 import { Ingredients, RecipeScreen, Steps } from "./RecipeScreen";
 import { stepTicks } from "./stepTicks";
 import { timers } from "./timers";
+import { hasUnsavedInput } from "./unsavedInput";
 
 // The Collection the recipe page reads its card from, with the recipe itself loading until a test
 // gives it one, and whether this device's person is an editor.
@@ -860,5 +863,46 @@ describe("RecipeScreen review", () => {
     // Nor does an editor's review list it, as Our Version's are edited in Edit.
     const markup = render(true, "awaiting_review", household([]));
     expect(markup).not.toMatch(/margarine|No substitutions suggested|hidden until confirmed/);
+  });
+
+  it("holds a mark while an editor's Edit is open, and lets go on Cancel or unmount", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    shown.cards = [card];
+    shown.recipe = recipe("ready");
+    shown.editor = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const click = (label: string) =>
+      act(() => {
+        const button = [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+        if (!button) throw new Error(`no ${label} button`);
+        button.click();
+      });
+    try {
+      expect(hasUnsavedInput()).toBe(false);
+      act(() =>
+        root.render(
+          <MemoryRouter initialEntries={[`/recipes/${card.id}/synthetic-test-beans`]}>
+            <Routes>
+              <Route path="/recipes/:id/:slug?" element={<RecipeScreen />} />
+            </Routes>
+          </MemoryRouter>,
+        ),
+      );
+      expect(hasUnsavedInput()).toBe(false);
+      click("Edit");
+      expect(hasUnsavedInput()).toBe(true);
+      click("Cancel");
+      expect(hasUnsavedInput()).toBe(false);
+      click("Edit");
+      expect(hasUnsavedInput()).toBe(true);
+      act(() => root.unmount());
+      expect(hasUnsavedInput()).toBe(false);
+    } finally {
+      host.remove();
+      shown.recipe = undefined;
+      shown.editor = false;
+    }
   });
 });
