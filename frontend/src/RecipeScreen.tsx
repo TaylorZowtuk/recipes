@@ -62,6 +62,7 @@ import { Tabs } from "./Tabs";
 import { TagList } from "./TagList";
 import { Toast, type ToastMessage } from "./Toast";
 import { timers } from "./timers";
+import { useUnsavedInput } from "./unsavedInput";
 import { SCALES } from "./weekPlan";
 
 // A recipe at /recipes/<id>/<slug>. The id finds it; a stale or missing slug is corrected in place.
@@ -93,6 +94,7 @@ function RecipePage() {
   const status = useRef<HTMLParagraphElement>(null);
   const [edit, dispatch] = useReducer(editing, { draft: null });
   const { draft } = edit;
+  useUnsavedInput(draft !== null);
   const ready = card && recipe.state === "ready" ? recipe.value : undefined;
   // A Pending recipe has no Facts, so nothing on it scales or converts: it shows as written.
   const pending = recipe.state === "ready" && recipe.value.status === "pending";

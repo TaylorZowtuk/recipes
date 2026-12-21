@@ -44,6 +44,7 @@ import { Sheet } from "./Sheet";
 import { EditorOnly } from "./session";
 import { Toast, type ToastMessage } from "./Toast";
 import { alphabetical, titleMatches } from "./titleSearch";
+import { useUnsavedInput } from "./unsavedInput";
 import { type BatchOutcome, batchOutcome } from "./writeOutcome";
 
 const EDIT_HEADING = "edit-categories-heading";
@@ -269,6 +270,7 @@ function CategoriesEditor({
   const [deleting, setDeleting] = useState<DraftCategory | null>(null);
   const { rows, drag, grip } = useCategoryDrag(draft, dispatch);
   const count = changeCount(draft);
+  useUnsavedInput(count > 0);
 
   // A new category's row starts at the foot of the list, so focus takes the editor there.
   const added = useRef(draft.addedSoFar);

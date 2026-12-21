@@ -1,6 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { openCookingMode } from "./cookingMode";
 import { reloadForSchema } from "./schemaReload";
+import { timers } from "./timers";
+import { markUnsavedInput } from "./unsavedInput";
+
+vi.mock("./timerSound", () => ({ unlockSound: () => {}, ring: () => {} }));
 
 const noReplay = async () => {};
 
@@ -48,7 +52,7 @@ function deps(serviceWorker?: unknown) {
       serviceWorker: serviceWorker as ServiceWorkerContainer | undefined,
       deleteCache: async (name: string) => void steps.push(`delete ${name}`),
       reload: () => steps.push("reload"),
-      cooking: () => false,
+      safe: () => true,
       storage: {
         getItem: (key: string) => stored.get(key) ?? null,
         setItem: (key: string, value: string) => void stored.set(key, value),
@@ -161,13 +165,13 @@ it("doesn't reload when it can't keep the once-per-version mark", async () => {
 it("waits while cooking mode is open, then reloads on a try after it closes", async () => {
   const sw = fakeWorker();
   const { steps, stored, deps: d } = deps(sw.serviceWorker);
-  d.cooking = () => true;
+  d.safe = () => false;
   expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(sw.steps).toEqual([]);
   expect(steps).toEqual([]);
   expect(stored.has("plateful.reloadedForSchema")).toBe(false);
 
-  d.cooking = () => false;
+  d.safe = () => true;
   const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   sw.installed();
@@ -179,7 +183,7 @@ it("doesn't take over if cooking mode opened while the new worker installed", as
   const sw = fakeWorker();
   const { steps, deps: d } = deps(sw.serviceWorker);
   let cooking = false;
-  d.cooking = () => cooking;
+  d.safe = () => !cooking;
   const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   cooking = true;
@@ -220,4 +224,37 @@ it("replays the queue before it drops the caches and reloads, and reloads when t
   };
   expect(await reloadForSchema(2, replay, failing.deps)).toBe(true);
   expect(failing.steps.at(-1)).toBe("reload");
+});
+
+it("holds off by default while a Timer is in the dock or a screen has unsaved input", async () => {
+  const stored = new Map<string, string>();
+  const reload = vi.fn();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+  vi.stubGlobal("location", { reload });
+  const release = markUnsavedInput();
+  try {
+    expect(await reloadForSchema(2, noReplay)).toBe(false);
+    release();
+    timers.start({
+      recipeId: "r1",
+      recipeTitle: "Synthetic Test Beans",
+      stepId: "s1",
+      stepNumber: 1,
+      position: 0,
+      written: "10 minutes",
+      lowS: 600,
+      highS: 600,
+    });
+    expect(await reloadForSchema(2, noReplay)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    timers.cancel("r1/s1/0");
+    expect(await reloadForSchema(2, noReplay)).toBe(true);
+    expect(reload).toHaveBeenCalled();
+  } finally {
+    release();
+    vi.unstubAllGlobals();
+  }
 });
