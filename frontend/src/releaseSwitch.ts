@@ -21,7 +21,8 @@ const browserDeps = (): Deps => ({
 // Each time the page comes back to the foreground at a safe moment, it moves to a new build: it
 // checks for one, sends the Queued Changes it can, lets the waiting worker take over and reloads.
 // The cached data stays. A page whose worker another tab replaced reloads the same way. At any
-// other moment it does nothing, and the next return to the foreground tries again.
+// other moment, one that starts while the Queued Changes send included, it doesn't switch, and the
+// next return to the foreground tries again.
 // Returns what resolves once the current try is done.
 export function startReleaseSwitch(deps: Deps = browserDeps()) {
   const container = deps.serviceWorker;
@@ -49,9 +50,10 @@ export function startReleaseSwitch(deps: Deps = browserDeps()) {
       // Unlike a schema reload, it sends the Queued Changes before the takeover, so a moment that
       // stops being safe meanwhile leaves the old build in control.
       await deps.replay().catch(() => {});
-      if (!(await takeOver(container, waiting))) return;
+      if (!deps.safe() || !(await takeOver(container, waiting))) return;
     } else {
       await deps.replay().catch(() => {});
+      if (!deps.safe()) return;
     }
     deps.reload();
   };

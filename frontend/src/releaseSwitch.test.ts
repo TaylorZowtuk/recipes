@@ -197,3 +197,26 @@ it("isn't running old code after a worker it asked for itself takes over", async
   await idle();
   expect(page.steps).not.toContain("reload");
 });
+
+it("doesn't take over if the moment stopped being safe while it sent the Queued Changes", async () => {
+  const page = fakePage();
+  const idle = page.start(async () => {
+    page.steps.push("replay");
+    page.safe = false;
+  });
+  page.show();
+  await idle();
+  expect(page.steps).toEqual(["update", "replay"]);
+});
+
+it("doesn't reload a page running old code if the moment stopped being safe while it sent the Queued Changes", async () => {
+  const page = fakePage({ found: false });
+  const idle = page.start(async () => {
+    page.steps.push("replay");
+    page.safe = false;
+  });
+  page.takeOver();
+  page.show();
+  await idle();
+  expect(page.steps).toEqual(["controllerchange", "replay"]);
+});
