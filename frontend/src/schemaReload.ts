@@ -1,3 +1,4 @@
+import { installed, takeOver } from "./newBuild";
 import { isSafeMoment } from "./safeMoment";
 import { CARDS, DATA, PHOTOS } from "./syncEngine";
 
@@ -27,51 +28,6 @@ export const replayBeforeReload = (replay: () => Promise<unknown>) => {
   replayQueue = replay;
 };
 export const replayQueued = () => replayQueue();
-
-// Resolves once the new worker found by an update has installed, or with none if there isn't one.
-export function installed(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
-  const worker = registration.installing;
-  if (!worker) return Promise.resolve(registration.waiting);
-  return new Promise((resolve) => {
-    const changed = () => {
-      if (worker.state === "installing") return;
-      worker.removeEventListener("statechange", changed);
-      resolve(worker.state === "installed" ? worker : null);
-    };
-    worker.addEventListener("statechange", changed);
-  });
-}
-
-// Whether this page asked the waiting worker to take over, so the controllerchange that follows is
-// its own and not another tab's.
-let takingOver = false;
-export const isTakingOver = () => takingOver;
-
-/**
- * Tells the waiting worker to take over. Says whether it did: false when the worker went redundant
- * first, as when a newer build replaced it while it waited.
- */
-export async function takeOver(container: ServiceWorkerContainer, waiting: ServiceWorker) {
-  takingOver = true;
-  try {
-    return await new Promise<boolean>((resolve) => {
-      const settle = (tookOver: boolean) => {
-        container.removeEventListener("controllerchange", controlled);
-        waiting.removeEventListener("statechange", changed);
-        resolve(tookOver);
-      };
-      const controlled = () => settle(true);
-      const changed = () => {
-        if (waiting.state === "redundant") settle(false);
-      };
-      container.addEventListener("controllerchange", controlled);
-      waiting.addEventListener("statechange", changed);
-      waiting.postMessage({ type: "SKIP_WAITING" });
-    });
-  } finally {
-    takingOver = false;
-  }
-}
 
 // The API moved to a schema this build can't read. Once the new build's service worker has taken
 // over, or where there is none, the Queued Changes are sent if they can be, the cached data goes and

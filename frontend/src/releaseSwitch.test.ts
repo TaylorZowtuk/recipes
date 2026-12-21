@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { takeOver as askToTakeOver } from "./newBuild";
 import { startReleaseSwitch } from "./releaseSwitch";
 
 // A page controlled by a service worker (none yet when `controlled` is false), whose update finds a
@@ -45,6 +46,12 @@ function fakePage({ found = true, controlled = true } = {}) {
     steps,
     safe: true,
     takeOver,
+    // This page asking the waiting worker to take over itself, as a schema reload does.
+    askToTakeOver: () =>
+      askToTakeOver(
+        container as unknown as ServiceWorkerContainer,
+        worker as unknown as ServiceWorker,
+      ),
     show() {
       document.visibilityState = "visible";
       document.dispatchEvent(new Event("visibilitychange"));
@@ -153,7 +160,7 @@ it("reloads on the next safe return once another tab's switch replaced the worke
   page.safe = true;
   page.show();
   await idle();
-  expect(page.steps.at(-1)).toBe("reload");
+  expect(page.steps.slice(-2)).toEqual(["replay", "reload"]);
   expect(page.steps).not.toContain('message {"type":"SKIP_WAITING"}');
 });
 
@@ -180,4 +187,36 @@ it("doesn't reload when the waiting worker goes redundant, and a later return st
   page.show();
   await idle();
   expect(page.steps.at(-1)).toBe("reload");
+});
+
+it("isn't running old code after a worker it asked for itself takes over", async () => {
+  const page = fakePage({ found: false });
+  const idle = page.start();
+  await page.askToTakeOver();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+});
+
+it("doesn't take over if the moment stopped being safe while it sent the Queued Changes", async () => {
+  const page = fakePage();
+  const idle = page.start(async () => {
+    page.steps.push("replay");
+    page.safe = false;
+  });
+  page.show();
+  await idle();
+  expect(page.steps).toEqual(["update", "replay"]);
+});
+
+it("doesn't reload a page running old code if the moment stopped being safe while it sent the Queued Changes", async () => {
+  const page = fakePage({ found: false });
+  const idle = page.start(async () => {
+    page.steps.push("replay");
+    page.safe = false;
+  });
+  page.takeOver();
+  page.show();
+  await idle();
+  expect(page.steps).toEqual(["controllerchange", "replay"]);
 });
