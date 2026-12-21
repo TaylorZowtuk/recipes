@@ -13,6 +13,7 @@ from recipes.models import (
     Step,
     SubstitutionsFact,
     WebsiteSource,
+    Wording,
     card_for,
     new_ulid,
     normalize_wording,
@@ -74,10 +75,23 @@ def test_an_original_fits_a_dynamodb_item_at_its_size_limit() -> None:
         ('"fresh basil."', "fresh basil"),
         ("salt, to taste", "salt, to taste"),
         ("eggs", "eggs"),
+        ("▢ sea salt", "sea salt"),
+        ("☐ sea salt", "sea salt"),
+        ("• sea salt", "sea salt"),
+        ("sea salt ✓", "sea salt"),
+        ("«sea salt»", "sea salt"),
+        ("salt & pepper", "salt & pepper"),
+        ("salt • pepper", "salt • pepper"),
     ],
 )
 def test_a_wording_is_normalized_without_singularizing(name: str, wording: str) -> None:
     assert normalize_wording(name) == wording
+
+
+@pytest.mark.parametrize("name", ["▢", " • ✓ ", "?!"])
+def test_a_wording_of_only_punctuation_or_symbols_is_refused(name: str) -> None:
+    with pytest.raises(ValidationError, match="more than punctuation"):
+        Wording(wording=name, canonical_id=new_ulid(), schema_version=SCHEMA_VERSION)
 
 
 @pytest.mark.parametrize(

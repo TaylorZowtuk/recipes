@@ -163,6 +163,12 @@ def test_parsing_captures_the_original_as_written() -> None:
     assert original.stated_times.total == StatedTime(text="PT1H15M", seconds=4500)
 
 
+def test_parsing_keeps_a_lines_leading_checkbox_in_the_original() -> None:
+    html = page("json-ld-recipe.html").replace('"4 cups dashi"', '"▢ 4 cups dashi"')
+
+    assert parse(html, URL).original.ingredients[0].text == "▢ 4 cups dashi"
+
+
 def test_parsing_a_page_without_a_site_name_or_times() -> None:
     captured = parse(page("json-ld-graph.html"), "https://www.plateful.test/garlic-rice")
     original = captured.original
