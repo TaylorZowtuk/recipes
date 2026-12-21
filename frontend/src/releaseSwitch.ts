@@ -45,7 +45,7 @@ export function startReleaseSwitch(deps: Deps = browserDeps()) {
       const waiting = await installed(registration);
       if (!waiting || !deps.safe()) return;
       await deps.replay().catch(() => {});
-      await takeOver(sw, waiting);
+      if (!(await takeOver(sw, waiting))) return;
     } else {
       await deps.replay().catch(() => {});
     }

@@ -47,12 +47,25 @@ export function installed(registration: ServiceWorkerRegistration): Promise<Serv
 let takingOver = false;
 export const isTakingOver = () => takingOver;
 
-/** Tells the waiting worker to take over and resolves once it controls the page. */
+/**
+ * Tells the waiting worker to take over. Says whether it did: false when the worker went redundant
+ * first, as when a newer build replaced it while it waited.
+ */
 export async function takeOver(container: ServiceWorkerContainer, waiting: ServiceWorker) {
   takingOver = true;
   try {
-    await new Promise((resolve) => {
-      container.addEventListener("controllerchange", resolve, { once: true });
+    return await new Promise<boolean>((resolve) => {
+      const settle = (tookOver: boolean) => {
+        container.removeEventListener("controllerchange", controlled);
+        waiting.removeEventListener("statechange", changed);
+        resolve(tookOver);
+      };
+      const controlled = () => settle(true);
+      const changed = () => {
+        if (waiting.state === "redundant") settle(false);
+      };
+      container.addEventListener("controllerchange", controlled);
+      waiting.addEventListener("statechange", changed);
       waiting.postMessage({ type: "SKIP_WAITING" });
     });
   } finally {
@@ -80,7 +93,7 @@ export async function reloadForSchema(
     await registration.update().catch(() => {});
     const waiting = await installed(registration);
     if (!waiting || !deps.safe()) return false;
-    await takeOver(deps.serviceWorker, waiting);
+    if (!(await takeOver(deps.serviceWorker, waiting))) return false;
   } else {
     const key = "plateful.reloadedForSchema";
     try {

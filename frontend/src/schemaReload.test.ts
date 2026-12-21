@@ -10,13 +10,20 @@ const noReplay = async () => {};
 
 // A service worker registration whose update finds a new worker, installing until `installed()`,
 // unless `found` is false: the server still has the old build.
-function fakeWorker({ found = true } = {}) {
+function fakeWorker({ found = true, replaced = false } = {}) {
   const steps: string[] = [];
   const container = new EventTarget();
   const worker = Object.assign(new EventTarget(), {
     state: "installing",
     postMessage(message: unknown) {
       steps.push(`message ${JSON.stringify(message)}`);
+      // A newer build replaced it while it waited, so it never takes over.
+      if (replaced)
+        return queueMicrotask(() => {
+          worker.state = "redundant";
+          registration.waiting = null;
+          worker.dispatchEvent(new Event("statechange"));
+        });
       queueMicrotask(() => {
         registration.waiting = null;
         steps.push("controllerchange");
@@ -257,4 +264,14 @@ it("holds off by default while a Timer is in the dock or a screen has unsaved in
     release();
     vi.unstubAllGlobals();
   }
+});
+
+it("doesn't reload when the waiting worker goes redundant before it takes over", async () => {
+  const sw = fakeWorker({ replaced: true });
+  const { steps, deps: d } = deps(sw.serviceWorker);
+  const done = reloadForSchema(2, noReplay, d);
+  await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
+  sw.installed();
+  expect(await done).toBe(false);
+  expect(steps).toEqual([]);
 });

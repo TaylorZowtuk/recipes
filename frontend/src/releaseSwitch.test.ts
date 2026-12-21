@@ -16,13 +16,20 @@ function fakePage({ found = true, controlled = true } = {}) {
     steps.push("controllerchange");
     container.dispatchEvent(new Event("controllerchange"));
   };
-  const worker = {
+  // A worker that `page.replaced` makes redundant before it can take over, as when a newer build
+  // replaces it while it waits.
+  const worker = Object.assign(new EventTarget(), {
     state: "installed",
     postMessage(message: unknown) {
       steps.push(`message ${JSON.stringify(message)}`);
-      queueMicrotask(takeOver);
+      if (!page.replaced) return queueMicrotask(takeOver);
+      queueMicrotask(() => {
+        worker.state = "redundant";
+        registration.waiting = null;
+        worker.dispatchEvent(new Event("statechange"));
+      });
     },
-  };
+  });
   const registration = {
     installing: null,
     waiting: null as typeof worker | null,
@@ -34,6 +41,7 @@ function fakePage({ found = true, controlled = true } = {}) {
   const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
   const page = {
     found,
+    replaced: false,
     steps,
     safe: true,
     takeOver,
@@ -156,4 +164,20 @@ it("isn't running old code when the first worker takes control of the page", asy
   page.show();
   await idle();
   expect(page.steps).not.toContain("reload");
+});
+
+it("doesn't reload when the waiting worker goes redundant, and a later return still runs", async () => {
+  const page = fakePage();
+  page.replaced = true;
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
+
+  page.hide();
+  page.replaced = false;
+  page.found = true;
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
 });
