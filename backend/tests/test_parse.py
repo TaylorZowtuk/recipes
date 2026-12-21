@@ -1,9 +1,10 @@
 """Reading an ingredient line into its parse fact: quantity, unit, name and preparation."""
 
 import pytest
+from ingredient_parser import parse_ingredient
 from pint import UnitRegistry
 
-from recipes.models import MAX_LABEL
+from recipes.models import MAX_LABEL, normalize_wording
 from recipes.parse import parse_line
 
 
@@ -182,3 +183,55 @@ def test_a_long_line_is_cut_to_fit_each_part(line: str) -> None:
 
 def test_a_name_past_its_limit_ends_in_an_ellipsis() -> None:
     assert parse_line("x" * 300).name == "x" * (MAX_LABEL - 1) + "…"
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "comment"),
+    [
+        ("1 tbsp olive oil or butter", "olive oil", None),
+        ("2 cups vegetable or chicken stock", "vegetable stock", None),
+        ("1 tbsp lemon juice (or white vinegar)", "lemon juice", None),
+        ("salt or pepper, to taste", "salt", "to taste"),
+        ("1/2 cup butter or margarine, melted", "butter", None),
+    ],
+)
+def test_a_line_stating_an_alternative_is_named_by_the_first(
+    line: str, name: str, comment: str | None
+) -> None:
+    fact = parse_line(line)
+
+    assert (fact.name, fact.comment) == (name, comment)
+    assert not {"(", ")"} & set(fact.name + normalize_wording(fact.name))
+
+
+def test_an_alternative_leaves_the_amount_and_preparation_as_they_were() -> None:
+    fact = parse_line("1/2 cup butter or margarine, melted")
+
+    assert fact.quantity is not None
+    assert (fact.quantity.low, fact.unit, fact.preparation) == (0.5, "cup", "melted")
+
+
+@pytest.mark.parametrize(
+    "line", ["1 tbsp olive oil or butter", "1 tbsp lemon juice (or white vinegar)"]
+)
+def test_an_alternative_left_out_still_lowers_the_lines_confidence(line: str) -> None:
+    split = parse_ingredient(line).name
+
+    assert len(split) > 1
+    assert parse_line(line).confidence <= min(name.confidence for name in split)
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "comment"),
+    [
+        ("1 cup milk (dairy or oat)", "milk", "dairy or oat"),
+        ("salt and pepper", "salt and pepper", None),
+        ("2 tbsp oil, or to taste", "oil", "or to taste"),
+    ],
+)
+def test_a_line_without_an_alternative_keeps_its_whole_name(
+    line: str, name: str, comment: str | None
+) -> None:
+    fact = parse_line(line)
+
+    assert (fact.name, fact.comment) == (name, comment)

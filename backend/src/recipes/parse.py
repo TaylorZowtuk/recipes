@@ -19,6 +19,8 @@ DOZEN_WORD = re.compile(r"\bdozen\b", re.IGNORECASE)
 # The most confidence a line can have when one of its amounts isn't a number ("a few sprigs"),
 # so an editor reviews it.
 UNREAD_AMOUNT_CONFIDENCE = 0.5
+# A name stating an alternative: "olive oil or butter", "lemon juice (or white vinegar)".
+ALTERNATIVE = re.compile(r"\bor\b", re.IGNORECASE)
 
 
 def parse_line(text: str) -> ParseFact:
@@ -32,7 +34,15 @@ def parse_line(text: str) -> ParseFact:
     read = [(a, _amount(a)) for a in parsed.amount]
     amount = next((amount for _, amount in read if amount), None)
     unread = [a.text for a, amount in read if not amount]
-    confidences = [name.confidence for name in parsed.name]
+    confidences = [part.confidence for part in parsed.name]
+    name = " ".join(part.text for part in parsed.name)
+    if ALTERNATIVE.search(name):
+        # The parser splits the alternatives apart, completing a shared part ("vegetable stock",
+        # "chicken stock"). The first is the name; the line's text keeps the rest.
+        alternatives = parse_ingredient(DOZEN_WORD.sub("dozen", text)).name
+        if alternatives:
+            name = alternatives[0].text
+            confidences.extend(alternative.confidence for alternative in alternatives)
     if parsed.preparation:
         confidences.append(parsed.preparation.confidence)
     # The line's remarks are the parser's comment, unbracketed, then its purpose ("for frying").
@@ -55,7 +65,7 @@ def parse_line(text: str) -> ParseFact:
         quantity=quantity,
         unit=unit,
         unit_kind=unit_kind,
-        name=_label(" ".join(name.text for name in parsed.name) or text),
+        name=_label(name or text),
         preparation=_label(parsed.preparation.text) if parsed.preparation else None,
         comment=_label(comment) or None,
         optional=bool(OPTIONAL.search(text)),
