@@ -160,7 +160,7 @@ it("reloads on the next safe return once another tab's switch replaced the worke
   page.safe = true;
   page.show();
   await idle();
-  expect(page.steps.at(-1)).toBe("reload");
+  expect(page.steps.slice(-2)).toEqual(["replay", "reload"]);
   expect(page.steps).not.toContain('message {"type":"SKIP_WAITING"}');
 });
 
