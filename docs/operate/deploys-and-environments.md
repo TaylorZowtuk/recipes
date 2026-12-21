@@ -244,7 +244,7 @@ environments accept only `main`, and **Run workflow** builds the head of `main`.
 
 | Option | What it does | When to use it | What it changes elsewhere |
 | --- | --- | --- | --- |
-| Revert on `main` (recommended) | Open a PR that reverts the bad commit, merge it. The normal pipeline builds, tests on staging and, after approval, deploys prod. | Any bad release whose schema version did not change | Old content-hashed assets are still in the bucket, so phones move back cleanly on the next launch |
+| Revert on `main` (recommended) | Open a PR that reverts the bad commit, merge it. The normal pipeline builds, tests on staging and, after approval, deploys prod. | Any bad release whose schema version did not change | Old content-hashed assets are still in the bucket, so phones move back on their next safe return to the foreground |
 | Fix forward | Merge a fix to `main` | The fix is small and clear | Same as a revert |
 | Manual deploy of an older checkout | `make build` and `make deploy` from an older commit, with admin credentials | Only when CI is broken and prod is down | Breaks the "no local prod credentials" rule. The next push to `main` deploys `main` again. |
 

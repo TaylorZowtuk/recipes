@@ -180,7 +180,7 @@ When the Collection changed, the screen keeps the old version until the new one 
 | --- | --- | --- |
 | A new version of the app, same data format | It downloads in the background. When you come back to Plateful, it reloads into the new version, with one brief reload and no prompt. | Nothing. |
 | A new data format | Plateful sends the Queued Changes it can, deletes its copy of the data, and reloads into the new version. Then it copies the data again. | Nothing. |
-| Cooking mode is open, a Timer is running, or you have unsaved input (an open edit, text in Add a recipe, an Extra being typed) | Plateful waits. It tries again the next time you come back to it. | Finish, save or discard, then switch away and back. |
+| Cooking mode is open, a Timer is in the dock (even a paused one), or you have unsaved input (an open edit, text in Add a recipe, an Extra being typed) | Plateful waits. It tries again the next time you come back to it. | Finish, save or discard, then switch away and back. |
 
 ## Troubleshooting
 

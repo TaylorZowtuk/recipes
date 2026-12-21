@@ -70,6 +70,9 @@ const it = test.extend<{ deploy: { origin: string; newBuild: () => void } }>({
           });
         },
       );
+      // A request cut off by a reload or at teardown ends both sides instead of crashing the worker.
+      forward.on("error", () => response.destroy());
+      request.on("error", () => forward.destroy());
       request.pipe(forward);
     });
     await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
@@ -89,7 +92,8 @@ async function openOldBuild(page: Page, url: string) {
   });
 }
 
-// The build of the worker controlling the page: "new" if it answers, else "old".
+// The build of the worker controlling the page: "new" if it answers, else "none" after 2 s. The old
+// build has no BUILD? handler, so "none" with a controller present means the old build.
 const controllerBuild = (page: Page) =>
   page.evaluate(
     () =>
@@ -97,10 +101,12 @@ const controllerBuild = (page: Page) =>
         const channel = new MessageChannel();
         channel.port1.onmessage = (event) => resolve(event.data);
         navigator.serviceWorker.controller?.postMessage({ type: "BUILD?" }, [channel.port2]);
-        setTimeout(() => resolve("old"), 2_000);
+        setTimeout(() => resolve("none"), 2_000);
       }),
   );
 
+const hasController = (page: Page) =>
+  page.evaluate(() => navigator.serviceWorker.controller !== null);
 const isOldBuild = (page: Page) =>
   page.evaluate(() => (window as { oldBuild?: boolean }).oldBuild === true);
 const hasWaitingWorker = (page: Page) =>
@@ -129,7 +135,7 @@ it("an open page moves to a new build when it comes back to the foreground", asy
   expect(await isOldBuild(page)).toBe(false);
   await expect(page.getByRole("heading", { level: 1, name: "Collection" })).toBeVisible();
   expect(await hasWaitingWorker(page)).toBe(false);
-  expect(await controllerBuild(page)).toBe("new");
+  await expect.poll(() => controllerBuild(page)).toBe("new");
 });
 
 it("a page in cooking mode stays on its build, and moves once cooking mode is closed", async ({
@@ -148,7 +154,8 @@ it("a page in cooking mode stays on its build, and moves once cooking mode is cl
   await expect(cooking(page)).toBeVisible();
   expect(await isOldBuild(page)).toBe(true);
   expect(await hasWaitingWorker(page)).toBe(true);
-  expect(await controllerBuild(page)).toBe("old");
+  expect(await hasController(page)).toBe(true);
+  expect(await controllerBuild(page)).toBe("none");
 
   await page.keyboard.press("Escape");
   await expect(cooking(page)).toBeHidden();
@@ -159,5 +166,5 @@ it("a page in cooking mode stays on its build, and moves once cooking mode is cl
   expect(await isOldBuild(page)).toBe(false);
   await expect(cookButton(page)).toBeVisible();
   expect(await hasWaitingWorker(page)).toBe(false);
-  expect(await controllerBuild(page)).toBe("new");
+  await expect.poll(() => controllerBuild(page)).toBe("new");
 });

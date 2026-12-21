@@ -229,7 +229,7 @@ must equal the backend's `SCHEMA_VERSION` (a test checks it). When `/api/sync` r
 6. Reloads the page into the new build.
 
 Without a service worker (an insecure origin), a session mark allows one reload per schema version.
-Its protections against reloading forever are the same with the safe-moment check.
+The safe-moment check doesn't change these protections against reloading forever.
 
 ## Release switch
 
