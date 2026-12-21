@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { takeOver as askToTakeOver } from "./newBuild";
 import { startReleaseSwitch } from "./releaseSwitch";
 
 // A page controlled by a service worker (none yet when `controlled` is false), whose update finds a
@@ -45,6 +46,12 @@ function fakePage({ found = true, controlled = true } = {}) {
     steps,
     safe: true,
     takeOver,
+    // This page asking the waiting worker to take over itself, as a schema reload does.
+    askToTakeOver: () =>
+      askToTakeOver(
+        container as unknown as ServiceWorkerContainer,
+        worker as unknown as ServiceWorker,
+      ),
     show() {
       document.visibilityState = "visible";
       document.dispatchEvent(new Event("visibilitychange"));
@@ -180,4 +187,13 @@ it("doesn't reload when the waiting worker goes redundant, and a later return st
   page.show();
   await idle();
   expect(page.steps.at(-1)).toBe("reload");
+});
+
+it("isn't running old code after a worker it asked for itself takes over", async () => {
+  const page = fakePage({ found: false });
+  const idle = page.start();
+  await page.askToTakeOver();
+  page.show();
+  await idle();
+  expect(page.steps).not.toContain("reload");
 });
