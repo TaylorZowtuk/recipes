@@ -231,6 +231,17 @@ must equal the backend's `SCHEMA_VERSION` (a test checks it). When `/api/sync` r
 Without a service worker (an insecure origin), a session mark allows one reload per schema version.
 The safe-moment check doesn't change these protections against reloading forever.
 
+A schema reload and the release switch take over one at a time
+([`newBuild.ts`](../../frontend/src/newBuild.ts)). A schema reload that starts during a switch waits for
+it. If the switch has already put the new build in control, the schema reload does steps 4 to 6 in its
+place.
+
+The sync engine also checks at start. It keeps the schema version that wrote the caches in local storage
+(`plateful.cacheSchema`). Before it reads anything cached, it deletes the three data caches if that version
+isn't its own. This covers a new build reached without a schema reload: a release switch that reloaded
+before a poll saw the new schema, or a relaunch into a waiting worker. No version kept counts as the
+current one. If storage fails, the caches are kept.
+
 ## Release switch
 
 A new build that doesn't change the schema is switched to on return to the foreground, with no prompt
@@ -241,7 +252,8 @@ and no banner. See the
    app stays on screen.
 2. If a new worker is installed and waiting, and it is a safe moment, the app sends the Queued Changes it
    can, tells the worker to `SKIP_WAITING` and reloads. Cached data is kept.
-3. If it isn't a safe moment, nothing happens. The next return to the foreground tries again.
+3. If it isn't a safe moment, or a schema reload is running, nothing happens. The next return to the
+   foreground tries again.
 4. A tab whose worker was replaced by another tab's switch remembers that it runs old code, and reloads
    on its next safe return.
 
