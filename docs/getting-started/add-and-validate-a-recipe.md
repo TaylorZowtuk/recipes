@@ -143,13 +143,14 @@ is left on them.
 
 | # | Control | What it does |
 | --- | --- | --- |
-| 1 | A flagged line | An Enrichment Issue: enrichment changed something and says why. Select it to see the issue and accept the correction. |
+| 1 | A flagged line | An Enrichment Issue: enrichment changed something, or found no match for the line, and says why. Select it to see the issue and settle it. |
 | 2 | "3 to check, incl. 1 flagged" | What is left **on this tab** |
 | 3 | **Confirm N on this tab** | Confirms every unflagged item on this tab at once. Flagged items are left: select each one. |
 
 1. Select each marked line. Check its amount, unit, ingredient and conversion in the sheet.
 2. If an item is wrong, edit it in the sheet. If it is right, confirm it.
-3. Select the flagged item. Read the issue. Accept the correction, or edit it.
+3. Select the flagged item. Read the issue. Accept the correction, or edit it. If the line
+   has no match, pick its Canonical Ingredient, or confirm the line as it is.
 4. When every item on the tab is right, select **Confirm N on this tab**.
 5. Select **Steps**. Do the same for each step.
 6. Select **About**. If the recipe has a Suggested Difficulty, confirm it or set your own.
