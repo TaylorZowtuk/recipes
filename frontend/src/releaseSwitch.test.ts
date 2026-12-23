@@ -5,7 +5,8 @@ import { reloadForSchema } from "./schemaReload";
 import { SCHEMA_VERSION } from "./schemaVersion";
 
 // A page controlled by a service worker (none yet when `controlled` is false), whose update finds a
-// new build installed and waiting when `found` is true. Everything it does lands in `steps`.
+// new build waiting when `found` is true, as long as that build's worker is still only installed.
+// Everything it does lands in `steps`.
 function fakePage({ found = true, controlled = true } = {}) {
   const steps: string[] = [];
   const container = Object.assign(new EventTarget(), {
@@ -40,7 +41,8 @@ function fakePage({ found = true, controlled = true } = {}) {
     waiting: null as typeof worker | null,
     async update() {
       steps.push("update");
-      if (page.found) registration.waiting = worker;
+      if (page.found && worker.state === "installed") registration.waiting = worker;
+      page.onUpdate();
     },
   };
   const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
@@ -52,6 +54,7 @@ function fakePage({ found = true, controlled = true } = {}) {
     worker,
     takeOver,
     onSkipWaiting: () => {},
+    onUpdate: () => {},
     // This page asking the waiting worker to take over itself, as a schema reload does.
     askToTakeOver: () =>
       askToTakeOver(
@@ -197,8 +200,9 @@ it("doesn't reload when the waiting worker goes redundant, and a later return st
   expect(page.steps).not.toContain("reload");
 
   page.hide();
+  // The newer build that replaced it now waits.
   page.replaced = false;
-  page.found = true;
+  page.worker.state = "installed";
   page.show();
   await idle();
   expect(page.steps.at(-1)).toBe("reload");
@@ -258,12 +262,14 @@ const dropsThenReload = [
   "reload",
 ];
 
-it("doesn't switch while a schema reload sends the Queued Changes, so the cached data goes first", async () => {
+it("doesn't switch a page running old code while a schema reload sends the Queued Changes", async () => {
   const page = fakePage();
   const idle = page.start();
   const schema = heldReplay(page.steps, "schema replay");
   const reloaded = page.reloadForSchema(schema.replay);
   await vi.waitFor(() => expect(page.steps).toContain("schema replay"));
+  // Another tab moves to a newer build meanwhile, so this page now runs old code.
+  page.takeOver();
   page.show();
   await idle();
   schema.send();
@@ -288,8 +294,11 @@ it("leaves the reload to a schema reload that starts while it takes over", async
 
 it("doesn't count another tab's takeover during a schema reload as running old code", async () => {
   const page = fakePage();
-  // Another tab already made the waiting worker take over, and this page hasn't heard yet.
-  page.worker.state = "activated";
+  // Another tab makes the waiting worker take over once this page has found it, and this page
+  // hasn't heard yet.
+  page.onUpdate = () => {
+    page.worker.state = "activated";
+  };
   const idle = page.start();
   const schema = heldReplay(page.steps, "schema replay");
   const reloaded = page.reloadForSchema(schema.replay);
@@ -298,7 +307,7 @@ it("doesn't count another tab's takeover during a schema reload as running old c
   schema.send();
   expect(await reloaded).toBe(true);
 
-  page.found = false;
+  page.onUpdate = () => {};
   page.steps.length = 0;
   page.show();
   await idle();
