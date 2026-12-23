@@ -83,10 +83,10 @@ export async function takeOver(container: ServiceWorkerContainer, waiting: Servi
   takingOver = true;
   try {
     return await new Promise<boolean>((resolve) => {
-      const settle = (tookOver: boolean) => {
+      const settle = (didTakeOver: boolean) => {
         container.removeEventListener("controllerchange", controlled);
         waiting.removeEventListener("statechange", changed);
-        resolve(tookOver);
+        resolve(didTakeOver);
       };
       const controlled = () => settle(true);
       const changed = () => {
