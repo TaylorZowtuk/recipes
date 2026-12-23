@@ -23,7 +23,7 @@ export const isTakingOver = () => takingOver;
  * made it take over, since no controllerchange is left to come.
  */
 export async function takeOver(container: ServiceWorkerContainer, waiting: ServiceWorker) {
-  if (container.controller === waiting || ["activating", "activated"].includes(waiting.state)) {
+  if (["activating", "activated"].includes(waiting.state)) {
     return true;
   }
   takingOver = true;
