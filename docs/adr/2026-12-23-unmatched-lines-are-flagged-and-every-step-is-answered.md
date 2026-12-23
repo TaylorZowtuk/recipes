@@ -34,6 +34,4 @@ The Work Packet's instructions told the model to leave out a line it can't match
 
 ## Considered options
 
-- **Refuse an answer that leaves out a line:** rejected, because it would push the model to pick a wrong match, or keep the whole recipe Pending for one line.
-- **An Enrichment Issue for a left-out step:** rejected, because the model can always answer a step, and Our Version already refuses the same omission.
-- **An issue that only an edit settles:** rejected, because a line with no right match could then never be settled honestly.
+- **An Enrichment Issue for a left-out step:** rejected. Our Version already refuses the same omission, and the issue would need adding to both versions.
