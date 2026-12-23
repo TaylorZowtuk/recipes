@@ -477,6 +477,57 @@ describe("a schema change", () => {
   });
 });
 
+describe("the schema the cache was written by", () => {
+  // Caches the bundle, a card-size image and a full-size photo, as a build of `schema` would.
+  async function cachedBy(schema: string | undefined) {
+    const setup_ = setup();
+    const { store, storage, engine } = setup_;
+    await engine().collection();
+    await store.put(CARDS, "/images/photo-a-card.webp", new Response("card"));
+    await store.put(PHOTOS, "/images/photo-a", new Response("photo"));
+    if (schema === undefined) storage.delete("plateful.cacheSchema");
+    else storage.set("plateful.cacheSchema", schema);
+    setup_.server.offline = true;
+    return setup_;
+  }
+
+  it("drops what another schema cached before reading the Collection", async () => {
+    const { store, storage, engine } = await cachedBy(String(SCHEMA_VERSION - 1));
+    await expect(engine().collection()).rejects.toBeInstanceOf(NotAvailableOffline);
+    expect([...store.paths(DATA), ...store.paths(CARDS), ...store.paths(PHOTOS)]).toEqual([]);
+    expect(storage.get("plateful.cacheSchema")).toBe(String(SCHEMA_VERSION));
+  });
+
+  it("keeps what this schema cached", async () => {
+    const { store, engine } = await cachedBy(String(SCHEMA_VERSION));
+    expect((await engine().collection()).collection_version).toBe(1);
+    expect(store.paths(CARDS)).toEqual(["/images/photo-a-card.webp"]);
+    expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
+  });
+
+  it("counts a cache with no schema kept as this schema's, and keeps it", async () => {
+    const { store, storage, engine } = await cachedBy(undefined);
+    expect((await engine().collection()).collection_version).toBe(1);
+    expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
+    expect(storage.get("plateful.cacheSchema")).toBe(String(SCHEMA_VERSION));
+  });
+
+  it("keeps the cache when storage fails", async () => {
+    const { server, store } = await cachedBy(String(SCHEMA_VERSION - 1));
+    const broken = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    const engine = createSyncEngine({
+      fetch: server.fetch,
+      store,
+      full: () => false,
+      onSchemaChange: async () => true,
+      storage: { getItem: broken, setItem: broken },
+    });
+    expect((await engine.collection()).collection_version).toBe(1);
+  });
+});
+
 describe("full-size photos", () => {
   it("evicts the least recently opened once over the cap, counting a reopen as use", async () => {
     const { store, engine } = setup({ photoCap: 25 });
