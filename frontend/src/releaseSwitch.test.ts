@@ -292,6 +292,29 @@ it("leaves the reload to a schema reload that starts while it takes over", async
   expect(page.steps.filter((step) => step.startsWith("message"))).toHaveLength(1);
 });
 
+it("leaves a schema reload nothing to reload into when the switch's worker goes redundant", async () => {
+  const page = fakePage();
+  page.replaced = true;
+  let reloaded: Promise<boolean> | undefined;
+  page.onSkipWaiting = () => {
+    page.onSkipWaiting = () => {};
+    reloaded = page.reloadForSchema(async () => void page.steps.push("schema replay"));
+  };
+  const idle = page.start();
+  page.show();
+  await idle();
+  expect(await reloaded).toBe(false);
+  expect(reloadsAndDrops(page.steps)).toEqual([]);
+
+  page.hide();
+  // The newer build that replaced it now waits.
+  page.replaced = false;
+  page.worker.state = "installed";
+  page.show();
+  await idle();
+  expect(page.steps.at(-1)).toBe("reload");
+});
+
 it("doesn't count another tab's takeover during a schema reload as running old code", async () => {
   const page = fakePage();
   // Another tab makes the waiting worker take over once this page has found it, and this page
