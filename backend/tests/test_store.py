@@ -203,6 +203,17 @@ def test_canonical_ingredients_and_wordings_are_read_across_pages(store: Store) 
     assert store.wordings(page_size=2) == wordings
 
 
+@pytest.mark.parametrize("stale", ["▢ boneless chicken thighs", "✓"])
+def test_a_wording_stored_under_an_older_normalizing_is_left_out(store: Store, stale: str) -> None:
+    store.enrich_recipe(store.add_recipe(RECIPES[0]), [CHICKEN], [THIGHS])
+    item = {"PK": {"S": "WORDING"}, "SK": {"S": stale}, "wording": {"S": stale}}
+    item |= {"canonical_id": {"S": CHICKEN.id}, "confirmed": {"BOOL": False}}
+    item |= {"schema_version": {"N": str(SCHEMA_VERSION)}}
+    store.client.put_item(TableName=store.table, Item=item)
+
+    assert store.wordings() == [THIGHS]
+
+
 def test_adding_a_recipe_writes_its_card_and_bumps_the_collection(store: Store) -> None:
     before = store.collection_version()
 

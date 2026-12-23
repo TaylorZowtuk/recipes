@@ -1,7 +1,7 @@
 """The domain model: one shape for DynamoDB items and the API (recipe data model ADR)."""
 
 import secrets
-import string
+import unicodedata
 from datetime import UTC, date, datetime
 from itertools import chain
 from typing import TYPE_CHECKING, Annotated, Literal, cast
@@ -508,9 +508,24 @@ def confirm_settles(issue: EnrichmentIssue) -> bool:
 
 def normalize_wording(name: str) -> str:
     """The Wording Cache's key for an ingredient's name: lowercase, with its whitespace collapsed
-    and the punctuation around it stripped. Plurals stay as written.
+    and the punctuation and symbols around it ("▢", "•") stripped. Plurals stay as written.
     """
-    return " ".join(name.lower().split()).strip(string.punctuation + string.whitespace)
+    wording = " ".join(name.lower().split())
+    edges = [i for i, c in enumerate(wording) if not _edge(c)]
+    return wording[edges[0] : edges[-1] + 1] if edges else ""
+
+
+def _edge(character: str) -> bool:
+    """Whether a wording sheds the character at its ends: whitespace, punctuation, a symbol, or an
+    invisible character that styles one ("✔️"). An accent written as its own character stays.
+    """
+    category = unicodedata.category(character)
+    return (
+        character.isspace() or category[0] in "PS" or category == "Cf" or character in EMOJI_STYLE
+    )
+
+
+EMOJI_STYLE = "\N{VARIATION SELECTOR-15}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"
 
 
 def _normalized(name: str) -> str:
