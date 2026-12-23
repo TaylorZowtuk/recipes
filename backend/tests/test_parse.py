@@ -3,8 +3,8 @@
 import pytest
 from pint import UnitRegistry
 
-from recipes.models import MAX_LABEL
-from recipes.parse import parse_line
+from recipes.models import MAX_LABEL, Quantity
+from recipes.parse import parse_line, unmarked
 
 
 @pytest.mark.parametrize(
@@ -182,3 +182,61 @@ def test_a_long_line_is_cut_to_fit_each_part(line: str) -> None:
 
 def test_a_name_past_its_limit_ends_in_an_ellipsis() -> None:
     assert parse_line("x" * 300).name == "x" * (MAX_LABEL - 1) + "…"
+
+
+@pytest.mark.parametrize(
+    ("line", "unmarked"),
+    [
+        ("▢ 1 tsp sea salt", "1 tsp sea salt"),
+        ("▢ 1/4 tsp sea salt", "1/4 tsp sea salt"),
+        ("▢ ¼ teaspoon sea salt", "¼ teaspoon sea salt"),
+        ("▢ ½ cup olive oil", "½ cup olive oil"),
+        ("▢ olive oil", "olive oil"),
+        ("▢ 1 cup", "1 cup"),
+        ("☐ 2 eggs", "2 eggs"),
+        ("• 2 cups flour", "2 cups flour"),
+        ("□■ 3 tbsp butter, melted", "3 tbsp butter, melted"),
+        ("✓ 1 onion, diced", "1 onion, diced"),
+        ("✔ parsley, to garnish", "parsley, to garnish"),
+        ("✔️ parsley, to garnish", "parsley, to garnish"),
+        ("☑️ 2 eggs", "2 eggs"),
+        ("▢\u200b1 tsp salt", "1 tsp salt"),
+        ("◦ 2 limes", "2 limes"),
+        ("‣ 1 cup rice", "1 cup rice"),
+        ("▪ 4 carrots", "4 carrots"),
+        ("- 2 cups flour", "2 cups flour"),
+        ("* 1 tsp cumin", "1 tsp cumin"),
+        ("  •  1 can (796 ml) tomatoes", "1 can (796 ml) tomatoes"),
+    ],
+)
+def test_a_leading_checkbox_or_list_marker_is_read_as_if_absent(line: str, unmarked: str) -> None:
+    assert parse_line(line) == parse_line(unmarked)
+
+
+def test_a_checkbox_before_a_fraction_leaves_the_amount_whole() -> None:
+    fact = parse_line("▢ ½ cup olive oil")
+
+    assert fact.quantity == Quantity(low=0.5, high=0.5)
+    assert (fact.unit, fact.name) == ("cup", "olive oil")
+    assert "▢" not in fact.model_dump_json()
+
+
+@pytest.mark.parametrize("line", ["▢", "• ▢"])
+def test_a_line_that_is_only_marks_is_named_by_its_text(line: str) -> None:
+    assert parse_line(line).name == line
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1. 2 cups flour",
+        "(14 oz) can tomatoes",
+        "½ cup olive oil",
+        "-2 cups flour",
+        "Salt",
+        "#2",
+        "~ 1 cup sugar",
+    ],
+)
+def test_a_line_starting_with_a_digit_bracket_or_letter_keeps_its_start(line: str) -> None:
+    assert unmarked(line) == line

@@ -14,7 +14,7 @@ the Fridge, nutrition and Needs Review. For the steps in the app, see
 | Match | The line's [Canonical Ingredient](../reference/glossary.md), its FDC food and its FDC portion. | The line's facts. **The FDC food belongs to the line, not to the Canonical Ingredient.** |
 | Conversion | The numbers that the FDC food and portion give: a density or grams per count, and nutrients per 100 g. | The line's facts, copied from the FDC Snapshot. |
 | Canonical Ingredient | What you buy: one name, a family, a Store Category, and whether it is a Pantry Staple. | The Collection, shared by every recipe. |
-| Wording | A line's parsed **name**, in lowercase with spacing and outer punctuation tidied: "Butter." and "butter" are the wording *butter*. The preparation is not part of it. | — |
+| Wording | A line's parsed **name**, in lowercase with spacing tidied and outer punctuation and symbols removed: "Butter.", "▢ butter" and "butter" are the wording *butter*. The preparation is not part of it. | — |
 | [Wording Cache](../reference/glossary.md) | Which Canonical Ingredient each wording means, unconfirmed or Confirmed. | The Collection, shared. |
 
 Two lines share a wording only when their names are the same. In the seeded Collection, Garlic Butter
@@ -97,7 +97,7 @@ How a portion "fits":
 | No unit ("2 eggs") | The portion is a generic count (each, piece, unit, item) or a size (small, medium, large, extra large, jumbo). |
 | No amount ("salt, to taste") | Always: no portion can give it a weight. |
 
-Preparation is compared like a wording: lowercase, spacing collapsed, outer punctuation removed. No
+Preparation is compared like a wording: lowercase, spacing collapsed, outer punctuation and symbols removed. No
 preparation matches only no preparation. So "butter" and "butter, softened" are different
 preparations: a pick on one does not give the other its food.
 
