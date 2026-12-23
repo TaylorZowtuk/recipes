@@ -505,11 +505,47 @@ describe("the schema the cache was written by", () => {
     expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
   });
 
-  it("counts a cache with no schema kept as this schema's, and keeps it", async () => {
+  it("counts no version kept as schema 2", async () => {
     const { store, storage, engine } = await cachedBy(undefined);
+    expect(SCHEMA_VERSION).toBe(2);
     expect((await engine().collection()).collection_version).toBe(1);
     expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
-    expect(storage.get("plateful.cacheSchema")).toBe(String(SCHEMA_VERSION));
+    expect(storage.get("plateful.cacheSchema")).toBe("2");
+
+    // A build of schema 3 drops that same cache.
+    const { server, store: next, storage: nextStorage } = await cachedBy(undefined);
+    vi.resetModules();
+    vi.doMock("./schemaVersion", () => ({ SCHEMA_VERSION: 3 }));
+    try {
+      const schema3 = await import("./syncEngine");
+      const engine3 = schema3.createSyncEngine({
+        fetch: server.fetch,
+        store: next,
+        full: () => false,
+        onSchemaChange: async () => true,
+        storage: {
+          getItem: (key) => nextStorage.get(key) ?? null,
+          setItem: (key, value) => void nextStorage.set(key, value),
+        },
+      });
+      await expect(engine3.collection()).rejects.toBeInstanceOf(schema3.NotAvailableOffline);
+      expect([...next.paths(DATA), ...next.paths(CARDS), ...next.paths(PHOTOS)]).toEqual([]);
+      expect(nextStorage.get("plateful.cacheSchema")).toBe("3");
+    } finally {
+      vi.doUnmock("./schemaVersion");
+      vi.resetModules();
+    }
+  });
+
+  it("keeps the cache with no storage at all", async () => {
+    const { server, store } = await cachedBy(String(SCHEMA_VERSION - 1));
+    const engine = createSyncEngine({
+      fetch: server.fetch,
+      store,
+      full: () => false,
+      onSchemaChange: async () => true,
+    });
+    expect((await engine.collection()).collection_version).toBe(1);
   });
 
   it("keeps the cache when storage fails", async () => {

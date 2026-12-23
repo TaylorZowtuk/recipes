@@ -48,23 +48,22 @@ const collectionPath = (version: number) => `${COLLECTION}${version}`;
 const recipePath = (card: Card) => `${RECIPES}${card.id}/${card.recipe_version}/${SCHEMA_VERSION}`;
 const recipeIdOf = (path: string) => path.slice(RECIPES.length).split("/")[0] ?? "";
 
-// The store, once it holds only what a build of this schema version wrote. The caches are kept under
-// paths of the Collection version alone, so a new build reached without a schema reload, as by a
-// release switch or a relaunch, drops what a build of another schema cached before anything reads
-// it. No version kept counts as this one: an install from before it was kept cached the current
-// schema. Storage that fails leaves the caches be, rather than drop them on every start.
+// The store, once it holds only what a build of this schema version wrote, so a new build reached
+// without a schema reload drops another schema's caches before anything reads them. Builds that kept
+// no version all cached schema 2. Without working storage, the caches are left be.
 function ofThisSchema(store: Store, storage?: Pick<Storage, "getItem" | "setItem">): Store {
   const checked = (async () => {
-    let stored: string | null | undefined;
+    if (!storage) return;
+    let stored: string;
     try {
-      stored = storage?.getItem(CACHE_SCHEMA);
+      stored = storage.getItem(CACHE_SCHEMA) ?? "2";
     } catch {
       return;
     }
-    if (stored != null && stored !== String(SCHEMA_VERSION))
+    if (stored !== String(SCHEMA_VERSION))
       for (const cache of [DATA, CARDS, PHOTOS] as const)
         for (const path of await store.keys(cache)) await store.delete(cache, path);
-    storage?.setItem(CACHE_SCHEMA, String(SCHEMA_VERSION));
+    storage.setItem(CACHE_SCHEMA, String(SCHEMA_VERSION));
   })().catch(() => {});
   return {
     match: (cache, path) => checked.then(() => store.match(cache, path)),
