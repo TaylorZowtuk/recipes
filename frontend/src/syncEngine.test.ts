@@ -498,6 +498,28 @@ describe("the schema the cache was written by", () => {
     expect(storage.get("plateful.cacheSchema")).toBe(String(SCHEMA_VERSION));
   });
 
+  it("reads the Collection only once another schema's cache is gone, however slow the deletes", async () => {
+    const { server, store } = await cachedBy(String(SCHEMA_VERSION - 1));
+    const storage = new Map<string, string>([["plateful.cacheSchema", String(SCHEMA_VERSION - 1)]]);
+    const engine = createSyncEngine({
+      fetch: server.fetch,
+      store: {
+        ...store,
+        delete: async (cache, path) => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return store.delete(cache, path);
+        },
+      },
+      full: () => false,
+      onSchemaChange: async () => true,
+      storage: {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => void storage.set(key, value),
+      },
+    });
+    await expect(engine.collection()).rejects.toBeInstanceOf(NotAvailableOffline);
+  });
+
   it("keeps what this schema cached", async () => {
     const { store, engine } = await cachedBy(String(SCHEMA_VERSION));
     expect((await engine().collection()).collection_version).toBe(1);
