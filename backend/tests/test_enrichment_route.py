@@ -17,10 +17,12 @@ from recipes.models import (
     Enrichment,
     EnrichmentIssue,
     FdcNumbers,
+    IngredientLine,
     Per100g,
     Recipe,
     Step,
     Wording,
+    review_items,
 )
 from recipes.seed import RECIPES
 from recipes.store import MAX_LEARNED
@@ -174,8 +176,8 @@ def test_the_card_shows_the_new_status(editor_client: TestClient, api_store: Sto
     card = next(card for card in cards if card["id"] == recipe.id)
     assert card["status"] == "awaiting_review"
     assert card["recipe_version"] == recipe.version + 1
-    # Its two parsed lines are each a Review Item.
-    assert card["needs_review"] == {"open_issues": 0, "unconfirmed": 2, "flagged": 0}
+    # Its nine lines, only two of them parsed, are each a Review Item with no match.
+    assert card["needs_review"] == {"open_issues": 9, "unconfirmed": 9, "flagged": 9}
 
 
 def test_a_fact_for_a_line_the_recipe_lacks_is_refused(
@@ -306,6 +308,19 @@ def enrich_matched(editor_client: TestClient, recipe_id: str, **fields: object) 
     return editor_client.put(f"/api/recipes/{recipe_id}/enrichment", json=body, headers=EDITOR)
 
 
+def unmatched(issues: list[dict[str, Any]]) -> list[str]:
+    """The facts of the open issues the API raised on lines without a match."""
+    return [
+        i["fact_id"]
+        for i in issues
+        if i["status"] == "open" and i["settles_on_confirm"] and "has no match" in i["reason"]
+    ]
+
+
+# The Pending recipe's lines but its first, which MATCHED and SECOND match.
+REST = [f"i{n}.match" for n in range(2, 10)]
+
+
 def bundle(editor_client: TestClient) -> dict[str, Any]:
     return editor_client.get("/api/collection", follow_redirects=True).json()
 
@@ -321,7 +336,8 @@ def test_a_match_writes_its_new_canonical_ingredient_and_wording_with_the_recipe
     assert response.status_code == 200
     stored = fetch(editor_client, recipe.id)
     assert stored["fdc_release"] == SNAPSHOT.release
-    assert stored["issues"] == [issue(1)]
+    assert stored["issues"][0] == issue(1)
+    assert unmatched(stored["issues"][1:]) == REST
     assert stored["facts"]["ingredients"]["i1"]["match"]["canonical_id"] == BEEF_ID
     collection = bundle(editor_client)
     assert collection["collection_version"] == before + 1
@@ -1265,7 +1281,78 @@ def test_reenrichment_keeps_the_issues_on_kept_items_and_adds_those_on_replaced_
     )
 
     assert response.status_code == 200
-    assert fetch(editor_client, before["id"])["issues"] == [resolved, kept, added]
+    issues = fetch(editor_client, before["id"])["issues"]
+    assert issues[:3] == [resolved, kept, added]
+    assert unmatched(issues[3:]) == REST
+
+
+def test_a_line_without_a_match_gets_an_issue_naming_it_by_its_parse_or_its_text(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    texts = ["1 frob root", "x" * 2000, " "]
+    lines = [IngredientLine(id=f"i{n}", text=text) for n, text in enumerate(texts, 1)]
+    original = PENDING.original.model_copy(update={"ingredients": lines, "steps": []})
+    recipe = add(api_store, original=original)
+    named = {**FACTS["ingredients"]["i9"]["parse"], "name": "frob root"}
+
+    response = enrich(editor_client, recipe.id, {"ingredients": {"i1": {"parse": named}}})
+
+    assert response.status_code == 200
+    then = "has no match: pick its Canonical Ingredient, or confirm the line as it is"
+    assert [(i["fact_id"], i["reason"]) for i in response.json()["issues"]] == [
+        ("i1.match", f"frob root {then}"),
+        ("i2.match", f"{'x' * MAX_LABEL} {then}"),
+        ("i3.match", f"Line i3 {then}"),
+    ]
+    items = review_items(Recipe.model_validate(response.json()))
+    assert items == {"i1": ["i1.parse", "i1.match"], "i2": ["i2.match"], "i3": ["i3.match"]}
+
+
+def test_a_callers_issue_on_an_unmatched_line_stays_beside_the_apis(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    recipe = add(api_store)
+    theirs = {**issue(1), "fact_id": "i2.match"}
+
+    response = enrich_matched(editor_client, recipe.id, issues=[theirs])
+
+    assert response.status_code == 200
+    assert response.json()["issues"][0] == theirs
+    assert unmatched(response.json()["issues"][1:]) == REST
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_reenriching_an_unmatched_line_leaves_one_open_issue_and_a_kept_one_none(
+    editor_client: TestClient, api_store: Store, *, dry_run: bool
+) -> None:
+    recipe = add(api_store, ingest_channel="add_a_recipe")
+    first = enrich_matched(editor_client, recipe.id).json()
+    assert unmatched(first["issues"]) == REST
+    # An editor confirms the parsley line as it is, which has a parse and no match.
+    confirmed = {**FACTS["ingredients"]["i9"]["parse"], **CONFIRMED}
+    first["facts"]["ingredients"]["i9"] = {"parse": confirmed}
+    first["issues"] = [
+        i | {"status": "resolved"} if i["fact_id"] == "i9.match" else i for i in first["issues"]
+    ]
+    before = api_store.enrich_recipe(Recipe.model_validate(first), [], [])
+
+    response = reenrich(editor_client, recipe.id, version=before.version, dry_run=dry_run)
+
+    assert response.status_code == 200
+    assert unmatched(response.json()["issues"]) == REST[:-1]
+
+
+def test_a_line_kept_only_for_its_substitutions_gets_the_issue_when_it_loses_its_match(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    before = reviewed(editor_client, api_store, "i1.substitutions")
+    assert before["facts"]["ingredients"]["i1"]["match"]
+
+    response = reenrich(editor_client, before["id"], {}, version=before["version"])
+
+    assert response.status_code == 200
+    assert response.json()["facts"]["ingredients"]["i1"]["match"] is None
+    assert "i1.match" in unmatched(response.json()["issues"])
 
 
 def test_reenrichment_keeps_our_versions_issues_and_status(
@@ -1289,7 +1376,8 @@ def test_reenrichment_keeps_our_versions_issues_and_status(
 
     assert response.status_code == 200
     after = fetch(editor_client, recipe_id)
-    assert after["issues"] == [ours]
+    assert after["issues"][0] == ours
+    assert unmatched(after["issues"][1:]) == REST
     assert (after["our_version"], after["our_version_status"]) == (
         before["our_version"],
         "awaiting_review",

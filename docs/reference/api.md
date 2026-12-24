@@ -309,6 +309,13 @@ The API refuses the body (422) unless:
   Canonical Ingredient and wording is unconfirmed and at the current schema version;
 - the enriched recipe is at most 390,000 bytes as JSON.
 
+The API adds one open Enrichment Issue on `<line id>.match` for each of the Original's lines that ends up
+without a match, a line with no parse included, in a dry run too. It proposes no correction and
+`settles_on_confirm`. A line that Re-enrichment keeps never gets a new one.
+
+The API accepts a body that lacks facts for a step. `enrich apply` is what refuses an answer that leaves
+one out.
+
 On Re-enrichment, each Review Item with a Confirmed fact keeps all its facts and open issues. Every other
 item takes the new facts and issues. Resolved issues stay.
 

@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     )
 
 # Recorded on each recipe enriched, so recipes enriched by an older version can be found.
-ENRICHMENT_VERSION = 5
+ENRICHMENT_VERSION = 6
 # The most Canonical Ingredients and FDC foods a line is offered.
 MAX_CANDIDATES = 8
 # The most doubts a line's answer may raise, so a steered model can't swell the recipe.
@@ -125,14 +125,15 @@ INSTRUCTIONS = (
     "first step that mentions its name. These are suggestions, not applied for you: list every "
     "ingredient each step names, including those in default_uses. Change them where a recipe "
     "uses a line over several steps, such as half the salt in one step and the rest in another: "
-    "a line's portions add up to at most 1 across all the steps. Leave out a step you can't read. "
+    "a line's portions add up to at most 1 across all the steps. Answer every step: give one you "
+    "can't read no offers and no ingredients. "
     "Give the recipe a difficulty from its steps and stated_times: prep, cook and cleanup, each "
     "1 (easy) to 3 (hard); its Total Difficulty is their sum."
 )
 # Added to the instructions when the packet has Our Version steps to segment.
 OUR_VERSION_INSTRUCTIONS = (
     " Each of our_versions is the household's own steps for a recipe, offered against its lines "
-    "as they are, each with the parse it has. Answer every one of its steps as you would a "
+    "as they are, each with the parse it has. Answer its steps as you would a "
     "recipe's, under our_versions with its recipe_id and offer_id, and no lines or difficulty. "
     "Its context_steps are the recipe's other steps in order, with how much of each line they "
     'use: read them to understand phrases such as "the rest of the garlic", but never answer '
@@ -141,7 +142,8 @@ OUR_VERSION_INSTRUCTIONS = (
 # Added to the instructions when a recipe has Review Items an editor confirmed.
 KEPT_INSTRUCTIONS = (
     " A line's confirmed, its confirmed_substitutions, a step's confirmed_uses and the recipe's "
-    "confirmed_difficulty are what an editor confirmed, kept as shown: don't answer them. For a "
+    "confirmed_difficulty are what an editor confirmed, kept as shown: don't answer them, and "
+    "leave out each step with confirmed_uses, the one exception to answering every step. For a "
     "confirmed line, give at most its substitutions (no canonical, fdc_id or corrections). Never "
     "give a line's confirmed Canonical Ingredient as its substitute, nor match a line to one of "
     "its confirmed substitutes, and count confirmed_uses in each line's portions, as default_uses "
@@ -765,7 +767,8 @@ class Work:
         each answered line (the API fills in its conversion), with the Enrichment Issues, new
         Canonical Ingredients and wordings that come of it. Raises Rejected, with every error, when
         the recipe's offer changed since the answer's packet, any line chose something it wasn't
-        offered, or the enrichment is more than one write holds.
+        offered, a step no editor confirmed is left out, or the enrichment is more than one write
+        holds.
         """
         try:
             return self._enrich(answered, model)
@@ -851,12 +854,6 @@ class Work:
         line_ids = {line.line_id for line in offered.lines}
         recipe = _Answering(self, EnrichmentFacts(), model, line_ids, RecipeFacts())
         recipe.answer_steps(offered.steps, answered.steps, capped=True)
-        given = {step.step_id for step in answered.steps}
-        recipe.errors += [
-            f"{step.step_id}: answer every step"
-            for step in offered.steps
-            if step.step_id not in given
-        ]
         if recipe.errors:
             raise Rejected(recipe.errors)
         return recipe.steps
@@ -1023,7 +1020,8 @@ class _Answering:
         self, offered: list[PacketStep], answered: list[AnsweredStep], *, capped: bool = False
     ) -> None:
         """Each answered step's segments and uses, refusing a line whose portions across the
-        steps add up to more than all of it, unless the API caps them (`capped`).
+        steps add up to more than all of it, unless the API caps them (`capped`), and an answer
+        that leaves out an offered step, unless an editor confirmed it.
         """
         steps = {step.step_id: step for step in offered}
         for answered_step in answered:
@@ -1044,6 +1042,12 @@ class _Answering:
             self.errors.append(
                 f"{ref}: its portions add up to {total:g}{with_kept}, more than all of it"
             )
+        given = {step.step_id for step in answered}
+        self.errors += [
+            f"{step.step_id}: answer every step"
+            for step in offered
+            if step.step_id not in given | self.kept
+        ]
 
     def _answer_step(self, step: PacketStep, answered: AnsweredStep) -> None:
         """The step's segments, built by placing its kept offers and its ingredients, each with

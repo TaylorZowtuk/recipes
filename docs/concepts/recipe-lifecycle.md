@@ -250,7 +250,7 @@ first, and writes only with `--write`.
 | What re-enrichment does | What it never does |
 | --- | --- |
 | Replaces the facts of each Review Item that has no Confirmed fact | Change a Confirmed fact, or any fact of a Review Item that has one |
-| Drops those items' old open Enrichment Issues and adds new ones | Change the recipe's Enrichment Status |
+| Drops those items' old open Enrichment Issues and adds new ones, with one on each line that still has no match | Change the recipe's Enrichment Status |
 | Checks Our Version's steps against the new facts, and flags them | Change Our Version's own facts |
 | Can move a Ready Our Version to Awaiting Review | Fetch the Source again |
 

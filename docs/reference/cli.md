@@ -154,7 +154,7 @@ stdout:
 | `<title> → Our Version awaiting_review` | An Our Version written, with the issues it added |
 | `<title> → rejected, nothing written:` | The check failed; each error indented under it |
 | `<title> → failed: <status> <body>` | The API refused the write |
-| `<title>:` then change lines | Re-enrichment's dry run: each fact `added`, `removed` or `changed`, each issue `added` or `dropped`, the version and release changes |
+| `<title>:` then change lines | Re-enrichment's dry run: each fact `added`, `removed` or `changed`, each open issue `added` or `dropped`, the version and release changes |
 | `Enriched N of M answered recipes, F failed` | Summary |
 | `Checked N of M answered recipes, F failed` and `Nothing written: rerun apply with --write …` | Summary of a re-enrichment dry run |
 | `That isn't an answer to a Work Packet: …` | The answer does not parse |

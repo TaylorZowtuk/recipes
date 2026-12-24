@@ -126,6 +126,20 @@
       "flagged": 4,
       "settles_on_confirm": ["our_version.s2.uses", "our_version.s3.uses"],
       "confirm_settles": ["our_version.s2.uses", "our_version.s3.uses"]
+    },
+    {
+      "name": "confirming a line with no match or other facts, as it is, settles its issue",
+      "facts": { "i1.match": true },
+      "editor_difficulty": false,
+      "open_issues": ["i2.match"],
+      "items": {
+        "i1": ["i1.match"],
+        "i2": ["i2.match"]
+      },
+      "unconfirmed": 1,
+      "flagged": 1,
+      "settles_on_confirm": ["i2.match"],
+      "confirm_settles": ["i2.match"]
     }
   ]
 }
