@@ -30,7 +30,7 @@ The Work Packet's instructions told the model to leave out a line it can't match
 - An Add a recipe recipe can't become Ready until an editor has settled each unmatched line. A bulk import's recipe still goes straight to Ready, with the open issue waiting in Needs Review.
 - A line with no parse and no match has no fact to confirm. Confirming it settles the issue but doesn't keep the line, so re-enriching the recipe raises the issue again if the line still has no match.
 - A line with a parse, confirmed without a match, has a Confirmed fact. Re-enrichment keeps it as it is and doesn't try to match it again.
-- `ENRICHMENT_VERSION` goes up to 5. Recipes already stored aren't re-enriched: `enrich stale` lists them, and they get the new issues only when re-enriched.
+- `ENRICHMENT_VERSION` goes up to 6. Recipes already stored aren't re-enriched: `enrich stale` lists them, and they get the new issues only when re-enriched.
 
 ## Considered options
 

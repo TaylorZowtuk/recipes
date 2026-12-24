@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     )
 
 # Recorded on each recipe enriched, so recipes enriched by an older version can be found.
-ENRICHMENT_VERSION = 5
+ENRICHMENT_VERSION = 6
 # The most Canonical Ingredients and FDC foods a line is offered.
 MAX_CANDIDATES = 8
 # The most doubts a line's answer may raise, so a steered model can't swell the recipe.
