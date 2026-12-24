@@ -82,6 +82,7 @@ from recipes.models import (
     DurationSegment,
     Effective,
     Enrichment,
+    EnrichmentIssue,
     EnrichmentLineFacts,
     EnrichmentStatus,
     EnrichmentSubstitution,
@@ -94,6 +95,7 @@ from recipes.models import (
     Image,
     IngestChannel,
     IngredientFacts,
+    IngredientLine,
     IngredientSegment,
     KitchenSettings,
     Label,
@@ -947,7 +949,9 @@ def put_enrichment(
     and the wordings they learn. A Pending bulk import's recipe is then Ready, and any other, or
     any whose Original an LLM extracted, waits in Awaiting Review for an editor to check it.
     Enrichment sends only FDC ids: each matched line's conversion and each substitute's numbers
-    come from the API's own FDC Snapshot, whose release the recipe records.
+    come from the API's own FDC Snapshot, whose release the recipe records. Each of the Original's
+    lines left without a match, parsed or not, gets an open Enrichment Issue saying so, unless
+    re-enrichment keeps the line. Confirming the line as it is settles the issue.
 
     Re-enrichment, of a recipe Awaiting Review or Ready, never changes a Confirmed fact: each
     Review Item with a Confirmed fact keeps all its stored facts and its open Enrichment Issues,
@@ -1024,7 +1028,7 @@ def _enriched(recipe: Recipe, body: Enrichment, snapshot: fdc.Snapshot) -> Recip
     (a Pending recipe has none), refused if the facts don't fit together. The Original's own
     steps stay within each line; past it with Our Version's flags those. Our Version's issues are
     its own, and stay, but for those of the unchanged steps whose facts this replaces, which are
-    checked again against Our Version's lines.
+    checked again against Our Version's lines. Each line left without a match gets an issue.
     """
     new, stored = _filled(body, snapshot), recipe.facts
     kept = kept_items(stored)
@@ -1042,6 +1046,7 @@ def _enriched(recipe: Recipe, body: Enrichment, snapshot: fdc.Snapshot) -> Recip
             or item_of(i.fact_id) in kept
         ),
         *(i for i in body.issues if item_of(i.fact_id) not in kept),
+        *_unmatched(recipe.original.ingredients, facts, kept),
     ]
     _check_together(facts)
     enriched = recipe.model_copy(
@@ -1054,6 +1059,31 @@ def _enriched(recipe: Recipe, body: Enrichment, snapshot: fdc.Snapshot) -> Recip
         }
     )
     return our_version.reenriched(recipe, flag_overused(enriched))
+
+
+def _unmatched(
+    lines: list[IngredientLine], facts: RecipeFacts, kept: set[str]
+) -> list[EnrichmentIssue]:
+    """An open issue, settled by confirming the line as it is, on each line without a match whose
+    Review Item isn't in `kept`. It names the line by its parse, or else its text, cut to a label.
+    """
+    issues: list[EnrichmentIssue] = []
+    for line in lines:
+        held = facts.ingredients.get(line.id, IngredientFacts())
+        if held.match or line.id in kept:
+            continue
+        parsed = held.parse.name if held.parse else ""
+        name = parsed or line.text.strip()[:MAX_LABEL] or f"Line {line.id}"
+        issues.append(
+            EnrichmentIssue(
+                id=new_ulid(),
+                fact_id=f"{line.id}.match",
+                reason=f"{name} has no match: pick its Canonical Ingredient, or confirm the line "
+                "as it is",
+                settles_on_confirm=True,
+            )
+        )
+    return issues
 
 
 def _merged[H: IngredientFacts | StepFacts](
@@ -1597,11 +1627,11 @@ def confirm_facts(
 ) -> ConfirmedBatch:
     """Confirm the listed facts of the recipe at `body.version` as one new Confirm Batch, and
     resolve the open Enrichment Issues on them that propose a correction, or that confirming as
-    it is settles (`settles_on_confirm`, as for a step an Our Version edit affects). Any other
-    issue proposing none, an ask to pick a line's portion or food or steps that together use more
-    than all of a line, stays open: only an edit settles it, so the recipe, or Our Version, can't
-    be Ready while it is. A fact already Confirmed keeps its own batch. Our Version's facts are
-    confirmed at their `our_version.` paths.
+    it is settles (`settles_on_confirm`, as for a line without a match or a step an Our Version
+    edit affects). Any other issue proposing none, an ask to pick a line's portion or food or steps
+    that together use more than all of a line, stays open: only an edit settles it, so the recipe,
+    or Our Version, can't be Ready while it is. A fact already Confirmed keeps its own batch. Our
+    Version's facts are confirmed at their `our_version.` paths.
 
     Confirming a match also confirms its Canonical Ingredient, stamped with the batch, and the
     wording of its line's name. A recipe Awaiting Review with nothing of the Original's left to

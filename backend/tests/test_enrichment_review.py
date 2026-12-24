@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
-from conftest import EDITOR, SERVICE_TOKEN
+from conftest import EDITOR, SERVICE_TOKEN, SNAPSHOT
 
 from recipes.auth import Editor, current_editor
 from recipes.models import (
@@ -20,6 +20,7 @@ from recipes.models import (
     DifficultyFact,
     EnrichmentIssue,
     IngredientFacts,
+    IngredientLine,
     MatchFact,
     OurVersion,
     ParseFact,
@@ -186,6 +187,22 @@ def undo(client: TestClient, recipe_id: str, batch: str) -> Response:
     return client.post(
         f"/api/recipes/{recipe_id}/confirm-batches/{batch}/undo", json={}, headers=EDITOR
     )
+
+
+def unmatched(client: TestClient, store: Store) -> Recipe:
+    """The stew with only a parsed line (i1) and a blank one (i2), enriched without a match for
+    either, Awaiting Review.
+    """
+    lines = [IngredientLine(id="i1", text="1 frob root"), IngredientLine(id="i2", text=" ")]
+    original = STEW.original.model_copy(update={"ingredients": lines, "steps": []})
+    added = store.add_recipe(
+        STEW.model_copy(update={"original": original, "ingest_channel": "add_a_recipe"})
+    )
+    facts = {"ingredients": {"i1": {"parse": parse("frob root").model_dump(mode="json")}}}
+    body = {"enrichment_version": 5, "fdc_release": SNAPSHOT.release, "facts": facts}
+    response = client.put(f"/api/recipes/{added.id}/enrichment", json=body, headers=EDITOR)
+    assert response.status_code == 200, response.text
+    return stored(store, added.id)
 
 
 def stored(store: Store, recipe_id: str) -> Recipe:
@@ -489,6 +506,32 @@ def test_confirming_only_an_asks_confirmed_fact_is_refused(
 
     assert response.status_code == 422
     assert stored(api_store, recipe.id) == again
+
+
+def test_confirming_unmatched_lines_as_they_are_makes_the_recipe_ready_until_undone(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    recipe = unmatched(editor_client, api_store)
+    assert [(i.fact_id, i.status) for i in recipe.issues] == [
+        ("i1.match", "open"),
+        ("i2.match", "open"),
+    ]
+    first = confirm(editor_client, recipe, "i1.parse", "i1.match").json()
+    assert (first["ready"], first["recipe"]["status"]) == (False, "awaiting_review")
+
+    last = confirm(editor_client, stored(api_store, recipe.id), "i2.match").json()
+
+    assert (last["ready"], last["recipe"]["status"]) == (True, "ready")
+    ready = stored(api_store, recipe.id)
+    assert [i.status for i in ready.issues] == ["resolved", "resolved"]
+    assert ready.facts.ingredients["i1"].match is None
+
+    assert undo(editor_client, recipe.id, last["confirm_batch"]).status_code == 200
+    undone = stored(api_store, recipe.id)
+    assert undone.status == "awaiting_review"
+    assert [i.status for i in undone.issues] == ["resolved", "open"]
+    assert undo(editor_client, recipe.id, first["confirm_batch"]).status_code == 200
+    assert [i.status for i in stored(api_store, recipe.id).issues] == ["open", "open"]
 
 
 def test_an_empty_correction_is_still_accepted(editor_client: TestClient, api_store: Store) -> None:
