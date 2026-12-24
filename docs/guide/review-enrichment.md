@@ -72,7 +72,7 @@ Open the recipe. To an Editor, the recipe view is also the review screen.
 | 2 | Unchecked item (empty circle) | A Review Item with a fact that is not Confirmed. Select it to open its sheet. |
 | 3 | Flagged item (flag, tinted row) | A Review Item with an open Enrichment Issue. A **new** label marks a line whose Canonical Ingredient nobody confirmed yet. |
 | 4 | **Substitutions** "hidden until confirmed" | Each line's substitutions, as one Review Item for each line. Only Editors see this section. |
-| 5 | Review bar | What is left on this tab, and **Confirm N on this tab**. When only flagged items are left, it says "Tap a flagged item to accept its correction." The bar goes when the tab has nothing left. |
+| 5 | Review bar | What is left on this tab, and **Confirm N on this tab**. When only flagged items are left, it says "Tap a flagged item to settle it." The bar goes when the tab has nothing left. |
 
 A tick marks a Confirmed item. A line without facts or an open Enrichment Issue is not a Review Item
 and shows its text only. While a line is still to check, it offers no

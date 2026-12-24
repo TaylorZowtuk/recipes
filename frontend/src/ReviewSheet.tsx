@@ -103,7 +103,7 @@ export function ReviewBar({
           Confirm {unchecked.length} on this tab
         </button>
       ) : (
-        <p className="review-bar-hint">Tap a flagged item to accept its correction.</p>
+        <p className="review-bar-hint">Tap a flagged item to settle it.</p>
       )}
       {note}
     </div>

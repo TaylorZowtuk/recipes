@@ -252,7 +252,7 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   const flagged = ingredients.getByRole("button", { name: /^Flagged: cooked rice/ });
   await expect(flagged).toBeVisible();
   await expect(tab("Ingredients", 1)).toBeVisible();
-  await expect(ingredients).toContainText("Tap a flagged item to accept its correction.");
+  await expect(ingredients).toContainText("Tap a flagged item to settle it.");
 
   // The flagged line's sheet shows the correction and that its Canonical Ingredient is new.
   await flagged.click();
