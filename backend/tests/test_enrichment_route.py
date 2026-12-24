@@ -1342,6 +1342,19 @@ def test_reenriching_an_unmatched_line_leaves_one_open_issue_and_a_kept_one_none
     assert unmatched(response.json()["issues"]) == REST[:-1]
 
 
+def test_a_line_kept_only_for_its_substitutions_gets_the_issue_when_it_loses_its_match(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    before = reviewed(editor_client, api_store, "i1.substitutions")
+    assert before["facts"]["ingredients"]["i1"]["match"]
+
+    response = reenrich(editor_client, before["id"], {}, version=before["version"])
+
+    assert response.status_code == 200
+    assert response.json()["facts"]["ingredients"]["i1"]["match"] is None
+    assert "i1.match" in unmatched(response.json()["issues"])
+
+
 def test_reenrichment_keeps_our_versions_issues_and_status(
     editor_client: TestClient, api_store: Store
 ) -> None:

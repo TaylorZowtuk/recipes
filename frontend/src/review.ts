@@ -154,7 +154,8 @@ export function shownItem(
 
 // Whether confirming the issue's fact settles it, as the API's `confirm_settles`: it proposes a
 // correction, which the confirm accepts, or it is marked as one that confirming the fact as it is
-// settles (a step mentioning a line Our Version removed or changed).
+// settles (a line enrichment left without a match, or a step mentioning a line Our Version removed
+// or changed).
 export const confirmSettles = (issue: EnrichmentIssue) =>
   issue.after !== null || issue.settles_on_confirm;
 

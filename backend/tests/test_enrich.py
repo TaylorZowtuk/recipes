@@ -1164,6 +1164,8 @@ def test_the_dry_run_lists_an_unmatched_lines_issue_unless_it_is_open_already(
     # An identical resolved issue doesn't hide the one raised again.
     assert (f"  issue added: {no_match('i2', 'snorp garlic')}" in out) == (stored_as != "open")
     assert "issue dropped: i2.match" not in out
+    # Nor is a resolved issue that isn't raised again listed.
+    assert f"issue added: {no_match('i3', 'quill eggs')}" not in out
     # The answer matches the quill eggs, so their open issue goes.
     dropped = f"  issue dropped: {no_match('i3', 'quill eggs')}"
     assert (dropped in out) == (stored_as == "open")
