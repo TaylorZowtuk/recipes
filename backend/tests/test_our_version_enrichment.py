@@ -26,6 +26,7 @@ from test_our_version_review import BROWN, REST, enriched, segmented, segments, 
 from test_review_edits import edit, line_edit
 
 from recipes.models import (
+    OUR_VERSION,
     IngredientFacts,
     IngredientSegment,
     RecipeFacts,
@@ -108,6 +109,11 @@ def pending(store: Store, facts: RecipeFacts = FACTS) -> Recipe:
 
 def open_issues(recipe: Recipe) -> dict[str, str]:
     return {i.fact_id: i.reason for i in recipe.issues if i.status == "open"}
+
+
+def our_issues(recipe: Recipe) -> dict[str, str]:
+    """The open issues on Our Version, without those on the Original's unmatched lines."""
+    return {k: v for k, v in open_issues(recipe).items() if k.startswith(OUR_VERSION)}
 
 
 # Enriching Our Version's steps
@@ -385,7 +391,7 @@ def test_reenriching_the_original_past_all_of_a_line_with_our_versions_steps_fla
     assert response.status_code == 200, response.text
     changed = stored(api_store, recipe.id)
     # Re-enriched without the beef's parse, the line is named by its text.
-    assert open_issues(changed) == {
+    assert our_issues(changed) == {
         "our_version.s2.uses": "Step 1 uses 900 g stewing beef, cubed too: together more than "
         "all of it"
     }
@@ -449,7 +455,7 @@ def test_reenriching_the_original_back_within_all_of_a_line_settles_the_flag(
     )
     assert confirmed.status_code == 200, confirmed.text
     flagged = stored(api_store, recipe.id)
-    assert list(open_issues(flagged)) == ["our_version.s2.uses"]
+    assert list(our_issues(flagged)) == ["our_version.s2.uses"]
     assert flagged.our_version_status == "awaiting_review"
     back = {"s1": {"uses": {**LLM, "uses": [{"ref": "i1", "portion": 0.25}]}}}
 
@@ -457,8 +463,9 @@ def test_reenriching_the_original_back_within_all_of_a_line_settles_the_flag(
 
     assert response.status_code == 200, response.text
     changed = stored(api_store, recipe.id)
-    assert open_issues(changed) == {}
-    assert [(i.status, i.confirm_batch) for i in changed.issues] == [("resolved", None)]
+    assert our_issues(changed) == {}
+    [flag] = [i for i in changed.issues if i.fact_id == "our_version.s2.uses"]
+    assert (flag.status, flag.confirm_batch) == ("resolved", None)
     assert changed.our_version_status == "ready"
 
 
@@ -659,14 +666,14 @@ def test_reenriching_an_unchanged_steps_facts_settles_its_issues(
     draft = {**steps_draft(), "ingredients": lines(remove=["i9"])}
     assert save(editor_client, recipe, draft).status_code == 200
     flagged = stored(api_store, recipe.id)
-    assert list(open_issues(flagged)) == ["our_version.s4.uses"]
+    assert list(our_issues(flagged)) == ["our_version.s4.uses"]
     s4 = {"uses": {**LLM, "uses": [{"ref": "i1", "portion": 0.25}]}}
 
     response = reenrich(editor_client, flagged, {"s1": PARSLEY.steps["s1"].model_dump(), "s4": s4})
 
     assert response.status_code == 200, response.text
     changed = stored(api_store, recipe.id)
-    assert open_issues(changed) == {}
+    assert our_issues(changed) == {}
     assert changed.our_version_status == "ready"
 
 
@@ -699,9 +706,7 @@ def test_reenriching_an_unchanged_step_with_a_line_our_version_changed_flags_it(
 
     assert response.status_code == 200, response.text
     changed = stored(api_store, recipe.id)
-    assert {k: v for k, v in open_issues(changed).items() if k.startswith("our_version.")} == {
-        "our_version.s3.uses": reason
-    }
+    assert our_issues(changed) == {"our_version.s3.uses": reason}
     [flagged] = [i for i in changed.issues if i.fact_id == "our_version.s3.uses"]
     assert flagged.settles_on_confirm
     assert changed.our_version_status == "awaiting_review"

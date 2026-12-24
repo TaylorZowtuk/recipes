@@ -47,6 +47,7 @@ from recipes.models import (
     Wording,
     effective,
     new_ulid,
+    review_items,
 )
 from recipes.packet import ENRICHMENT_VERSION
 from recipes.substitutes import Substitutes
@@ -139,6 +140,11 @@ def add(
     return store.add_recipe(recipe)
 
 
+def with_steps(store: Store, recipe: Recipe, steps: list[Step]) -> Recipe:
+    original = recipe.original.model_copy(update={"steps": steps})
+    return store.update_recipe(recipe.model_copy(update={"original": original}))
+
+
 def stored(client: TestClient, recipe_id: str) -> dict[str, Any]:
     return client.get(f"/api/recipes/{recipe_id}", follow_redirects=True).json()
 
@@ -184,6 +190,14 @@ def answer_text(offered: dict[str, Any], *lines: dict[str, Any]) -> str:
     )
 
 
+def no_match(line_id: str, name: str) -> str:
+    """The unmatched line's Enrichment Issue, as apply prints it."""
+    return (
+        f"{line_id}.match: (none) → (none) — {name} has no match: pick its Canonical Ingredient, "
+        "or confirm the line as it is"
+    )
+
+
 def test_packet_prints_every_pending_recipe_and_writes_nothing(
     editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -218,7 +232,7 @@ def test_apply_writes_each_answered_lines_match_and_conversion_and_learns_its_wo
     assert failed == 0
     assert "Garlic Tofu → awaiting_review" in capsys.readouterr().out
     enriched = stored(editor_client, recipe.id)
-    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 4
+    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 5
     assert enriched["fdc_release"] == SNAPSHOT.release
     facts = enriched["facts"]["ingredients"]
     assert sorted(facts) == ["i1", "i2", "i3", "i4"]
@@ -244,8 +258,91 @@ def test_apply_writes_each_answered_lines_match_and_conversion_and_learns_its_wo
     assert [
         (w["wording"], w["canonical_id"], w["confirmed"]) for w in bundle(editor_client)["wordings"]
     ] == [("glimmer oil", created["id"], False)]
-    (issue,) = enriched["issues"]
-    assert issue["reason"] == "new Canonical Ingredient glimmer oil (oil, Aisles)"
+    created_issue, *unmatched = enriched["issues"]
+    assert created_issue["reason"] == "new Canonical Ingredient glimmer oil (oil, Aisles)"
+    assert [issue["fact_id"] for issue in unmatched] == ["i2.match", "i3.match", "i4.match"]
+
+
+def test_a_line_the_answer_leaves_out_gets_an_issue_that_apply_prints(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [
+        IngredientLine(id="i1", text="2 tbsp glimmer oil"),
+        IngredientLine(id="i2", text="3 cloves snorp garlic, minced"),
+    ]
+    recipe = add(api_store, "Garlic Tofu", lines=lines)
+    send = through(api(editor_client))
+    offered = work_packet(send, capsys)
+
+    assert apply(BASE_URL, send, SNAPSHOT, answer_text(offered)) == 0
+
+    (created, unmatched) = stored(editor_client, recipe.id)["issues"]
+    assert created["fact_id"] == "i1.match"
+    assert {k: v for k, v in unmatched.items() if k != "id"} == {
+        "fact_id": "i2.match",
+        "before": None,
+        "after": None,
+        "reason": "snorp garlic has no match: pick its Canonical Ingredient, or confirm the line "
+        "as it is",
+        "model": None,
+        "status": "open",
+        "confirm_batch": None,
+        "settles_on_confirm": True,
+        "line_id": None,
+    }
+    assert (
+        "Garlic Tofu → awaiting_review\n"
+        "  i1.match: (none) → glimmer oil — new Canonical Ingredient glimmer oil (oil, Aisles)\n"
+        f"  {no_match('i2', 'snorp garlic')}\n"
+    ) in capsys.readouterr().out
+
+
+STEPS = [
+    Step(id="s1", text="Warm the glimmer oil for 5 minutes."),
+    Step(id="s2", text="Add the snorp garlic."),
+    Step(id="s3", text="Rest 1 hour."),
+]
+
+
+def test_an_answer_leaving_out_steps_is_refused_naming_each_and_writes_nothing(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recipe = with_steps(api_store, add(api_store, "Garlic Tofu"), STEPS)
+    adapter = api(editor_client)
+    send = through(adapter)
+    answered = json.loads(answer_text(work_packet(send, capsys)))
+    answered["recipes"][0]["steps"] = [{"step_id": "s2"}]
+
+    failed = apply(BASE_URL, send, SNAPSHOT, json.dumps(answered))
+
+    assert failed == 1
+    assert (
+        "Garlic Tofu → rejected, nothing written:\n"
+        "  s1: answer every step\n"
+        "  s3: answer every step\n"
+    ) in capsys.readouterr().out
+    assert [r.method for r in adapter.requests if r.method != "GET"] == []
+    assert stored(editor_client, recipe.id)["status"] == "pending"
+
+
+def test_a_step_answered_with_nothing_is_stored_as_plain_text_to_review(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recipe = with_steps(api_store, add(api_store, "Garlic Tofu"), STEPS[:1])
+    send = through(api(editor_client))
+    answered = json.loads(answer_text(work_packet(send, capsys)))
+    answered["recipes"][0]["steps"] = [{"step_id": "s1", "keep": [], "ingredients": []}]
+
+    assert apply(BASE_URL, send, SNAPSHOT, json.dumps(answered)) == 0
+
+    enriched = stored(editor_client, recipe.id)
+    step = enriched["facts"]["steps"]["s1"]
+    assert step["segments"]["segments"] == [{"t": "text", "v": STEPS[0].text}]
+    assert step["uses"]["uses"] == []
+    assert (step["segments"]["confirmed"], step["uses"]["confirmed"]) == (False, False)
+    items = review_items(Recipe.model_validate(enriched))
+    assert items["s1"] == ["s1.segments", "s1.uses"]
+    assert [i["fact_id"] for i in enriched["issues"] if i["fact_id"].startswith("s")] == []
 
 
 ZORBLEBERRY_OIL = "Zorbleberry oil works in place of the glimmer oil."
@@ -425,9 +522,7 @@ def test_apply_writes_each_answered_steps_segments_and_uses(
         Step(id="s1", text="Warm the glimmer oil to 180C for 2 minutes."),
         Step(id="s2", text="Add the snorp garlic."),
     ]
-    recipe = add(api_store, "Garlic Tofu")
-    original = recipe.original.model_copy(update={"steps": steps})
-    recipe = api_store.update_recipe(recipe.model_copy(update={"original": original}))
+    recipe = with_steps(api_store, add(api_store, "Garlic Tofu"), steps)
     send = through(api(editor_client))
     offered = work_packet(send, capsys)
     warm, garlic = offered["recipes"][0]["steps"]
@@ -442,14 +537,15 @@ def test_apply_writes_each_answered_steps_segments_and_uses(
             "step_id": "s1",
             "keep": ["o1"],
             "ingredients": [{"ref": "i1", "written": "glimmer oil", "portion": 1.0}],
-        }
+        },
+        {"step_id": "s2"},
     ]
 
     failed = apply(BASE_URL, send, SNAPSHOT, json.dumps(answered))
 
     assert failed == 0
     facts = stored(editor_client, recipe.id)["facts"]["steps"]
-    assert sorted(facts) == ["s1"]
+    assert sorted(facts) == ["s1", "s2"]
     assert [(s["t"], s.get("v") or s["written"]) for s in facts["s1"]["segments"]["segments"]] == [
         ("text", "Warm the "),
         ("ingredient", "glimmer oil"),
@@ -643,7 +739,16 @@ def test_a_bulk_import_recipe_goes_straight_to_ready(
 
     apply(BASE_URL, send, SNAPSHOT, answer_text(work_packet(send, capsys)))
 
-    assert stored(editor_client, recipe.id)["status"] == "ready"
+    imported = stored(editor_client, recipe.id)
+    assert (imported["status"], imported["ready_batch"]) == ("ready", None)
+    assert [i["fact_id"] for i in imported["issues"] if i["settles_on_confirm"]] == [
+        "i2.match",
+        "i3.match",
+        "i4.match",
+    ]
+    (card,) = bundle(editor_client)["cards"]
+    # The oil's new Canonical Ingredient is an open issue too.
+    assert card["needs_review"]["open_issues"] == 4
 
 
 def test_every_request_carries_the_service_token_and_writes_their_bodys_sha256(
@@ -732,6 +837,11 @@ def test_a_line_the_parser_cant_read_leaves_its_recipe_and_the_next_still_enrich
     # A line too blank to parse has no fact, and the tab shows its text as written.
     assert ("i1" in facts) == bool(text.strip())
     assert all(len(fact["parse"]["name"]) <= MAX_LABEL for fact in facts.values())
+    # Without a fact, its issue still makes it a Review Item.
+    issue = next(i for i in enriched["issues"] if i["fact_id"] == "i1.match")
+    named = facts["i1"]["parse"]["name"] if text.strip() else "Line i1"
+    assert issue["reason"].startswith(f"{named} has no match: ")
+    assert "i1.match" in review_items(Recipe.model_validate(enriched))["i1"]
     assert stored(editor_client, after.id)["status"] == "awaiting_review"
 
 
@@ -904,13 +1014,20 @@ def test_apply_prints_each_written_recipes_enrichment_issues_under_its_line(
     assert apply(BASE_URL, send, SNAPSHOT, json.dumps(answered)) == 0
 
     lines = capsys.readouterr().out.splitlines()
-    after_clean = lines[lines.index("Garlic Tofu → awaiting_review") + 1]
-    assert not after_clean.startswith(" ")
+    garlic_tofu = lines.index("Garlic Tofu → awaiting_review") + 1
+    assert lines[garlic_tofu : garlic_tofu + 3] == [
+        f"  {no_match('i2', 'snorp garlic')}",
+        f"  {no_match('i3', 'quill eggs')}",
+        f"  {no_match('i4', 'salt')}",
+    ]
+    assert not lines[garlic_tofu + 3].startswith(" ")
     out = "\n".join(lines)
     assert (
         "Chili Noodles → awaiting_review\n"
         "  i3.parse: 1-2 → 2 — the method uses two\n"
-        "  i3.match: (none) → quill eggs — new Canonical Ingredient quill eggs (egg, Dairy)"
+        "  i3.match: (none) → quill eggs — new Canonical Ingredient quill eggs (egg, Dairy)\n"
+        f"  {no_match('i2', 'snorp garlic')}\n"
+        f"  {no_match('i4', 'salt')}"
     ) in out
 
 
@@ -1020,6 +1137,36 @@ def test_reenriching_without_write_prints_the_fact_changes_and_writes_nothing(
     assert f"  enrichment version 3 → {ENRICHMENT_VERSION}" in out
     assert "i1." not in out
     assert "rerun apply with --write" in out
+
+
+@pytest.mark.parametrize("stored_as", ["none", "open", "resolved"])
+def test_the_dry_run_lists_an_unmatched_lines_issue_unless_it_is_open_already(
+    editor_client: TestClient,
+    api_store: Store,
+    capsys: pytest.CaptureFixture[str],
+    stored_as: str,
+) -> None:
+    enriched = reviewed(editor_client, api_store, capsys)
+    if stored_as == "none":
+        enriched["issues"] = []
+    recipe = Recipe.model_validate(enriched)
+    for issue in recipe.issues:
+        issue.status = "resolved" if stored_as == "resolved" else "open"
+    before = api_store.update_recipe(recipe)
+    chosen = Chosen(ids=(before.id,))
+    send = through(api(editor_client))
+    assert packet(BASE_URL, send, SNAPSHOT, None, chosen) == 0
+    offered = json.loads(capsys.readouterr().out)
+
+    assert apply(BASE_URL, send, SNAPSHOT, reenrichment(offered), chosen=chosen) == 0
+
+    out = capsys.readouterr().out
+    # An identical resolved issue doesn't hide the one raised again.
+    assert (f"  issue added: {no_match('i2', 'snorp garlic')}" in out) == (stored_as != "open")
+    assert "issue dropped: i2.match" not in out
+    # The answer matches the quill eggs, so their open issue goes.
+    dropped = f"  issue dropped: {no_match('i3', 'quill eggs')}"
+    assert (dropped in out) == (stored_as == "open")
 
 
 def test_reenriching_with_write_keeps_confirmed_facts_and_updates_the_rest(
@@ -1175,6 +1322,7 @@ def test_the_dry_run_shows_removed_facts_issue_changes_and_the_fdc_release(
         "  issue added: i3.match: (none) → quill eggs — "
         "new Canonical Ingredient quill eggs (egg, Dairy)"
     ) in out
+    assert f"  issue added: {no_match('i1', 'glimmer oil')}" in out
     assert f"  FDC release {OTHER_RELEASE} → {SNAPSHOT.release}" in out
 
 
@@ -1312,6 +1460,27 @@ def test_reenriching_refuses_portions_that_with_a_confirmed_steps_use_more_than_
         "Oil Stew → rejected, nothing written:\n"
         "  i1: its portions add up to 1.2 with the confirmed steps' 0.7, more than all of it"
     ) in capsys.readouterr().out
+
+
+def test_reenriching_leaves_out_a_confirmed_step_and_writes(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recipe = with_steps(api_store, add(api_store, "Oil Stew", status="ready"), STEPS[:2])
+    kept = {"provenance": "editor", "confidence": 1, "estimated": False, **CONFIRMED}
+    facts = {"steps": {"s1": {"uses": {**kept, "uses": [{"ref": "i1", "portion": 1}]}}}}
+    before = api_store.update_recipe(Recipe.model_validate(recipe.model_dump() | {"facts": facts}))
+    chosen = Chosen(ids=(before.id,))
+    send = through(api(editor_client))
+    assert packet(BASE_URL, send, SNAPSHOT, None, chosen) == 0
+    answered = json.loads(answer_text(json.loads(capsys.readouterr().out)))
+    answered["recipes"][0]["steps"] = [{"step_id": "s2"}]
+
+    failed = apply(BASE_URL, send, SNAPSHOT, json.dumps(answered), chosen=chosen, write=True)
+
+    assert failed == 0
+    steps = stored(editor_client, before.id)["facts"]["steps"]
+    assert steps["s1"] == before.facts.steps["s1"].model_dump(mode="json")
+    assert steps["s2"]["segments"]["segments"] == [{"t": "text", "v": STEPS[1].text}]
 
 
 # Our Version
