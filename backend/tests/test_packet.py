@@ -1137,6 +1137,18 @@ def test_a_quote_may_come_from_its_own_line_ignoring_case() -> None:
     assert [o.wording for o in offered.lines[1].substitute_offers] == ["ZORBLEBERRY OIL"]
 
 
+def test_an_alternative_left_out_of_a_lines_name_may_be_quoted_from_the_line() -> None:
+    lines = ("2 quill eggs", "1 tbsp olive oil or butter")
+    own_line = work(recipe(*lines), substitutes=substitutes(("butter", "i2")))
+
+    (offered,) = own_line.packet().recipes
+    parse = offered.lines[1].parse
+
+    assert parse is not None
+    assert parse.name == "olive oil"
+    assert [o.wording for o in offered.lines[1].substitute_offers] == ["butter"]
+
+
 def test_quotes_for_a_recipe_not_being_enriched_are_skipped_with_a_note(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
