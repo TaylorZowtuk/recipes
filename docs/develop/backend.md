@@ -500,7 +500,8 @@ sequenceDiagram
     Note over New: writes open again
 ```
 
-Phones that see a newer `schema_version` in `/api/sync` reload into the new build. See
+Phones that see a newer `schema_version` in `/api/sync` reload into the new build. A phone can also run
+the previous build against a newer API, so a change without a schema bump must keep working for it. See
 [Frontend](frontend.md#schema-changes) and the
 [Updating window ADR](../adr/2026-12-13-updating-window-and-migrate-in-deploy.md).
 

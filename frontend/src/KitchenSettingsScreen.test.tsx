@@ -1,8 +1,12 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanonicalIngredient } from "./api/client";
 import { CategoryRow, KitchenSettingsScreen } from "./KitchenSettingsScreen";
+import { hasUnsavedInput } from "./unsavedInput";
 
 // What the screen shows, and whether this device's person is an editor.
 const shown: {
@@ -185,5 +189,42 @@ describe("KitchenSettingsScreen", () => {
       expect(html).toContain("It can move once it’s saved.");
       expect(html).toMatch(/<button[^>]*category-grip[^>]*disabled/);
     });
+  });
+});
+
+describe("KitchenSettingsScreen's unsaved input", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+  it("holds a mark while Edit has a change to the Store Categories, and lets go on Cancel or unmount", () => {
+    shown.editor = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const click = (label: string) =>
+      act(() => {
+        const button = [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+        if (!button) throw new Error(`no ${label} button`);
+        button.click();
+      });
+    expect(hasUnsavedInput()).toBe(false);
+    act(() =>
+      root.render(
+        <MemoryRouter>
+          <KitchenSettingsScreen />
+        </MemoryRouter>,
+      ),
+    );
+    click("Edit");
+    expect(hasUnsavedInput()).toBe(false);
+    click("Add a category");
+    expect(hasUnsavedInput()).toBe(true);
+    click("Cancel");
+    expect(hasUnsavedInput()).toBe(false);
+    click("Edit");
+    click("Add a category");
+    expect(hasUnsavedInput()).toBe(true);
+    act(() => root.unmount());
+    host.remove();
+    expect(hasUnsavedInput()).toBe(false);
   });
 });
