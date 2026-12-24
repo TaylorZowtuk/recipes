@@ -240,7 +240,7 @@ The sync engine also checks at start. It keeps the schema version that wrote the
 (`plateful.cacheSchema`). Before it reads anything cached, it deletes the three data caches if that version
 isn't its own. This covers a new build reached without a schema reload: a release switch that reloaded
 before a poll saw the new schema, or a relaunch into a waiting worker. No version kept counts as schema 2,
-since every build from before the check cached schema 2. If storage fails, or there is none, the caches
+since builds from before the check cached schema 1 or 2, which read alike. If storage fails, or there is none, the caches
 are kept.
 
 ## Release switch

@@ -50,7 +50,7 @@ const recipeIdOf = (path: string) => path.slice(RECIPES.length).split("/")[0] ??
 
 // The store, once it holds only what a build of this schema version wrote, so a new build reached
 // without a schema reload drops another schema's caches before anything reads them. Builds that kept
-// no version all cached schema 2. Without working storage, the caches are left be.
+// no version cached schema 1 or 2, which read alike. Without working storage, the caches are left be.
 function ofThisSchema(store: Store, storage?: Pick<Storage, "getItem" | "setItem">): Store {
   const checked = (async () => {
     if (!storage) return;
