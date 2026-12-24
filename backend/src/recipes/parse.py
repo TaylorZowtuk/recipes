@@ -1,6 +1,7 @@
 """The deterministic part of enrichment: an ingredient line read into its parse fact."""
 
 import re
+import unicodedata
 from fractions import Fraction
 from typing import Literal, cast
 
@@ -16,6 +17,10 @@ SHORT_UNITS = {"cp": "cup"}
 # The parser leaves "2 dozen" as text, writing "1 1/2" as "1#1$2" and "a dozen" as "dozen".
 DOZEN = re.compile(r"^(?P<low>[\d#$./]*)(?:-(?P<high>[\d#$./]+))?\s*dozen$")
 DOZEN_WORD = re.compile(r"\bdozen\b", re.IGNORECASE)
+# Symbols ("▢", "✓"), and the invisible characters that join or style an emoji ("✔️").
+MARKS = {"So", "Mn", "Me", "Cf"}
+# Bullets that Unicode files as punctuation or maths, not as symbols like "▢" and "✓".
+BULLETS = "\N{BULLET}\N{TRIANGULAR BULLET}\N{HYPHEN BULLET}\N{BULLET OPERATOR}\N{MIDDLE DOT}"
 # The most confidence a line can have when one of its amounts isn't a number ("a few sprigs"),
 # so an editor reviews it.
 UNREAD_AMOUNT_CONFIDENCE = 0.5
@@ -25,8 +30,9 @@ def parse_line(text: str) -> ParseFact:
     """The parser's reading of one line. Its confidence is the lowest of the parser's own
     confidences in the parts it filled: the name, the amount, the preparation and the remarks.
     """
+    line = unmarked(text) or text  # the parser fails on an empty line
     # The parser keeps "N dozen" as an amount only when "dozen" is lowercase.
-    parsed = parse_ingredient(DOZEN_WORD.sub("dozen", text), separate_names=False)
+    parsed = parse_ingredient(DOZEN_WORD.sub("dozen", line), separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is
     # the one the line counts in. Any amount that isn't a number is kept as written in the remarks.
     read = [(a, _amount(a)) for a in parsed.amount]
@@ -55,11 +61,25 @@ def parse_line(text: str) -> ParseFact:
         quantity=quantity,
         unit=unit,
         unit_kind=unit_kind,
-        name=_label(" ".join(name.text for name in parsed.name) or text),
+        name=_label(" ".join(name.text for name in parsed.name) or line),
         preparation=_label(parsed.preparation.text) if parsed.preparation else None,
         comment=_label(comment) or None,
-        optional=bool(OPTIONAL.search(text)),
+        optional=bool(OPTIONAL.search(line)),
     )
+
+
+def unmarked(text: str) -> str:
+    """The line without the checkboxes and bullets before it ("▢ 1 tsp salt", "- 2 eggs"), and
+    the whitespace after them. Digits, fractions, brackets and letters start a line as written.
+    """
+    rest = text.lstrip()
+    while rest and (
+        unicodedata.category(rest[0]) in MARKS
+        or rest[0] in BULLETS
+        or (rest[0] in "-*" and rest[1:2].isspace())
+    ):
+        rest = rest[1:].lstrip()
+    return rest
 
 
 def _label(text: str) -> str:

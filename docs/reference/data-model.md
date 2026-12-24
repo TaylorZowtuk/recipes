@@ -280,7 +280,7 @@ Derived from its recipe and nothing else, on every recipe write (`card_for`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `wording` | string | The normalised name: lower case, whitespace collapsed, surrounding punctuation stripped. Plurals stay |
+| `wording` | string | The normalised name: lower case, whitespace collapsed, surrounding punctuation and symbols ("▢", "•") stripped. Plurals stay |
 | `canonical_id` | ULID | Its Canonical Ingredient |
 | `confirmed` | bool | Once true, enrichment can no longer replace it (`attribute_not_exists(PK) OR confirmed = false`) |
 | `schema_version` | int | |
