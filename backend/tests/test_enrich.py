@@ -218,7 +218,7 @@ def test_apply_writes_each_answered_lines_match_and_conversion_and_learns_its_wo
     assert failed == 0
     assert "Garlic Tofu → awaiting_review" in capsys.readouterr().out
     enriched = stored(editor_client, recipe.id)
-    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 4
+    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 5
     assert enriched["fdc_release"] == SNAPSHOT.release
     facts = enriched["facts"]["ingredients"]
     assert sorted(facts) == ["i1", "i2", "i3", "i4"]
