@@ -390,6 +390,10 @@ What `PUT /api/recipes/{id}/enrichment` does:
 | Pending, any other | Awaiting Review |
 | Awaiting Review or Ready (Re-enrichment) | Must send `?version=`. Each Review Item with a Confirmed fact keeps all its facts and open issues; every other item takes the new facts. The status stays |
 
+The route also raises an Enrichment Issue on each of the Original's lines that ends up without a match,
+except a line Re-enrichment keeps. Confirming the line as it is settles it. Whether every step was answered
+is checked in `enrich apply`, not here.
+
 `?dry_run=true` checks and returns the recipe it would store, and writes nothing. The full list of checks is
 in the route's docstring and in the [API reference](../reference/api.md#enrichment).
 

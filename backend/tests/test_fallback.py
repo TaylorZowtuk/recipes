@@ -588,7 +588,12 @@ def test_an_llm_original_is_saved_as_the_llms_and_stops_at_awaiting_review(
 
     offered = work_packet(send, capsys)
     answered: list[dict[str, Any]] = [
-        {"recipe_id": r["recipe_id"], "offer_id": r["offer_id"], "lines": []}
+        {
+            "recipe_id": r["recipe_id"],
+            "offer_id": r["offer_id"],
+            "lines": [],
+            "steps": [{"step_id": s["step_id"]} for s in r["steps"]],
+        }
         for r in offered["recipes"]
     ]
     answer = json.dumps({"model": "a-model", "recipes": answered})

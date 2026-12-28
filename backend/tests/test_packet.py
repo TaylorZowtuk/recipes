@@ -37,6 +37,7 @@ from recipes.packet import (
     INSTRUCTIONS,
     Answer,
     AnsweredRecipe,
+    AnsweredStep,
     Rejected,
     Work,
     readable_quantities,
@@ -157,13 +158,35 @@ def answering(work: Work, answered: Answer) -> AnsweredRecipe:
     return recipe.model_copy(update={"offer_id": offered[recipe.recipe_id]})
 
 
+def with_every_step(work: Work, answered: AnsweredRecipe) -> AnsweredRecipe:
+    """The answer with each offered step it leaves out answered as its text, but for the steps an
+    editor confirmed, so a test names only the steps it is about.
+    """
+    given = {step.step_id for step in answered.steps}
+    left_out = [
+        AnsweredStep(step_id=step.step_id)
+        for offer in work.packet().recipes
+        if offer.recipe_id == answered.recipe_id
+        for step in offer.steps
+        if step.step_id not in given and step.confirmed_uses is None
+    ]
+    return answered.model_copy(update={"steps": [*answered.steps, *left_out]})
+
+
 def enrich(work: Work, answered: Answer) -> Enrichment:
-    return work.enrich(answering(work, answered), answered.model)
+    return work.enrich(with_every_step(work, answering(work, answered)), answered.model)
 
 
 def errors(work: Work, answered: Answer) -> list[str]:
     with pytest.raises(Rejected) as rejected:
         enrich(work, answered)
+    return rejected.value.errors
+
+
+def errors_as_answered(work: Work, answered: Answer) -> list[str]:
+    """The errors of exactly this answer, no step answered for it."""
+    with pytest.raises(Rejected) as rejected:
+        work.enrich(answering(work, answered), answered.model)
     return rejected.value.errors
 
 
@@ -758,8 +781,32 @@ def test_an_answered_step_gets_segments_and_uses_built_from_its_text() -> None:
     assert oil.uses is not None
     assert [(u.ref, u.portion) for u in oil.uses.uses] == [("i2", 1.0)]
     assert (oil.uses.provenance, oil.uses.estimated) == ("llm", True)
-    # A step the answer leaves out keeps its raw text.
-    assert sorted(enrichment.facts.steps) == ["s1"]
+
+
+def test_an_answer_leaving_out_steps_is_rejected_naming_each() -> None:
+    every_step = ["s1: answer every step", "s2: answer every step", "s3: answer every step"]
+
+    assert errors_as_answered(stepped(), answer()) == every_step
+    assert errors_as_answered(stepped(), answer(steps=[step("s2")])) == every_step[::2]
+
+
+def test_only_a_confirmed_step_may_be_left_out() -> None:
+    confirmed = work(reviewed(recipe(steps=STEPS), steps={"s1": uses(("i2", 1.0))}))
+    answered = answer(steps=[step("s2"), step("s3")])
+
+    enrichment = confirmed.enrich(answering(confirmed, answered), answered.model)
+
+    assert sorted(enrichment.facts.steps) == ["s2", "s3"]
+    assert errors_as_answered(confirmed, answer(steps=[step("s2")])) == ["s3: answer every step"]
+
+
+def test_the_instructions_say_to_answer_every_step_but_a_confirmed_one() -> None:
+    instructions = stepped().packet().instructions
+    assert "Leave out a line you can't match." in instructions
+    assert "Leave out a step" not in instructions
+    assert "Answer every step" in instructions
+    confirmed = work(reviewed(recipe(steps=STEPS), steps={"s1": uses(("i2", 1.0))}))
+    assert "leave out each step with confirmed_uses" in confirmed.packet().instructions
 
 
 def test_an_offer_the_answer_drops_stays_text() -> None:

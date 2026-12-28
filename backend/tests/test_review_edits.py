@@ -21,6 +21,7 @@ from test_enrichment_review import (
     match,
     parse,
     stored,
+    unmatched,
     uses,
 )
 
@@ -256,6 +257,22 @@ def test_a_line_with_no_canonical_ingredient_saves_without_an_fdc_food(
     assert line.parse is not None
     assert line.parse.name == "parsley"
     assert (line.match, line.conversion) == (None, None)
+
+
+def test_an_edit_that_leaves_a_line_unmatched_settles_its_issue(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    recipe = unmatched(editor_client, api_store)
+
+    response = edit(editor_client, recipe, **line_edit(name="frob root", unit=None, fdc_id=None))
+
+    assert response.status_code == 200
+    saved = stored(api_store, recipe.id)
+    assert saved.facts.ingredients["i1"].match is None
+    assert [(i.fact_id, i.status) for i in saved.issues] == [
+        ("i1.match", "resolved"),
+        ("i2.match", "open"),
+    ]
 
 
 @pytest.mark.parametrize(

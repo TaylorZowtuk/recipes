@@ -53,6 +53,10 @@ const BROWN_RICE = {
     "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
 };
 
+// FDC Snapshot foods for the other two lines: olive oil by the tablespoon and table salt by the tsp.
+const OLIVE_OIL = { fdcId: 171413, tbsp: 88667 };
+const SALT = { fdcId: 173468, tsp: 92594 };
+
 // More FDC Snapshot foods: cooked couscous, whose cup weighs 157 g cooked and 528 g as the dry cup
 // it yields, and cooked quinoa and millet by the cup, for a substitute.
 const COUSCOUS = { fdcId: 169700, cooked: 85372 };
@@ -61,11 +65,13 @@ const MILLET = { fdcId: 168871, cup: 83921 };
 
 // What the enrich CLI might find in the fake web's recipe (2 cups cooked rice, 1 tbsp olive oil,
 // 1 tsp kosher salt; Warm the oil in a pan; Add the rice and salt, and stir until hot): a parse of
-// each line, the rice matched to a new Canonical Ingredient and FDC portion (the API fills in its
-// weight and nutrition), both steps' uses, the first step's segments, a suggested Difficulty, and
+// each line, each matched to a new Canonical Ingredient and FDC portion (the API fills in its weight
+// and nutrition), both steps' uses, the first step's segments, a suggested Difficulty, and
 // one open Enrichment Issue on the rice's match.
 function enrichment(rice: string) {
   const canonicalId = ulid();
+  const oilId = ulid();
+  const saltId = ulid();
   return {
     enrichment_version: 1,
     fdc_release: FDC_RELEASE,
@@ -80,8 +86,24 @@ function enrichment(rice: string) {
             portion_id: WHITE_RICE.cup,
           },
         },
-        i2: { parse: parse(1, "tbsp", "olive oil") },
-        i3: { parse: parse(1, "tsp", "kosher salt") },
+        i2: {
+          parse: parse(1, "tbsp", "olive oil"),
+          match: {
+            ...stamp("llm"),
+            canonical_id: oilId,
+            fdc_id: OLIVE_OIL.fdcId,
+            portion_id: OLIVE_OIL.tbsp,
+          },
+        },
+        i3: {
+          parse: parse(1, "tsp", "kosher salt"),
+          match: {
+            ...stamp("llm"),
+            canonical_id: saltId,
+            fdc_id: SALT.fdcId,
+            portion_id: SALT.tsp,
+          },
+        },
       },
       steps: {
         s1: {
@@ -124,6 +146,22 @@ function enrichment(rice: string) {
         id: canonicalId,
         name: rice,
         family: "rice",
+        store_category_id: "aisles",
+        version: 1,
+        schema_version: SCHEMA_VERSION,
+      },
+      {
+        id: oilId,
+        name: `oil for ${rice}`,
+        family: "oil",
+        store_category_id: "aisles",
+        version: 1,
+        schema_version: SCHEMA_VERSION,
+      },
+      {
+        id: saltId,
+        name: `salt for ${rice}`,
+        family: "salt",
         store_category_id: "aisles",
         version: 1,
         schema_version: SCHEMA_VERSION,
@@ -214,7 +252,7 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   const flagged = ingredients.getByRole("button", { name: /^Flagged: cooked rice/ });
   await expect(flagged).toBeVisible();
   await expect(tab("Ingredients", 1)).toBeVisible();
-  await expect(ingredients).toContainText("Tap a flagged item to accept its correction.");
+  await expect(ingredients).toContainText("Tap a flagged item to settle it.");
 
   // The flagged line's sheet shows the correction and that its Canonical Ingredient is new.
   await flagged.click();
@@ -270,6 +308,40 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   await about.getByRole("button", { name: "Confirm 1 on this tab" }).click();
   await expect(toast(page, READY)).toBeVisible();
   expect(await statusOf(page, id)).toBe("ready");
+});
+
+test("an editor confirms a line with no match as it is, and undo flags it again", async ({
+  page,
+}, testInfo) => {
+  const path = `plain-pilaf-${attempt(testInfo)}`;
+  const id = await addRecipe(page, path);
+  const data = enrichment(`plain rice ${attempt(testInfo)}`);
+  const { i1, i2, i3 } = data.facts.ingredients;
+  const enriched = await page.request.put(`/api/recipes/${id}/enrichment`, {
+    headers: SERVICE_TOKEN,
+    data: {
+      ...data,
+      facts: { ...data.facts, ingredients: { i1, i2: { parse: i2.parse }, i3 } },
+    },
+  });
+  expect(enriched.status(), await enriched.text()).toBe(200);
+  await page.goto(`/recipes/${id}`);
+
+  const ingredients = page.getByRole("tabpanel", { name: /^Ingredients/ });
+  const flagged = ingredients.getByRole("button", { name: /^Flagged: olive oil/ });
+  await flagged.click();
+  const sheet = page.getByRole("dialog", { name: "1 tbsp olive oil" });
+  await expect(sheet).toContainText(
+    "olive oil has no match: pick its Canonical Ingredient, or confirm the line as it is",
+  );
+  await sheet.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(toast(page, "Confirmed.")).toBeVisible();
+  await expect(ingredients.getByRole("button", { name: /^Confirmed: olive oil/ })).toBeVisible();
+
+  await undo(page).click();
+  await expect(toast(page, "Undone.")).toBeVisible();
+  await expect(flagged).toBeVisible();
 });
 
 // Every fact path of the recipe's own facts, to confirm them all at once.
@@ -399,8 +471,8 @@ test("an editor edits Our Version's line from its sheet, and it's Confirmed", as
                   unit: "tsp",
                   name: "kosher salt",
                   preparation: null,
-                  fdc_id: null,
-                  portion_id: null,
+                  fdc_id: SALT.fdcId,
+                  portion_id: SALT.tsp,
                 },
               },
             },
@@ -540,7 +612,6 @@ test("the toast waits while Undo has focus or the mouse, keeps focus on a failed
   await expect(undo(page)).toBeEnabled();
 });
 
-// The olive oil line has no Canonical Ingredient or FDC food, so these edit the rice's line.
 test("an editor edits a line's amount from its sheet, and it's Confirmed", async ({
   page,
 }, testInfo) => {
@@ -678,7 +749,7 @@ test("an editor changes a substitute's FDC food and FDC portion", async ({ page 
     headers: SERVICE_TOKEN,
     data: {
       ...data,
-      canonical_ingredients: [riceCanonical, quinoaCanonical],
+      canonical_ingredients: [...data.canonical_ingredients, quinoaCanonical],
       facts: {
         ...data.facts,
         ingredients: {

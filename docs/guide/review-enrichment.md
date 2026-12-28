@@ -72,10 +72,10 @@ Open the recipe. To an Editor, the recipe view is also the review screen.
 | 2 | Unchecked item (empty circle) | A Review Item with a fact that is not Confirmed. Select it to open its sheet. |
 | 3 | Flagged item (flag, tinted row) | A Review Item with an open Enrichment Issue. A **new** label marks a line whose Canonical Ingredient nobody confirmed yet. |
 | 4 | **Substitutions** "hidden until confirmed" | Each line's substitutions, as one Review Item for each line. Only Editors see this section. |
-| 5 | Review bar | What is left on this tab, and **Confirm N on this tab**. When only flagged items are left, it says "Tap a flagged item to accept its correction." The bar goes when the tab has nothing left. |
+| 5 | Review bar | What is left on this tab, and **Confirm N on this tab**. When only flagged items are left, it says "Tap a flagged item to settle it." The bar goes when the tab has nothing left. |
 
-A tick marks a Confirmed item. A line without facts (for example, a line that enrichment could not
-read) is not a Review Item and shows its text only. While a line is still to check, it offers no
+A tick marks a Confirmed item. A line without facts or an open Enrichment Issue is not a Review Item
+and shows its text only. While a line is still to check, it offers no
 new swap.
 
 ### Which version you review
@@ -354,15 +354,17 @@ An open issue flags its Review Item. You settle it in one of two ways: **Accept 
 | A new Canonical Ingredient ("nothing → butter", "new Canonical Ingredient butter (butter, Dairy)") | Enrichment | The line's match | **Accept correction** to accept the new one, or **Edit** to pick another. |
 | A doubt about the match ("nothing → *name*", with enrichment's doubt as the reason) | Enrichment | The line's match | **Accept correction**, or **Edit**. |
 | A correction ("margarine → butter", as in the seeded Green Beans) | Enrichment | The line's match | **Accept correction**, or **Edit**. |
+| "olive oil has no match: pick its Canonical Ingredient, or confirm the line as it is" | Enrichment | The line's match | **Edit** the line to pick a Canonical Ingredient, or **Confirm** the line as it is. It then goes under "Other" on the Grocery List, as written. |
 | "An editor picked … for …, but none of its portions fits its unit, …: pick a portion for it." | An FDC food pick on another line with the same wording | The line's conversion | Only an **Edit** that picks a portion. **Confirm** leaves it open. |
 | "An editor picked … for … on a line prepared …. This line …, so it may need another FDC food: pick one for it." | A pick on another line with the same wording but another preparation | The line's match | Only an **Edit** of the line. |
 | "Mentions *name*, which Our Version removed" (or "changed") | An Our Version save, or re-enrichment | An Our Version step | **Confirm** the step as it is, or edit the step in Our Version. |
 | "Step N uses *name* too, so this step has what's left of it" | Enrichment of Our Version's steps | An Our Version step | **Confirm**, or edit a step. |
 | "Step N uses *name* too: together more than all of it" | A change to the Original's steps, or re-enrichment | Each Our Version step that uses the line | Only an edit: bring the line back within 1 in either step, or edit or remove the Our Version step. |
 
-An issue that proposes no correction has no "before → after". When such an issue is the only reason
-an item is flagged, the sheet offers no **Confirm**. If an item has both kinds, **Accept correction**
-settles the correction and leaves the other issue open, so the item stays flagged.
+An issue that proposes no correction has no "before → after". The table says whether **Confirm**
+settles it. When only an edit settles every open issue on an item, the sheet offers no **Confirm**. If
+an item also has a correction, **Accept correction** settles the correction and leaves the edit-only
+issue open, so the item stays flagged.
 
 ### Flagged Our Version steps
 

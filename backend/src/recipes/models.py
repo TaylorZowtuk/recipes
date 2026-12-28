@@ -481,10 +481,10 @@ class EnrichmentIssue(Model):
     editor's FDC food pick on another line left to check: a line no portion of the food fits
     (on its conversion), or a line prepared another way that may need another food (on its match).
     Those propose no correction (no `before` or `after`) and are settled by editing the line.
-    One the API raises on a step proposes none either: `settles_on_confirm` when confirming the
-    step as it is settles it, as for a line Our Version removed or a Step Portion it capped; else
-    only an edit does, as for steps that together use more than all of a line, which names that
-    line in `line_id`.
+    One the API raises on a line or step proposes none either: `settles_on_confirm` when confirming
+    it as it is settles the issue, as for a line enrichment left without a match, or a step with a
+    line Our Version removed or a Step Portion it capped; else only an edit does, as for steps that
+    together use more than all of a line, which names that line in `line_id`.
     """
 
     id: Ulid

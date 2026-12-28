@@ -409,11 +409,11 @@ export interface paths {
          * Confirm Facts
          * @description Confirm the listed facts of the recipe at `body.version` as one new Confirm Batch, and
          *     resolve the open Enrichment Issues on them that propose a correction, or that confirming as
-         *     it is settles (`settles_on_confirm`, as for a step an Our Version edit affects). Any other
-         *     issue proposing none, an ask to pick a line's portion or food or steps that together use more
-         *     than all of a line, stays open: only an edit settles it, so the recipe, or Our Version, can't
-         *     be Ready while it is. A fact already Confirmed keeps its own batch. Our Version's facts are
-         *     confirmed at their `our_version.` paths.
+         *     it is settles (`settles_on_confirm`, as for a line without a match or a step an Our Version
+         *     edit affects). Any other issue proposing none, an ask to pick a line's portion or food or steps
+         *     that together use more than all of a line, stays open: only an edit settles it, so the recipe,
+         *     or Our Version, can't be Ready while it is. A fact already Confirmed keeps its own batch. Our
+         *     Version's facts are confirmed at their `our_version.` paths.
          *
          *     Confirming a match also confirms its Canonical Ingredient, stamped with the batch, and the
          *     wording of its line's name. A recipe Awaiting Review with nothing of the Original's left to
@@ -512,7 +512,9 @@ export interface paths {
          *     and the wordings they learn. A Pending bulk import's recipe is then Ready, and any other, or
          *     any whose Original an LLM extracted, waits in Awaiting Review for an editor to check it.
          *     Enrichment sends only FDC ids: each matched line's conversion and each substitute's numbers
-         *     come from the API's own FDC Snapshot, whose release the recipe records.
+         *     come from the API's own FDC Snapshot, whose release the recipe records. Each of the Original's
+         *     lines left without a match, parsed or not, gets an open Enrichment Issue saying so, unless
+         *     re-enrichment keeps the line. Confirming the line as it is settles the issue.
          *
          *     Re-enrichment, of a recipe Awaiting Review or Ready, never changes a Confirmed fact: each
          *     Review Item with a Confirmed fact keeps all its stored facts and its open Enrichment Issues,
@@ -1425,10 +1427,10 @@ export interface components {
          *     editor's FDC food pick on another line left to check: a line no portion of the food fits
          *     (on its conversion), or a line prepared another way that may need another food (on its match).
          *     Those propose no correction (no `before` or `after`) and are settled by editing the line.
-         *     One the API raises on a step proposes none either: `settles_on_confirm` when confirming the
-         *     step as it is settles it, as for a line Our Version removed or a Step Portion it capped; else
-         *     only an edit does, as for steps that together use more than all of a line, which names that
-         *     line in `line_id`.
+         *     One the API raises on a line or step proposes none either: `settles_on_confirm` when confirming
+         *     it as it is settles the issue, as for a line enrichment left without a match, or a step with a
+         *     line Our Version removed or a Step Portion it capped; else only an edit does, as for steps that
+         *     together use more than all of a line, which names that line in `line_id`.
          */
         "EnrichmentIssue-Input": {
             /** After */
@@ -1465,10 +1467,10 @@ export interface components {
          *     editor's FDC food pick on another line left to check: a line no portion of the food fits
          *     (on its conversion), or a line prepared another way that may need another food (on its match).
          *     Those propose no correction (no `before` or `after`) and are settled by editing the line.
-         *     One the API raises on a step proposes none either: `settles_on_confirm` when confirming the
-         *     step as it is settles it, as for a line Our Version removed or a Step Portion it capped; else
-         *     only an edit does, as for steps that together use more than all of a line, which names that
-         *     line in `line_id`.
+         *     One the API raises on a line or step proposes none either: `settles_on_confirm` when confirming
+         *     it as it is settles the issue, as for a line enrichment left without a match, or a step with a
+         *     line Our Version removed or a Step Portion it capped; else only an edit does, as for steps that
+         *     together use more than all of a line, which names that line in `line_id`.
          */
         "EnrichmentIssue-Output": {
             /** After */

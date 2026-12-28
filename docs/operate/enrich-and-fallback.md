@@ -187,6 +187,7 @@ sequenceDiagram
     ```text
     Tomato soup → awaiting_review
       i3.parse: 2 → 2-3 — the line gives a range
+      i5.match: (none) → (none) — olive oil has no match: pick its Canonical Ingredient, or confirm the line as it is
     Spice rub → ready
     Bread → rejected, nothing written:
       i4: 7 isn't a number in the line
@@ -237,8 +238,14 @@ answer. One bad choice rejects that recipe only. Nothing of a rejected recipe is
 | Substitutes were offered, once each, and are not the line's own match | `substitute margarine wasn't offered` |
 | Confirmed facts are left out | `an editor confirmed it: leave it out` |
 | Steps exist, once each; kept offers were made; uses name real lines | `no step s4`, `offer o3 wasn't made`, `no line i12` |
+| Every offered step is answered | `s3: answer every step` |
 | Step Portions are more than 0, and a line's portions add up to at most 1 | `i2: its portions add up to 1.5, more than all of it` |
 | At most 5 doubts per line; the write learns no more items than one transaction holds | |
+
+A step the model can't read is answered with no offers and no ingredients. It is stored as plain text
+for an Editor to check. A line the model can't match is left out of the answer. The API then gives
+the line an Enrichment Issue, which an Editor settles by picking its Canonical Ingredient or by
+confirming the line as it is.
 
 The API checks again when it stores the facts (FDC release, ids, segments, portions, sizes). A
 refusal prints `<title> → failed: <status> <detail>`.
@@ -251,6 +258,9 @@ refusal prints `<title> → failed: <status> <detail>`.
 | Ingest Channel **bulk import**, Original not from the model | Ready |
 | Ingest Channel **bulk import**, Original extractor `llm` | Awaiting Review |
 | An Our Version | Our Version Status Awaiting Review |
+
+A line without a match does not hold back a bulk import's recipe. Its open Enrichment Issue waits in
+**Needs Review**.
 
 ## When something fails
 
@@ -287,7 +297,8 @@ Original. Our Version's own facts stay as they are.
     | `--stale` | Works on every recipe `stale` lists | After `ENRICHMENT_VERSION` changes or a new FDC Snapshot ships | Every stale recipe's unconfirmed facts |
     | `--recipe <id>` (repeat for more) | Works on those recipes | One recipe enriched badly | Only those recipes. A Pending or unknown id is refused. |
 
-3. `apply` first does a dry run. It prints each recipe's fact changes and writes nothing:
+3. `apply` first does a dry run. It prints each recipe's changes to facts and open Enrichment Issues,
+   and writes nothing:
 
     ```text
     Tomato soup:
@@ -307,6 +318,10 @@ Original. Our Version's own facts stay as they are.
 
 - A recipe that changed in any way since its packet is refused, because its offer changed. Make a
   fresh packet, answer it and dry-run it again.
+- Leave out the steps an Editor confirmed. Every other step must be answered.
+- A line that still has no match gets a new Enrichment Issue in place of its old open one, unless the
+  line is kept because it has a Confirmed fact. A line with no parse and no match has no fact to
+  confirm, so its issue comes back even after an Editor confirmed the line.
 - Re-enrichment checks Our Version's steps against the new facts. A step that now mentions a line
   Our Version removed or renamed, or a line used past 1 across the effective steps, gets an
   Enrichment Issue, and a Ready Our Version becomes Awaiting Review.

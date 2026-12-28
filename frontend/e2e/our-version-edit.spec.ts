@@ -73,7 +73,12 @@ async function readyRecipe(page: Page, { project, retry, repeatEachIndex }: Test
   const confirmed = await page.request.post(`/api/recipes/${id}/confirm`, {
     data: {
       version: (await enriched.json()).version,
-      fact_ids: ["i1.parse", "i2.parse", "i3.parse", "s1.uses", "s2.uses"],
+      // No line has a match, so each has an open Enrichment Issue there, which confirming settles.
+      fact_ids: [
+        ...["i1", "i2", "i3"].flatMap((id) => [`${id}.parse`, `${id}.match`]),
+        "s1.uses",
+        "s2.uses",
+      ],
     },
   });
   expect(confirmed.status(), await confirmed.text()).toBe(200);

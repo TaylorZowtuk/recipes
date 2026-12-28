@@ -218,10 +218,11 @@ def apply(
     write: bool = False,
 ) -> int:
     """Check a model's answer against the packet it answers, rebuilt from the API and the same
-    substitutes file, and write each recipe whose offer hasn't changed since and whose every line
-    chose among its offers. Prints each recipe's result and returns how many were rejected or
-    failed to write. Re-enriching chosen recipes, it first prints each one's fact changes from a
-    dry run, and writes them only with `write`.
+    substitutes file, and write each recipe whose offer hasn't changed since, whose every line
+    chose among its offers and whose every step but an editor's confirmed ones is answered. Prints
+    each recipe's result and returns how many were rejected or failed to write. Re-enriching chosen
+    recipes, it first prints each one's fact changes from a dry run, and writes them only with
+    `write`.
     """
     try:
         answer = Answer.model_validate_json(text)
@@ -331,7 +332,7 @@ def sent_ours(base_url: str, send: Send, stored: Recipe, steps: dict[str, StepFa
 
 def changes(before: Recipe, after: Recipe, names: dict[str, str]) -> list[str]:
     """What re-enrichment changes in a recipe, a line each: every fact added, removed or changed,
-    every Enrichment Issue added or dropped, and its enrichment version and FDC release.
+    every open Enrichment Issue added or dropped, and its enrichment version and FDC release.
     """
     lines: list[str] = []
     for path in dict.fromkeys([*fact_paths(before.facts), *fact_paths(after.facts)]):
@@ -345,11 +346,14 @@ def changes(before: Recipe, after: Recipe, names: dict[str, str]) -> list[str]:
             lines.append(f"{path} changed: {said}: {differences(was, now)}")
         else:
             lines.append(f"{path} changed: {said} → {summary(now, names)}")
-    old = {(i.fact_id, i.before, i.after, i.reason) for i in before.issues}
-    new = {(i.fact_id, i.before, i.after, i.reason) for i in after.issues}
+    # A resolved issue stays, so it neither counts as a change nor hides the same one open again.
+    was_open = [issue for issue in before.issues if issue.status == "open"]
+    now_open = [issue for issue in after.issues if issue.status == "open"]
+    old = {(i.fact_id, i.before, i.after, i.reason) for i in was_open}
+    new = {(i.fact_id, i.before, i.after, i.reason) for i in now_open}
     lines += [
         f"issue {verb}: {issue_line(issue.model_dump())}"
-        for verb, issues, other in (("dropped", before.issues, new), ("added", after.issues, old))
+        for verb, issues, other in (("dropped", was_open, new), ("added", now_open, old))
         for issue in issues
         if (issue.fact_id, issue.before, issue.after, issue.reason) not in other
     ]
