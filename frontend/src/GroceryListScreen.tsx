@@ -38,6 +38,7 @@ import { Sheet } from "./Sheet";
 import { useIsEditor } from "./session";
 import { recipePath } from "./slug";
 import { Toast } from "./Toast";
+import { useUnsavedInput } from "./unsavedInput";
 import { dayLabel, mondayOf, weekLabel, weekSubtitle } from "./weekDates";
 import { scaleLabel, type WeekWrite } from "./weekPlan";
 import { useToday, useWeekSource } from "./weeks";
@@ -436,6 +437,7 @@ export function AddExtra({
   const id = useId();
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
+  useUnsavedInput(text !== "");
   const [picked, setPicked] = useState("");
   const trimmed = text.trim();
   const unknown = !!trimmed && !match(trimmed);

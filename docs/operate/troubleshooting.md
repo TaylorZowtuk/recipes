@@ -37,7 +37,7 @@ Run AWS CLI commands in AWS CloudShell (`us-west-2`), so no keys are on your mac
 | An API write answers `409` **Version conflict: reload and try again** | Another write changed the item first | None | The app reloads and shows the newer state. Try again. |
 | Recipe photos do not show; `/images/…` answers `403` | The image is not in the images bucket (S3 answers 403 for a missing key through OAC) | `aws s3 ls s3://plateful-<stack>-images-<account>/images/<hash>.webp` | Copy it back from the backup bucket. See [Copy images back](backups-and-restore.md#copy-images-back). |
 | Photos missing under local `make dev` only | Local images live in moto, which restarts with every reload | None | Expected. Under `make dev STAGING_PROFILE=…`, images come from staging. |
-| The phone shows the old version after a deploy | A new build takes over on the next launch | Close the app fully | Close and reopen the installed app. A schema change reloads it by itself (not while Cooking mode is open). |
+| The phone shows the old version after a deploy | The app switches to a new build when it comes back to the foreground, but only at a safe moment: not in Cooking mode, with a Timer, or with unsaved input | Leave Cooking mode, clear or finish the Timer and any open edit, then switch away and back | Switch to another app and back. Closing and reopening it also works. A schema change reloads it the same way. |
 | The site shows `index.html` for an `/api/…` path | A behaviour or the SPA function is wrong | Smoke check 7 | Check `modules/site`. Only the default behaviour runs the SPA function. |
 | Search engines index the site | `X-Robots-Tag` missing | Any smoke check prints it | Check the `noindex` function and the API's middleware |
 

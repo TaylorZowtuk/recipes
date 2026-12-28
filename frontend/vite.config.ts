@@ -11,7 +11,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // src/sw.ts: a new build takes over on the next launch, or at once on a schema change.
+      // src/sw.ts: a new build takes over when the page asks it to: on a return to the foreground
+      // at a safe moment, or on a schema change.
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",

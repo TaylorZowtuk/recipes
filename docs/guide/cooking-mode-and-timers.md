@@ -72,8 +72,9 @@ again.
 - Your Adjust choices and swaps are fixed. To change them, close Cooking mode, select **Adjust**,
   then open it again.
 - If a newer version of the recipe arrives, Cooking mode keeps the one it opened with until it closes.
-- If a new version of the app is ready, the app waits to install it until Cooking mode closes, so
-  the page does not reload while you cook.
+- If a new version of the app is ready, the app waits to switch to it. It switches only when you come
+  back to the app with Cooking mode closed, no Timer in the dock and no unsaved input, so the page does
+  not reload while you cook.
 
 ## Timers
 
@@ -172,7 +173,7 @@ During the alarm, **Pause** and **−1** are not shown.
 | You open another recipe or another tab | They keep running. The dock shows on every screen. |
 | You open or close Cooking mode | They keep running. The dock moves into Cooking mode and back. |
 | The phone locks, or you switch to another app | The countdown keeps true time. The browser can stop sound while the app is in the background. A chime or alarm that came due sounds when you come back. |
-| You reload the page, close the app or the app updates | All Timers are lost. Timers are never saved. |
+| You reload the page, close the app or the app updates | All Timers are lost. Timers are never saved. The app does not update while any Timer is in the dock, even a paused one. |
 | You go offline | No change. Timers do not use the network. |
 
 !!! warning "Keep the app in front"

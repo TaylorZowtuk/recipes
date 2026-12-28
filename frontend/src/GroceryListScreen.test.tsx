@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type CanonicalIngredient } from "./api/client";
 import { AddExtra, SUGGEST_PAUSE_MS } from "./GroceryListScreen";
+import { hasUnsavedInput } from "./unsavedInput";
 
 const CATEGORIES = [
   { id: "produce", name: "Produce" },
@@ -288,5 +289,19 @@ describe("adding an Extra, as an editor types it", () => {
     open({ knows: ["basil", "dish soap"] });
     expect(dropdown()).toBeNull();
     expect(said()).toBe("");
+  });
+
+  it("holds a mark while text is typed, and lets go once it's added or the field goes", async () => {
+    expect(hasUnsavedInput()).toBe(false);
+    open();
+    expect(hasUnsavedInput()).toBe(false);
+    type("basil");
+    expect(hasUnsavedInput()).toBe(true);
+    await add();
+    expect(hasUnsavedInput()).toBe(false);
+    type("basil");
+    expect(hasUnsavedInput()).toBe(true);
+    act(() => root.unmount());
+    expect(hasUnsavedInput()).toBe(false);
   });
 });

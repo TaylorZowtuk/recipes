@@ -41,6 +41,7 @@ import { Facts, Ingredients, Steps } from "./RecipeScreen";
 import { focusTitle, Screen } from "./Screen";
 import { EditorOnly } from "./session";
 import { Tabs } from "./Tabs";
+import { useUnsavedInput } from "./unsavedInput";
 
 // Add a recipe from a website: paste its address, review what was captured, then save it. Keyed
 // by the navigation, so it opens with a fresh form every time, even from Add a recipe itself.
@@ -186,6 +187,7 @@ function UrlForm({
   const blocked = useEditBlock();
   const [url, setUrl] = useState("");
   const [fetching, setFetching] = useState(false);
+  useUnsavedInput(url !== "");
   const mounted = useMounted();
 
   const submit = async (event: FormEvent) => {
@@ -504,6 +506,7 @@ export function PastePage({
   const blocked = useEditBlock();
   const [html, setHtml] = useState("");
   const [reading, setReading] = useState(false);
+  useUnsavedInput(html !== "");
   const [problem, setProblem] = useState<string>();
   const mounted = useMounted();
   const heading = useOpeningHeading();
@@ -634,6 +637,8 @@ export function Review({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<ReactNode>();
   const storing = stillStoring(candidates) > 0;
+  // The ingested recipe isn't saved until Save, so a reload would lose it.
+  useUnsavedInput(true);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
