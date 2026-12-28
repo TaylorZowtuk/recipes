@@ -32,7 +32,7 @@ ALTERNATIVE = re.compile(r"\bor\b", re.IGNORECASE)
 PART = re.compile(
     rf"""(?P<amount>(?:[\d.{VULGAR}]|(?:one|two|three|four|five|six|seven|eight|nine|ten)\b)
     (?:[\d{VULGAR}\u2044./\-\u2013\s]|\b(?:to|or|and|one|two|three|four|five|six|seven|eight|nine|ten)\b)*)
-    (?P<part>parts?)\b(?![-\u2010\u2011]|\s+skim\b)""",
+    (?P<part>parts?)\b(?![-\u2010-\u2015]|\s+skim\b)""",
     re.IGNORECASE | re.VERBOSE,
 )
 
@@ -44,7 +44,7 @@ def parse_line(text: str) -> ParseFact:
     """
     line = unmarked(text) or text  # the parser fails on an empty line
     part = PART.match(line)
-    read_as = f"{part['amount']} {line[part.end() :]}" if part else line
+    read_as = f"{part['amount'].rstrip(' -\u2013')} {line[part.end() :]}" if part else line
     # The parser keeps "N dozen" as an amount only when "dozen" is lowercase.
     parsed = parse_ingredient(DOZEN_WORD.sub("dozen", read_as), separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is

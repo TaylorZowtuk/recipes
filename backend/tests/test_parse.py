@@ -314,11 +314,17 @@ def test_a_line_starting_with_a_digit_bracket_or_letter_keeps_its_start(line: st
         ("1 1/2 parts cumin", 1.5, 1.5, "parts", "cumin"),
         ("1-2 parts cumin", 1, 2, "parts", "cumin"),
         ("1 to 2 parts cumin", 1, 2, "parts", "cumin"),
+        ("1-2 parts gin", 1, 2, "parts", "gin"),
+        ("1\u20132 parts gin", 1, 2, "parts", "gin"),
+        ("1 to 2 parts gin", 1, 2, "parts", "gin"),
+        ("1 1/2 parts gin", 1.5, 1.5, "parts", "gin"),
+        ("1½ parts gin", 1.5, 1.5, "parts", "gin"),
+        ("1-part gin", 1, 1, "part", "gin"),
         ("1 Part cumin", 1, 1, "part", "cumin"),
         ("2 parts tonic", 2, 2, "parts", "tonic"),
         ("one part gin", 1, 1, "part", "gin"),
         ("1 part garlic cloves", 1, 1, "part", "garlic"),
-        ("1 part vegetable or chicken stock", 1, 1, "part", "vegetable stock"),
+        ("1 Part gin or vodka", 1, 1, "part", "gin"),
     ],
 )
 def test_part_after_the_amount_is_the_unit_and_never_in_the_name(
@@ -355,9 +361,11 @@ def test_a_line_of_only_an_amount_in_parts_is_named_by_its_text() -> None:
         ("1 cup part-skim ricotta", "cup", "volume", "part-skim ricotta"),
         ("1 part-skim mozzarella", None, "count", "part-skim mozzarella"),
         ("1 part skim mozzarella", None, "count", "part skim mozzarella"),
+        ("1 partially baked pie crust", None, "count", "partially baked pie crust"),
+        ("1 part\u2013skim mozzarella", None, "count", "part-skim mozzarella"),
     ],
 )
-def test_part_skim_is_the_food_and_not_a_unit(
+def test_part_inside_the_foods_name_is_not_a_unit(
     line: str, unit: str | None, kind: str, name: str
 ) -> None:
     fact = parse_line(line)
