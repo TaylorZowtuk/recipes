@@ -1,18 +1,29 @@
 import { expect, it, vi } from "vitest";
 import { openCookingMode } from "./cookingMode";
 import { reloadForSchema } from "./schemaReload";
+import { timers } from "./timers";
+import { markUnsavedInput } from "./unsavedInput";
+
+vi.mock("./timerSound", () => ({ unlockSound: () => {}, ring: () => {} }));
 
 const noReplay = async () => {};
 
 // A service worker registration whose update finds a new worker, installing until `installed()`,
 // unless `found` is false: the server still has the old build.
-function fakeWorker({ found = true } = {}) {
+function fakeWorker({ found = true, replaced = false } = {}) {
   const steps: string[] = [];
   const container = new EventTarget();
   const worker = Object.assign(new EventTarget(), {
     state: "installing",
     postMessage(message: unknown) {
       steps.push(`message ${JSON.stringify(message)}`);
+      // A newer build replaced it while it waited, so it never takes over.
+      if (replaced)
+        return queueMicrotask(() => {
+          worker.state = "redundant";
+          registration.waiting = null;
+          worker.dispatchEvent(new Event("statechange"));
+        });
       queueMicrotask(() => {
         registration.waiting = null;
         steps.push("controllerchange");
@@ -48,7 +59,7 @@ function deps(serviceWorker?: unknown) {
       serviceWorker: serviceWorker as ServiceWorkerContainer | undefined,
       deleteCache: async (name: string) => void steps.push(`delete ${name}`),
       reload: () => steps.push("reload"),
-      cooking: () => false,
+      safe: () => true,
       storage: {
         getItem: (key: string) => stored.get(key) ?? null,
         setItem: (key: string, value: string) => void stored.set(key, value),
@@ -161,13 +172,13 @@ it("doesn't reload when it can't keep the once-per-version mark", async () => {
 it("waits while cooking mode is open, then reloads on a try after it closes", async () => {
   const sw = fakeWorker();
   const { steps, stored, deps: d } = deps(sw.serviceWorker);
-  d.cooking = () => true;
+  d.safe = () => false;
   expect(await reloadForSchema(2, noReplay, d)).toBe(false);
   expect(sw.steps).toEqual([]);
   expect(steps).toEqual([]);
   expect(stored.has("plateful.reloadedForSchema")).toBe(false);
 
-  d.cooking = () => false;
+  d.safe = () => true;
   const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   sw.installed();
@@ -179,7 +190,7 @@ it("doesn't take over if cooking mode opened while the new worker installed", as
   const sw = fakeWorker();
   const { steps, deps: d } = deps(sw.serviceWorker);
   let cooking = false;
-  d.cooking = () => cooking;
+  d.safe = () => !cooking;
   const done = reloadForSchema(2, noReplay, d);
   await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
   cooking = true;
@@ -220,4 +231,47 @@ it("replays the queue before it drops the caches and reloads, and reloads when t
   };
   expect(await reloadForSchema(2, replay, failing.deps)).toBe(true);
   expect(failing.steps.at(-1)).toBe("reload");
+});
+
+it("holds off by default while a Timer is in the dock or a screen has unsaved input", async () => {
+  const stored = new Map<string, string>();
+  const reload = vi.fn();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+  vi.stubGlobal("location", { reload });
+  const release = markUnsavedInput();
+  try {
+    expect(await reloadForSchema(2, noReplay)).toBe(false);
+    release();
+    timers.start({
+      recipeId: "r1",
+      recipeTitle: "Synthetic Test Beans",
+      stepId: "s1",
+      stepNumber: 1,
+      position: 0,
+      written: "10 minutes",
+      lowS: 600,
+      highS: 600,
+    });
+    expect(await reloadForSchema(2, noReplay)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    timers.cancel("r1/s1/0");
+    expect(await reloadForSchema(2, noReplay)).toBe(true);
+    expect(reload).toHaveBeenCalled();
+  } finally {
+    release();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("doesn't reload when the waiting worker goes redundant before it takes over", async () => {
+  const sw = fakeWorker({ replaced: true });
+  const { steps, deps: d } = deps(sw.serviceWorker);
+  const done = reloadForSchema(2, noReplay, d);
+  await vi.waitFor(() => expect(sw.steps).toEqual(["update"]));
+  sw.installed();
+  expect(await done).toBe(false);
+  expect(steps).toEqual([]);
 });

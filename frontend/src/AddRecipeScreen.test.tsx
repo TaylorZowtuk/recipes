@@ -1,8 +1,12 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddRecipeScreen, PastePage, QueuedItem, Review } from "./AddRecipeScreen";
 import type { Ingested, QueuedIngest } from "./api/client";
+import { hasUnsavedInput } from "./unsavedInput";
 
 vi.mock("./collection", () => ({ useSync: () => undefined, forgetCollection: () => {} }));
 vi.mock("./session", () => ({
@@ -138,5 +142,71 @@ describe("Review", () => {
     expect(review(needsPage.id)).not.toContain("Start over");
     expect(review()).toContain("Start over");
     expect(review()).not.toContain("Back to the list");
+  });
+});
+
+describe("unsaved input", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+  const mount = (element: React.ReactNode) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(<MemoryRouter>{element}</MemoryRouter>));
+    const unmount = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { host, unmount };
+  };
+  const type = (field: Element | null, value: string) =>
+    act(() => {
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+        throw new Error("no field");
+      }
+      const proto = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("holds a mark while the web address field has text, and lets go once it's cleared or the screen goes", () => {
+    expect(hasUnsavedInput()).toBe(false);
+    const { host, unmount } = mount(<AddRecipeScreen />);
+    expect(hasUnsavedInput()).toBe(false);
+    type(host.querySelector("#recipe-url"), "https://kitchen.example.com/stew");
+    expect(hasUnsavedInput()).toBe(true);
+    type(host.querySelector("#recipe-url"), "");
+    expect(hasUnsavedInput()).toBe(false);
+    type(host.querySelector("#recipe-url"), "https://kitchen.example.com/stew");
+    unmount();
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it("holds a mark while the paste box has text, and lets go once it's cleared or the page goes", () => {
+    expect(hasUnsavedInput()).toBe(false);
+    const { host, unmount } = mount(
+      <PastePage item={needsPage} onIngested={() => {}} onBack={() => {}} />,
+    );
+    expect(hasUnsavedInput()).toBe(false);
+    type(host.querySelector("textarea"), "<html></html>");
+    expect(hasUnsavedInput()).toBe(true);
+    type(host.querySelector("textarea"), "");
+    expect(hasUnsavedInput()).toBe(false);
+    type(host.querySelector("textarea"), "<html></html>");
+    unmount();
+    expect(hasUnsavedInput()).toBe(false);
+  });
+
+  it("holds a mark for as long as an ingested recipe's Review is up", () => {
+    const ingested = {
+      source: needsPage.source,
+      original: { title: "Synthetic Stew", ingredients: [], steps: [], stated_times: {} },
+      candidate_photos: [],
+    } as unknown as Ingested;
+    expect(hasUnsavedInput()).toBe(false);
+    const { unmount } = mount(<Review ingested={ingested} onCancel={() => {}} />);
+    expect(hasUnsavedInput()).toBe(true);
+    unmount();
+    expect(hasUnsavedInput()).toBe(false);
   });
 });

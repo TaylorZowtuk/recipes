@@ -27,6 +27,7 @@ import { LoadFailed } from "./LoadFailed";
 import { PAUSED, useEditBlock, useMounted } from "./RecipeFields";
 import { focusTitle, Screen } from "./Screen";
 import { EditorOnly } from "./session";
+import { useUnsavedInput } from "./unsavedInput";
 import { type BatchOutcome, batchOutcome } from "./writeOutcome";
 
 const EDIT_HEADING = "edit-sites-heading";
@@ -182,6 +183,7 @@ function SitesEditor({
   const mounted = useMounted();
   const [busy, setBusy] = useState(false);
   const count = changeCount(saved.sites, draft);
+  useUnsavedInput(count > 0);
 
   // A new site's row starts at the foot of the list, so focus takes the editor there.
   const added = useRef(draft.addedSoFar);

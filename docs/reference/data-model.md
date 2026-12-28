@@ -425,6 +425,7 @@ The PWA keeps these on the device, never on the server (see [Frontend](../develo
 | `localStorage` | `plateful.fridge` | The Fridge's Canonical Ingredient ids |
 | `localStorage` | `plateful.ticks.<recipe id>` | Step ticks |
 | `localStorage` | `plateful.photos` | The full-size photo cache's index |
+| `localStorage` | `plateful.cacheSchema` | The schema version that wrote the Cache API caches |
 | `localStorage` | `plateful.cookingTextSize` | Cooking mode's text size |
 | `sessionStorage` | `plateful.reloadedForSchema` | One schema reload per version, without a service worker |
 

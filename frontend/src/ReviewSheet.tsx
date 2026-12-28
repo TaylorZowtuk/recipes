@@ -17,6 +17,7 @@ import {
   uncheckedOn,
 } from "./review";
 import { Sheet } from "./Sheet";
+import { useUnsavedInput } from "./unsavedInput";
 
 // What the recipe view needs to show an editor Review Items: each item by id, opening one, the
 // ids of the unconfirmed Canonical Ingredients, whose lines it marks new, and whether it shows Our
@@ -368,6 +369,7 @@ export function ItemSheet({
 }) {
   const [editingId, setEditingId] = useState<string>();
   const editing = !!item && editingId === item.id;
+  useUnsavedInput(editing);
   // Cancel returns focus to Edit.
   const editButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);

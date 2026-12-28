@@ -37,6 +37,7 @@ const MIN_GAP = 5_000;
 const IDLE = 5 * MINUTE;
 const INTERACTIONS = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"];
 const PHOTO_INDEX = "plateful.photos";
+const CACHE_SCHEMA = "plateful.cacheSchema";
 // The prefetch sends at most one request a second, so a few phones refilling at once, as after a
 // schema change, stay well inside the WAF's limit of about 1,000 requests per 5 minutes per IP.
 const PREFETCH_GAP = 1000;
@@ -47,9 +48,34 @@ const collectionPath = (version: number) => `${COLLECTION}${version}`;
 const recipePath = (card: Card) => `${RECIPES}${card.id}/${card.recipe_version}/${SCHEMA_VERSION}`;
 const recipeIdOf = (path: string) => path.slice(RECIPES.length).split("/")[0] ?? "";
 
+// The store, once it holds only what a build of this schema version wrote, so a new build reached
+// without a schema reload drops another schema's caches before anything reads them. Builds that kept
+// no version cached schema 1 or 2, which read alike. Without working storage, the caches are left be.
+function ofThisSchema(store: Store, storage?: Pick<Storage, "getItem" | "setItem">): Store {
+  const checked = (async () => {
+    if (!storage) return;
+    let stored: string;
+    try {
+      stored = storage.getItem(CACHE_SCHEMA) ?? "2";
+    } catch {
+      return;
+    }
+    if (stored !== String(SCHEMA_VERSION))
+      for (const cache of [DATA, CARDS, PHOTOS] as const)
+        for (const path of await store.keys(cache)) await store.delete(cache, path);
+    storage.setItem(CACHE_SCHEMA, String(SCHEMA_VERSION));
+  })().catch(() => {});
+  return {
+    match: (cache, path) => checked.then(() => store.match(cache, path)),
+    put: (cache, path, response) => checked.then(() => store.put(cache, path, response)),
+    delete: (cache, path) => checked.then(() => store.delete(cache, path)),
+    keys: (cache) => checked.then(() => store.keys(cache)),
+  };
+}
+
 export function createSyncEngine({
   fetch,
-  store,
+  store: unchecked,
   full,
   persist,
   onSchemaChange,
@@ -67,7 +93,7 @@ export function createSyncEngine({
   /** Called when the API reports a newer schema than this build's. Resolves to whether the page
    * is reloading; if not, the next poll calls it again. */
   onSchemaChange: (sync: Sync) => Promise<boolean>;
-  /** Where the full-size photos' recency and sizes are kept. */
+  /** Where the full-size photos' recency and sizes, and the schema the caches hold, are kept. */
   storage?: Pick<Storage, "getItem" | "setItem">;
   /** The Mondays of the Week Plans each poll asks after. */
   watched?: () => string[];
@@ -75,6 +101,7 @@ export function createSyncEngine({
   /** Waits out the gap between prefetch requests. */
   sleep?: (ms: number) => Promise<void>;
 }) {
+  const store = ofThisSchema(unchecked, storage);
   let snapshot: SyncSnapshot = { sync: undefined, collection: undefined };
   const listeners = new Set<() => void>();
   const update = (changes: Partial<SyncSnapshot>) => {
