@@ -10,6 +10,7 @@ from ingredient_parser.dataclasses import CompositeIngredientAmount, IngredientA
 from pint import Unit
 
 from recipes.models import MAX_LABEL, ParseFact, Quantity
+from recipes.offers import VULGAR
 
 OPTIONAL = re.compile(r"\boptional\b|\bgarnish\b|\bto serve\b", re.IGNORECASE)
 # Pint's short symbols, except where a kitchen writes it otherwise. Pint reads each back.
@@ -26,15 +27,26 @@ BULLETS = "\N{BULLET}\N{TRIANGULAR BULLET}\N{HYPHEN BULLET}\N{BULLET OPERATOR}\N
 UNREAD_AMOUNT_CONFIDENCE = 0.5
 # A name stating an alternative: "olive oil or butter", "lemon juice (or white vinegar)".
 ALTERNATIVE = re.compile(r"\bor\b", re.IGNORECASE)
+# "part" or "parts" after a line's leading amount ("1 part cumin", "1 to 2 parts gin"), which the
+# parser takes into the name. Not in "part-skim" or "part skim", which name the food.
+PART = re.compile(
+    rf"""(?P<amount>(?:[\d.{VULGAR}]|(?:one|two|three|four|five|six|seven|eight|nine|ten)\b)
+    (?:[\d{VULGAR}\u2044./\-\u2013\s]|\b(?:to|or|and|one|two|three|four|five|six|seven|eight|nine|ten)\b)*)
+    (?P<part>parts?)\b(?![-\u2010\u2011]|\s+skim\b)""",
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 def parse_line(text: str) -> ParseFact:
     """The parser's reading of one line. Its confidence is the lowest of the parser's own
     confidences in the parts it filled: the name, the amount, the preparation and the remarks.
+    A "part" or "parts" after the leading amount is the unit, and isn't given to the parser.
     """
     line = unmarked(text) or text  # the parser fails on an empty line
+    part = PART.match(line)
+    read_as = f"{part['amount']} {line[part.end() :]}" if part else line
     # The parser keeps "N dozen" as an amount only when "dozen" is lowercase.
-    parsed = parse_ingredient(DOZEN_WORD.sub("dozen", line), separate_names=False)
+    parsed = parse_ingredient(DOZEN_WORD.sub("dozen", read_as), separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is
     # the one the line counts in. Any amount that isn't a number is kept as written in the remarks.
     read = [(a, _amount(a)) for a in parsed.amount]
@@ -45,7 +57,7 @@ def parse_line(text: str) -> ParseFact:
     if ALTERNATIVE.search(name):
         # The parser splits the alternatives apart, completing a shared part ("vegetable stock",
         # "chicken stock"). The first is the name; the line's text keeps the rest.
-        alternatives = parse_ingredient(DOZEN_WORD.sub("dozen", line)).name
+        alternatives = parse_ingredient(DOZEN_WORD.sub("dozen", read_as)).name
         if alternatives:
             name = alternatives[0].text
             confidences.extend(alternative.confidence for alternative in alternatives)
@@ -63,6 +75,8 @@ def parse_line(text: str) -> ParseFact:
     if amount:
         quantity, written, confidence = amount
         unit, unit_kind = _short(written), _kind(written)
+        if part:
+            unit, unit_kind = part["part"].lower(), "count"
         confidences.append(confidence)
     return ParseFact(
         provenance="parser",
