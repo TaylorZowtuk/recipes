@@ -35,8 +35,18 @@ output() {
 bucket=$(output "$from")
 
 if [[ -z $snapshot ]]; then
-  keys=$(aws s3api list-objects-v2 --bucket "$bucket" --prefix snapshots/ --query 'Contents[].Key' --output json |
-    jq -r '. // [] | sort_by(split("/")[-1]) | reverse[]')
+  # The aws CLI's message can name the bucket, which ends in the account ID, so only its code is shown.
+  errors=$(mktemp)
+  trap 'rm -f "${errors:?}"' EXIT
+  listed=$(aws s3api list-objects-v2 --bucket "$bucket" --prefix snapshots/ --query 'Contents[].Key' \
+    --output json 2>"$errors") || {
+    code="the aws CLI gave no error code" hint=
+    [[ ! $(<"$errors") =~ An\ error\ occurred\ \(([A-Za-z]+)\) ]] || code=${BASH_REMATCH[1]}
+    [[ $action != all ]] ||
+      hint=". If staging can't read prod's backups, re-apply infra/bootstrap (scripts/aws-setup.sh)"
+    die "can't list the Backup Snapshots: $code$hint"
+  }
+  keys=$(jq -r '. // [] | sort_by(split("/")[-1]) | reverse[]' <<<"$listed")
   [[ -n $keys ]] || die "there are no Backup Snapshots yet"
   echo "restore: no SNAPSHOT given, so nothing is restored. The Backup Snapshots, newest first:"
   echo "$keys"

@@ -23,6 +23,7 @@ EOF
 cat >"$stub/aws" <<'EOF'
 #!/bin/sh
 echo "$*" >"$STUB/aws.args"
+[ -z "${AWS_ERROR:-}" ] || { echo "$AWS_ERROR" >&2; exit 254; }
 cat "$STUB/keys"
 EOF
 # uv and docker record their arguments, one to a line.
@@ -99,6 +100,23 @@ listed "no snapshot lists prod's for staging" prod-backups
 echo null >"$stub/keys"
 run all ""
 refused "an empty bucket" "no Backup Snapshots yet"
+
+# The aws CLI's own message can name the bucket, so only its error code is shown.
+denied='An error occurred (AccessDenied) when calling the ListObjectsV2 operation: not allowed on prod-backups own-backups'
+hint="re-apply infra/bootstrap"
+# unnamed <name>: the last run's output names no bucket.
+unnamed() { check "$1: names no bucket" no "$([[ $out == *-backups* ]] && echo "$out" || echo no)"; }
+AWS_ERROR=$denied run all ""
+refused "no access to prod's snapshots" "can't list the Backup Snapshots: AccessDenied"
+refused "no access to prod's snapshots: the way out" "$hint"
+unnamed "no access to prod's snapshots"
+AWS_ERROR=$denied run item prod "" r1 ""
+refused "no access to the stack's own" "can't list the Backup Snapshots: AccessDenied"
+check "no access to the stack's own: no hint" no "$([[ $out == *"$hint"* ]] && echo yes || echo no)"
+unnamed "no access to the stack's own"
+AWS_ERROR='Could not connect to the endpoint URL: "https://prod-backups.example/"' run all ""
+refused "an error with no code" "can't list the Backup Snapshots: the aws CLI gave no error code"
+unnamed "an error with no code"
 
 # The make targets' host half: inputs come from the environment, as the workflows give them, or the
 # command line. Any expansion of them would make the file `hacked`.
