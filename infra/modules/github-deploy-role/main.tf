@@ -2,6 +2,7 @@
 # stack must carry. infra/bootstrap makes them, not the stack itself, so a deploy can't widen its
 # own permissions. Only a workflow job running in the stack's GitHub environment can assume it, and
 # it can change only that stack's resources (named with the stack-access prefix) and state key.
+# With restores_from, it can also read another stack's backups.
 terraform {
   required_providers {
     aws = { source = "hashicorp/aws" }
@@ -33,9 +34,23 @@ variable "state_bucket" {
   type = string
 }
 
+variable "restores_from" {
+  description = "Another stack whose Backup Snapshots this stack's role may read, to restore them into this stack."
+  type        = string
+  default     = null
+}
+
 module "access" {
   source     = "../stack-access"
   stack      = var.stack
+  account_id = var.account_id
+  region     = var.region
+}
+
+module "restore_source" {
+  source     = "../stack-access"
+  count      = var.restores_from == null ? 0 : 1
+  stack      = var.restores_from
   account_id = var.account_id
   region     = var.region
 }
@@ -103,6 +118,8 @@ resource "aws_iam_role" "deploy" {
   name               = module.access.deploy_role_name
   description        = "GitHub Actions deploys of the ${var.stack} stack."
   assume_role_policy = data.aws_iam_policy_document.trust.json
+  # A restore is paced to the table's write capacity, so it can outlast the default hour.
+  max_session_duration = var.restores_from == null ? null : 10800
 }
 
 data "aws_iam_policy_document" "deploy" {
@@ -146,6 +163,26 @@ data "aws_iam_policy_document" "deploy" {
     resources = flatten([for b in [module.access.pwa_bucket, module.access.images_bucket, module.access.backup_bucket] : [
       "arn:aws:s3:::${b}", "arn:aws:s3:::${b}/*",
     ]])
+  }
+
+  # Read only, so a restore, or any unreviewed staging deploy, can never change the other stack's
+  # backups.
+  dynamic "statement" {
+    for_each = module.restore_source
+    content {
+      sid       = "RestoreSourceList"
+      actions   = ["s3:ListBucket"]
+      resources = [statement.value.backup_bucket_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = module.restore_source
+    content {
+      sid       = "RestoreSourceRead"
+      actions   = ["s3:GetObject"]
+      resources = ["${statement.value.backup_bucket_arn}/*"]
+    }
   }
 
   statement {
@@ -413,4 +450,12 @@ output "role_arn" {
 
 output "boundary_arn" {
   value = aws_iam_policy.boundary.arn
+}
+
+output "policy_json" {
+  value = data.aws_iam_policy_document.deploy.json
+}
+
+output "max_session_duration" {
+  value = aws_iam_role.deploy.max_session_duration
 }
