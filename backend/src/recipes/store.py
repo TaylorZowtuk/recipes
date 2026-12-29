@@ -150,6 +150,22 @@ def week_key(monday: str) -> Item:
     return {"PK": {"S": f"WEEK#{monday}"}, "SK": {"S": "WEEK"}}
 
 
+# Each kind of item's model, by its partition key, or by the key's prefix where the rest names the
+# item.
+MODELS: dict[str, type[BaseModel]] = {
+    "META#collection": CollectionMeta,
+    "META#schema": SchemaMeta,
+    "SETTINGS#kitchen": KitchenSettings,
+    "SETTINGS#favorite-sites": FavoriteSites,
+    "RECIPE#": Recipe,
+    "CARD": Card,
+    "SOURCE#": SourceGuard,
+    "INGEST": QueuedIngest,
+    "CANON": CanonicalIngredient,
+    "WORDING": Wording,
+    "WEEK#": WeekPlan,
+}
+
 _serializer = TypeSerializer()
 _deserializer = TypeDeserializer()
 
@@ -182,6 +198,21 @@ def _from_item[M: BaseModel](model: type[M], item: Item) -> M:
         if name not in {"PK", "SK"}
     }
     return model.model_validate(_plain(document))
+
+
+def parsed(item: Item) -> BaseModel | None:
+    """`item` as its kind's model, or None if there is no such kind."""
+    pk = item["PK"]["S"]
+    model = MODELS.get(pk) or MODELS.get(pk.partition("#")[0] + "#")
+    return None if model is None else _from_item(model, item)
+
+
+def recipe_items(recipe: Recipe) -> tuple[Item, Item]:
+    """The recipe's item and its card's."""
+    return (
+        _to_item(recipe, recipe_key(recipe.id)),
+        _to_item(card_for(recipe), card_key(recipe.id)),
+    )
 
 
 def stored_number(item: Item | None, name: str) -> int:

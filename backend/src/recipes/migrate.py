@@ -25,7 +25,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from types_boto3_dynamodb import DynamoDBClient
-    from types_boto3_dynamodb.type_defs import PutItemInputTypeDef
+    from types_boto3_dynamodb.type_defs import (
+        DeleteItemOutputTypeDef,
+        PutItemInputTypeDef,
+        PutItemOutputTypeDef,
+    )
 
     from recipes.store import Item
 
@@ -102,10 +106,8 @@ def run(
 
     # The window stays on until `end`, after the new API has deployed. Once META#schema is
     # bumped the old API refuses to cold-start, and the new one isn't live yet, so neither must
-    # be asked to write; a write started before the window opened lands within the drain.
-    store.begin_updating()
-    _say(f"{table} is Updating; waiting {drain_seconds:g} s for writes in flight")
-    sleep(drain_seconds)
+    # be asked to write.
+    open_window(store, sleep, drain_seconds)
 
     upgraded = scanned = 0
     for page in scan_pages(client, table, read_units, sleep=sleep, page_items=page_items):
@@ -132,6 +134,16 @@ def run(
     return upgraded
 
 
+def open_window(
+    store: Store, sleep: Callable[[float], None], drain_seconds: float = DRAIN_SECONDS
+) -> None:
+    """Make the table Updating, if it isn't already, and wait until every write started before
+    then has landed."""
+    store.begin_updating()
+    _say(f"{store.table} is Updating; waiting {drain_seconds:g} s for writes in flight")
+    sleep(drain_seconds)
+
+
 def _is_schema(item: Item) -> bool:
     return item["PK"] == SCHEMA_KEY["PK"] and item["SK"] == SCHEMA_KEY["SK"]
 
@@ -153,8 +165,8 @@ def _write(
     write_units: float,
     sleep: Callable[[float], None],
 ) -> bool:
-    """Put the upgraded item if it is still at `old`, then sleep to keep to `write_units` per
-    second. False when it was upgraded since the Scan, as by another run.
+    """Put the upgraded item if it is still at `old`, paced to `write_units`. False when it
+    was upgraded since the Scan, as by another run.
     """
     request: PutItemInputTypeDef = {
         "TableName": table,
@@ -164,13 +176,23 @@ def _write(
         "ReturnConsumedCapacity": "TOTAL",
     }
     try:
-        response = retry_throttled(lambda: client.put_item(**request), sleep)
+        paced_write(lambda: client.put_item(**request), write_units, sleep)
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
             return False
         raise
-    sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
     return True
+
+
+def paced_write(
+    call: Callable[[], PutItemOutputTypeDef | DeleteItemOutputTypeDef],
+    write_units: float,
+    sleep: Callable[[float], None],
+) -> None:
+    """Make one write, retried while throttled, then sleep to keep to `write_units` per second.
+    The write must ask for its consumed capacity."""
+    response = retry_throttled(call, sleep)
+    sleep(response.get("ConsumedCapacity", {}).get("CapacityUnits", 1.0) / write_units)
 
 
 def end(client: DynamoDBClient, table: str) -> None:
