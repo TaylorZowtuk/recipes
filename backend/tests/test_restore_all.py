@@ -3,6 +3,7 @@ window, at versions nothing has served, with no item's content in the output."""
 
 import json
 import logging
+import signal
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -713,6 +714,26 @@ def test_a_table_that_doesnt_read_back_as_expected_stays_updating(
 
     assert not worked
     assert "0 missing and 1 extra" in output
+    assert staging.updating()
+
+
+def test_a_sigterm_stops_the_load_as_an_interrupt_does(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws
+) -> None:
+    def terminate(n: int, _: Item) -> None:
+        if n == 5:
+            signal.raise_signal(signal.SIGTERM)
+
+    aws.on_write = terminate
+    # So that without the CLI's own handler, the signal does nothing.
+    before = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        worked, output = cli(snapshot(prod))
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+    assert not worked
+    assert f"{STAGING} is still Updating" in output
     assert staging.updating()
 
 

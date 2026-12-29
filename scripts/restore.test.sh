@@ -12,9 +12,11 @@ failed=0 passed=0
 
 cat >"$stub/terraform" <<'EOF'
 #!/bin/sh
+echo "$*" >>"$STUB/terraform.args"
+stack=${1##*/}
 case $* in
 *"output -json"*) cat <<JSON ;;
-{"table_name": {"value": "the-table"}, "backup_bucket": {"value": "own-backups"},
+{"table_name": {"value": "$stack-table"}, "backup_bucket": {"value": "$stack-own-backups"},
  "restore_bucket": {"value": "prod-backups"}, "images_bucket": {"value": "the-images"},
  "distribution_domain": {"value": "d111111abcdef8.cloudfront.net"}}
 JSON
@@ -26,10 +28,18 @@ echo "$*" >"$STUB/aws.args"
 [ -z "${AWS_ERROR:-}" ] || { echo "$AWS_ERROR" >&2; exit 254; }
 cat "$STUB/keys"
 EOF
-# uv and docker record their arguments, one to a line.
-for tool in uv docker; do
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$STUB/%s.args"\nexit "${EXIT:-0}"\n' "$tool" >"$stub/$tool"
-done
+# uv and docker record their arguments, one to a line. With HANG, uv runs for 5 s or until a SIGTERM.
+cat >"$stub/uv" <<'EOF'
+#!/bin/bash
+[[ -z ${HANG:-} ]] || trap 'echo stopped; exit 1' TERM
+printf '%s\n' "$@" >"$STUB/uv.args"
+[[ -z ${HANG:-} ]] || for _ in {1..50}; do sleep 0.1; done
+exit "${EXIT:-0}"
+EOF
+cat >"$stub/docker" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >"$STUB/docker.args"
+EOF
 chmod +x "$stub/terraform" "$stub/aws" "$stub/uv" "$stub/docker"
 # A repo of its own, so .deploy/staging.env isn't written to this one.
 git init -q "$stub/repo"
@@ -39,7 +49,7 @@ script=$PWD/scripts/restore.sh
 
 # run <arguments>...: the script's exit code in $code and its output in $out.
 run() {
-  rm -f "${stub:?}/uv.args" "${stub:?}/aws.args" "${url_file:?}"
+  rm -f "${stub:?}/uv.args" "${stub:?}/aws.args" "${stub:?}/terraform.args" "${url_file:?}"
   code=0
   out=$(cd "$stub/repo" && PATH="$stub:$PATH" TF_STATE_BUCKET=state "$script" "$@" 2>&1) || code=$?
 }
@@ -58,6 +68,12 @@ restored() {
   check "$name" "$(printf '%s\n' 0 run --locked --no-dev --quiet python -m recipes.restore "$@")" \
     "$code"$'\n'"$(cat "$stub/uv.args" 2>/dev/null)"
 }
+# from_stack <name> <stack>: the last run set up that stack's Terraform state, then read its outputs.
+from_stack() {
+  local tf="-chdir=$stub/repo/infra/stacks/$2"
+  check "$1" "$tf init -input=false -reconfigure -backend-config=bucket=state"$'\n'"$tf output -json" \
+    "$(cat "$stub/terraform.args")"
+}
 # refused <name> <message>: the last run failed with the message and never started the CLI.
 refused() {
   check "$1" "refused: $2" \
@@ -72,14 +88,31 @@ listed() {
 
 snapshot=snapshots/nightly/2026-12-01T100003Z.jsonl.gz
 run item prod "$snapshot" r1 ""
-restored "a recipe" item --table the-table --bucket own-backups --snapshot="$snapshot" --recipe=r1
+restored "a recipe" item --table prod-table --bucket prod-own-backups --snapshot="$snapshot" --recipe=r1
+from_stack "a recipe: its stack" prod
 run item staging "$snapshot" "" 2026-12-07
-restored "a Week Plan" item --table the-table --bucket own-backups --snapshot="$snapshot" --week=2026-12-07
+restored "a Week Plan" item --table staging-table --bucket staging-own-backups --snapshot="$snapshot" --week=2026-12-07
+from_stack "a Week Plan: its stack" staging
 run all "$snapshot"
-restored "prod's into staging" all --table the-table --bucket prod-backups --snapshot="$snapshot" --images-bucket the-images
+restored "prod's into staging" all --table staging-table --bucket prod-backups --snapshot="$snapshot" --images-bucket the-images
+from_stack "prod's into staging: its stack" staging
 check "staging's URL" url=https://d111111abcdef8.cloudfront.net "$(cat "$url_file")"
 EXIT=1 run all "$snapshot"
 check "a failed restore fails, and gives no URL" "1 none" "$code $(cat "$url_file" 2>/dev/null || echo none)"
+
+# Docker signals only the script, which must stop the CLI and wait for it. A background job ignores
+# SIGINT until env resets it.
+for signal in INT TERM; do
+  rm -f "${stub:?}/uv.args" "${url_file:?}"
+  (cd "$stub/repo" && HANG=1 PATH="$stub:$PATH" TF_STATE_BUCKET=state \
+    exec env --default-signal=INT "$script" all "$snapshot" >"$stub/out" 2>&1) &
+  until [[ -e $stub/uv.args ]]; do sleep 0.1; done
+  kill -s "$signal" $!
+  code=0
+  wait $! || code=$?
+  check "SIG$signal stops the CLI, and gives no URL" "failed stopped none" \
+    "$( ((code)) && echo failed || echo worked) $(cat "$stub/out") $(cat "$url_file" 2>/dev/null || echo none)"
+done
 
 run item prod "$snapshot" "" ""
 refused "neither recipe nor week" "name what to restore"
@@ -94,7 +127,7 @@ echo '["snapshots/monthly/2026-12-01T100003Z.jsonl.gz", "snapshots/nightly/2026-
   "snapshots/pre-release/2026-12-01T180000Z.jsonl.gz"]' >"$stub/keys"
 keys=$'snapshots/nightly/2026-12-02T100003Z.jsonl.gz\nsnapshots/pre-release/2026-12-01T180000Z.jsonl.gz\nsnapshots/monthly/2026-12-01T100003Z.jsonl.gz'
 run item prod "" r1 ""
-listed "no snapshot lists the stack's own" own-backups
+listed "no snapshot lists the stack's own" prod-own-backups
 run all ""
 listed "no snapshot lists prod's for staging" prod-backups
 echo null >"$stub/keys"
@@ -141,7 +174,7 @@ host SNAPSHOT=$'a\nb' make restore-staging && code=0 || code=$?
 check "a newline is refused" "2 no" "$code $(grep -qx all "$stub/docker.args" 2>/dev/null && echo ran || echo no)"
 
 run item prod "$nasty" "$nasty" ""
-restored "the script passes them whole" item --table the-table --bucket own-backups --snapshot="$nasty" --recipe="$nasty"
+restored "the script passes them whole" item --table prod-table --bucket prod-own-backups --snapshot="$nasty" --recipe="$nasty"
 check "nothing was expanded" no "$([[ -e $stub/hacked ]] && echo yes || echo no)"
 
 echo "restore.test.sh: $passed passed"

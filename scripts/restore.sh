@@ -26,6 +26,8 @@ fi
 [[ -n ${TF_STATE_BUCKET:-} ]] || die "set TF_STATE_BUCKET to infra/bootstrap's state_bucket output"
 
 repo=$(git rev-parse --show-toplevel)
+# Otherwise bash ignores a SIGINT that only it gets while Terraform runs, and goes on to restore.
+trap 'exit 130' INT
 tf() { terraform -chdir="$repo/infra/stacks/$stack" "$@"; }
 tf init -input=false -reconfigure -backend-config="bucket=$TF_STATE_BUCKET" >/dev/null
 outputs=$(tf output -json)
@@ -64,7 +66,19 @@ elif [[ -n $recipe ]]; then
 else
   args+=(--week="$week")
 fi
-(cd "$repo/backend" && uv run --locked --no-dev --quiet python -m recipes.restore "$action" "${args[@]}")
+# Docker signals only this script, and bash would hold a signal until a foreground CLI ended. So the
+# CLI runs in the background, where SIGINT is ignored, and any signal reaches it as SIGTERM.
+(cd "$repo/backend" && exec uv run --locked --no-dev --quiet python -m recipes.restore "$action" "${args[@]}") &
+cli=$!
+trap 'kill -TERM "$cli" 2>/dev/null || true' INT TERM
+code=0
+wait "$cli" || code=$?
+# A signal ends the wait before the CLI has ended.
+while kill -0 "$cli" 2>/dev/null; do
+  code=0
+  wait "$cli" || code=$?
+done
+((code == 0)) || exit "$code"
 
 if [[ $action == all ]]; then
   mkdir -p "$repo/.deploy"

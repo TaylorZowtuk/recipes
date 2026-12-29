@@ -22,6 +22,7 @@ import argparse
 import gzip
 import json
 import logging
+import signal
 import sys
 import time
 import zlib
@@ -385,6 +386,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     # A library's log line could name a bucket or quote an item, and warnings go to stderr.
     logging.disable()
+    # A cancelled job sends SIGTERM, which stops a restore as Ctrl-C does.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         print(_restore_all(args, time.sleep) if args.command == "all" else _restore_item(args))
     # A traceback could quote an item, so none is ever shown.
