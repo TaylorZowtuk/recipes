@@ -295,3 +295,87 @@ def test_a_line_that_is_only_marks_is_named_by_its_text(line: str) -> None:
 )
 def test_a_line_starting_with_a_digit_bracket_or_letter_keeps_its_start(line: str) -> None:
     assert unmarked(line) == line
+
+
+@pytest.mark.parametrize(
+    ("line", "low", "high", "unit", "name"),
+    [
+        ("1 part oregano", 1, 1, "part", "oregano"),
+        ("1 part cumin", 1, 1, "part", "cumin"),
+        ("1 part sugar", 1, 1, "part", "sugar"),
+        ("6 parts sugar", 6, 6, "parts", "sugar"),
+        ("1 part ground cumin", 1, 1, "part", "ground cumin"),
+        ("1 part smoked paprika", 1, 1, "part", "smoked paprika"),
+        ("3 parts thyme", 3, 3, "parts", "thyme"),
+        ("0.5 part ground ginger", 0.5, 0.5, "part", "ground ginger"),
+        (".5 part cumin", 0.5, 0.5, "part", "cumin"),
+        ("1/2 part cumin", 0.5, 0.5, "part", "cumin"),
+        ("½ part cumin", 0.5, 0.5, "part", "cumin"),
+        ("1 1/2 parts cumin", 1.5, 1.5, "parts", "cumin"),
+        ("1-2 parts cumin", 1, 2, "parts", "cumin"),
+        ("1 to 2 parts cumin", 1, 2, "parts", "cumin"),
+        ("1-2 parts gin", 1, 2, "parts", "gin"),
+        ("1\u20132 parts gin", 1, 2, "parts", "gin"),
+        ("1 to 2 parts gin", 1, 2, "parts", "gin"),
+        ("1 1/2 parts gin", 1.5, 1.5, "parts", "gin"),
+        ("1½ parts gin", 1.5, 1.5, "parts", "gin"),
+        ("1-part gin", 1, 1, "part", "gin"),
+        ("1 Part cumin", 1, 1, "part", "cumin"),
+        ("2 parts tonic", 2, 2, "parts", "tonic"),
+        ("one part gin", 1, 1, "part", "gin"),
+        ("1 part garlic cloves", 1, 1, "part", "garlic"),
+        ("1 Part gin or vodka", 1, 1, "part", "gin"),
+    ],
+)
+def test_part_after_the_amount_is_the_unit_and_never_in_the_name(
+    line: str, low: float, high: float, unit: str, name: str
+) -> None:
+    fact = parse_line(line)
+
+    assert fact.quantity == Quantity(low=low, high=high)
+    assert (fact.unit, fact.unit_kind, fact.name) == (unit, "count", name)
+
+
+def test_a_line_in_parts_keeps_its_preparation() -> None:
+    fact = parse_line("1 part cumin, toasted")
+
+    assert (fact.unit, fact.name, fact.preparation) == ("part", "cumin", "toasted")
+
+
+def test_a_checkbox_before_a_line_in_parts_is_read_as_if_absent() -> None:
+    fact = parse_line("▢ 1 part cumin")
+
+    assert fact == parse_line("1 part cumin")
+    assert fact.unit == "part"
+
+
+def test_a_line_of_only_an_amount_in_parts_is_named_by_its_text() -> None:
+    fact = parse_line("1 part")
+
+    assert (fact.name, fact.unit) == ("1 part", "part")
+
+
+@pytest.mark.parametrize(
+    ("line", "unit", "kind", "name"),
+    [
+        ("1 cup part-skim ricotta", "cup", "volume", "part-skim ricotta"),
+        ("1 part-skim mozzarella", None, "count", "part-skim mozzarella"),
+        ("1 part skim mozzarella", None, "count", "part skim mozzarella"),
+        ("1 partially baked pie crust", None, "count", "partially baked pie crust"),
+        ("1 part\u2013skim mozzarella", None, "count", "part-skim mozzarella"),
+    ],
+)
+def test_part_inside_the_foods_name_is_not_a_unit(
+    line: str, unit: str | None, kind: str, name: str
+) -> None:
+    fact = parse_line(line)
+
+    assert fact.quantity == Quantity(low=1, high=1)
+    assert (fact.unit, fact.unit_kind, fact.name) == (unit, kind, name)
+
+
+def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
+    fact = parse_line(".125 cardamom")
+
+    assert fact.quantity == Quantity(low=0.125, high=0.125)
+    assert (fact.unit, fact.name) == (None, "cardamom")
