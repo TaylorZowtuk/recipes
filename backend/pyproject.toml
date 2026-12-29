@@ -92,6 +92,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 ]
 "src/recipes/local.py" = ["S105"] # the fake stack's made-up service token
 "src/recipes/migrate.py" = ["PLR0913"] # run takes its target, chain and pacing so tests needn't wait
+"src/recipes/restore.py" = ["BLE001"] # its output is public, and any error's message can quote an item
 "src/recipes/seed.py" = ["PLR0913"] # a hand-written parse fact names each of its parts
 "tests/**" = [
     "ANN401",  # stubs pass boto3's keyword arguments and responses straight through
