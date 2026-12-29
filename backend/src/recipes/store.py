@@ -1,9 +1,10 @@
 """The single DynamoDB table: recipes, their cards, Source guards, Queued Ingests, Canonical
 Ingredients, the Wording Cache, Kitchen settings, Favorite Sites, Week Plans and meta items.
 
-The API is the table's only writer. Every write to shared collection data bumps `META#collection`
-in the same transaction, and versioned items are written only if their version hasn't changed,
-except a Store Category delete's moves, which are conditional on the ingredient's category.
+The API is the table's only writer, bar Schema Migrations and restores. Every write to shared
+collection data bumps `META#collection` in the same transaction, and versioned items are written
+only if their version hasn't changed, except a Store Category delete's moves, which are conditional
+on the ingredient's category.
 Week Plans are private to the household, so they aren't shared collection data.
 """
 
@@ -93,6 +94,15 @@ class ExtrasFull(Exception):
 
 class DuplicateSource(Exception):
     """A recipe from this Source is in the Collection, or a Queued Ingest has reserved it."""
+
+
+class SourceHeld(Exception):
+    """A restored recipe's Source has been claimed by another recipe or a Queued Ingest, which the
+    message names by its id alone."""
+
+
+class TableUpdating(Exception):
+    """The table is Updating, so nothing may be restored into it."""
 
 
 class CanonicalExists(Exception):
@@ -1002,6 +1012,150 @@ class Store:
             item = self._get(key, consistent=True)
             return None if item is None else _from_item(WeekPlan, item)
         return _from_item(WeekPlan, response["Attributes"])
+
+    # Restores
+
+    def restore_recipe(self, item: Item) -> Recipe:
+        """Put back a recipe's item from a Backup Snapshot, whether or not the recipe still
+        exists, with its card and its Source guard. It and `META#collection` take one version,
+        above theirs and the snapshot's, so above any the recipe was ever served at.
+
+        Raises SourceHeld, VersionConflict if anything read here changed, and as `_restore`,
+        writing nothing.
+        """
+        recipe = _from_item(Recipe, item)
+        key = recipe_key(recipe.id)
+        collection = self.collection_version()
+        stored = self._get(key, consistent=True)
+        current = 0 if stored is None else int(stored["version"]["N"])
+        restored = recipe.model_copy(
+            update={"version": max(collection, current, recipe.version) + 1}
+        )
+        put = (
+            self._create(restored, key) if stored is None else self._replace(restored, key, current)
+        )
+        guard: TransactWriteItemTypeDef = {
+            "Put": {
+                "TableName": self.table,
+                "Item": _to_item(
+                    SourceGuard(schema_version=SCHEMA_VERSION, recipe_id=recipe.id),
+                    source_key(recipe.dedupe_key),
+                ),
+                "ConditionExpression": "attribute_not_exists(PK) OR recipe_id = :id",
+                "ExpressionAttributeValues": {":id": {"S": recipe.id}},
+            }
+        }
+        counter: TransactWriteItemTypeDef = {
+            "Update": {
+                "TableName": self.table,
+                "Key": COLLECTION_KEY,
+                "UpdateExpression": "SET collection_version = :next",
+                "ConditionExpression": "collection_version = :current",
+                "ExpressionAttributeValues": {
+                    ":next": {"N": str(restored.version)},
+                    ":current": {"N": str(collection)},
+                },
+            }
+        }
+        try:
+            self._restore([put, self._put_card(restored), guard, counter])
+        except _Cancelled as cancelled:
+            holder = self.source_guard(recipe.dedupe_key) if cancelled.failed(guard) else None
+            if holder is not None and holder.recipe_id != recipe.id:
+                held_by = (
+                    f"Queued Ingest {holder.queued_ingest_id}"
+                    if holder.recipe_id is None
+                    else f"recipe {holder.recipe_id}"
+                )
+                msg = f"The Source of recipe {recipe.id} is held by {held_by}"
+                raise SourceHeld(msg) from None
+            if any(cancelled.failed(write) for write in (put, guard, counter)):
+                raise VersionConflict(recipe.id) from None
+            raise
+        return restored
+
+    def restore_week_plan(self, item: Item) -> WeekPlan:
+        """Put back a Week Plan's item from a Backup Snapshot, its ticks and Extras too, with both
+        its versions above the stored week's and the snapshot's.
+
+        Raises VersionConflict if the week changed meanwhile, and as `_restore`, writing nothing.
+        """
+        plan = _from_item(WeekPlan, item)
+        monday = plan.week_start
+        current = self.week_versions([monday])[monday]
+        restored = plan.model_copy(
+            update={
+                "version": max(current.version, plan.version) + 1,
+                "grocery_version": max(current.grocery_version, plan.grocery_version) + 1,
+            }
+        )
+        # Ticks are a set in the table, and DynamoDB has no empty one.
+        written = _to_item(restored, week_key(monday))
+        del written["grocery_ticks"]
+        if plan.grocery_ticks:
+            written["grocery_ticks"] = {"SS": plan.grocery_ticks}
+        put: TransactWriteItemTypeDef
+        if current.version == 0:
+            put = {
+                "Put": {
+                    "TableName": self.table,
+                    "Item": written,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            }
+        else:
+            put = {
+                "Put": {
+                    "TableName": self.table,
+                    "Item": written,
+                    "ConditionExpression": "#version = :version AND "
+                    "(attribute_not_exists(#grocery) OR #grocery = :grocery)",
+                    "ExpressionAttributeNames": {
+                        "#version": "version",
+                        "#grocery": "grocery_version",
+                    },
+                    "ExpressionAttributeValues": {
+                        ":version": {"N": str(current.version)},
+                        ":grocery": {"N": str(current.grocery_version)},
+                    },
+                }
+            }
+        try:
+            self._restore([put])
+        except _Cancelled as cancelled:
+            if cancelled.failed(put):
+                raise VersionConflict(monday) from None
+            raise
+        return restored
+
+    def _restore(self, writes: list[TransactWriteItemTypeDef]) -> None:
+        """Write `writes` in one transaction, unless the table is Updating (TableUpdating) or isn't
+        at this code's schema version (SchemaMismatch).
+        """
+        not_updating: TransactWriteItemTypeDef = {
+            "ConditionCheck": {
+                "TableName": self.table,
+                "Key": UPDATING_KEY,
+                "ConditionExpression": "attribute_not_exists(PK)",
+            }
+        }
+        same_schema: TransactWriteItemTypeDef = {
+            "ConditionCheck": {
+                "TableName": self.table,
+                "Key": SCHEMA_KEY,
+                "ConditionExpression": "schema_version = :version",
+                "ExpressionAttributeValues": {":version": {"N": str(SCHEMA_VERSION)}},
+            }
+        }
+        try:
+            self._transact([*writes, not_updating, same_schema])
+        except _Cancelled as cancelled:
+            if cancelled.failed(not_updating):
+                raise TableUpdating from None
+            if cancelled.failed(same_schema):
+                msg = f"The table isn't at this code's schema version, {SCHEMA_VERSION}"
+                raise SchemaMismatch(msg) from None
+            raise
 
     # Building blocks
 

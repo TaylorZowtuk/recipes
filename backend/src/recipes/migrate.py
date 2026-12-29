@@ -119,7 +119,7 @@ def run(
             if _write(
                 client,
                 table,
-                _upgraded_item(item, to, chain),
+                upgraded_item(item, to, chain),
                 old,
                 write_units=write_units,
                 sleep=sleep,
@@ -136,7 +136,10 @@ def _is_schema(item: Item) -> bool:
     return item["PK"] == SCHEMA_KEY["PK"] and item["SK"] == SCHEMA_KEY["SK"]
 
 
-def _upgraded_item(item: Item, to: int, chain: Mapping[int, Upgrade]) -> Item:
+def upgraded_item(
+    item: Item, to: int = SCHEMA_VERSION, chain: Mapping[int, Upgrade] = UPGRADES
+) -> Item:
+    """`upgrade` for an item in DynamoDB's attribute-value form."""
     plain = {name: _deserializer.deserialize(value) for name, value in item.items()}
     return {name: _serializer.serialize(value) for name, value in upgrade(plain, to, chain).items()}
 
