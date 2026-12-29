@@ -385,7 +385,7 @@ stack's Terraform outputs. It uses the AWS credentials in the environment (the d
 | Subcommand | What it does |
 | --- | --- |
 | `item` | Puts one recipe (with its Card and Source Guard) or one Week Plan back, in one transaction, upgraded to this code's schema version and at versions above any the stack has served. Refuses a table that is Updating or at another schema version. |
-| `all` | Makes staging's table hold exactly what the snapshot does, and copies the images its bucket lacks. Checks every item first, then loads inside the Updating window, paced to the table's capacity, and reads the table back. If the load fails, the table stays Updating: run it again. |
+| `all` | Makes staging's table hold what the snapshot does, and copies the images its bucket lacks. A Week Plan the snapshot lacks is emptied, not deleted, so its versions never go back. Checks every item first, then loads inside the Updating window, paced to the table's capacity, and reads the table back. If the load fails, the table stays Updating: run it again. |
 
 | Option | Subcommand | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |

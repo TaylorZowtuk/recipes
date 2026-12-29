@@ -9,12 +9,22 @@ from typing import TYPE_CHECKING, Any
 import boto3
 import pytest
 from botocore.exceptions import ClientError
-from conftest import BACKUP_BUCKET, IMAGES_BUCKET
+from conftest import BACKUP_BUCKET, EDITOR, IMAGES_BUCKET
 from test_backup import NOV_13, take
-from test_restore import EXTRA, MONDAY, OTHER_ID, PRIVATE, SOUP, TICK, edited, plan_week, rewrite
+from test_restore import (
+    EXTRA,
+    MONDAY,
+    OTHER_ID,
+    PRIVATE,
+    SOUP,
+    TICK,
+    edited,
+    plan_week,
+    rewrite,
+)
 
 from recipes import migrate, restore
-from recipes.models import SCHEMA_VERSION, QueuedIngest, card_for
+from recipes.models import SCHEMA_VERSION, QueuedIngest, SourceGuard, card_for
 from recipes.seed import FAVORITE_SITES, GARLIC, GARLIC_WORDING, RECIPES
 from recipes.store import (
     COLLECTION_KEY,
@@ -35,11 +45,12 @@ from recipes.store import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fastapi.testclient import TestClient
     from types_boto3_s3 import S3Client
 
     from recipes.backup import BackupBucket
     from recipes.images import ImageStore
-    from recipes.models import Recipe
+    from recipes.models import Recipe, WeekPlan
     from recipes.store import Item
 
 STAGING = "plateful-staging"
@@ -149,6 +160,12 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 @pytest.fixture
+def api_store(staging: Store) -> Store:
+    """`editor_client` serves staging."""
+    return staging
+
+
+@pytest.fixture
 def cli(
     capsys: pytest.CaptureFixture[str],
     prod: Store,
@@ -201,9 +218,13 @@ def content(recipe: Recipe) -> dict[str, Any]:
 
 
 def assert_holds_prod(staging: Store, prod: Store) -> None:
-    """Staging has exactly prod's items, apart from versions, and isn't Updating."""
+    """Staging has exactly prod's items, apart from versions and the emptied weeks prod lacks, and
+    isn't Updating."""
     now, was = table_items(staging), table_items(prod)
-    assert now.keys() == was.keys()
+    assert was.keys() <= now.keys()
+    for pk, _ in now.keys() - was.keys():
+        assert pk.startswith("WEEK#")
+        assert_empty(staging.week_plan(pk.removeprefix("WEEK#")))
     assert not staging.updating()
     assert [content(r) for r in staging.recipes()] == [content(r) for r in prod.recipes()]
     assert staging.cards() == [card_for(recipe) for recipe in staging.recipes()]
@@ -212,10 +233,14 @@ def assert_holds_prod(staging: Store, prod: Store) -> None:
             assert unversioned(now[pk, sk]) == unversioned(was[pk, sk])
 
 
+def assert_empty(week: WeekPlan) -> None:
+    assert (week.days, week.grocery_ticks, week.grocery_extras) == ([[]] * 7, [], {})
+
+
 def versions(store: Store) -> dict[str, int]:
-    """Every version of the items both stacks have."""
+    """Every version of the items both stacks have, and of the week only staging has."""
     week, garlic = store.week_plan(MONDAY), store.canonical_ingredient(GARLIC.id)
-    recipe = store.get_recipe(SOUP.id)
+    recipe, staging_week = store.get_recipe(SOUP.id), store.week_plan(WEEK_ONLY_ON_STAGING)
     return {
         "collection": store.collection_version(),
         "recipe": recipe.version if recipe else 0,
@@ -224,6 +249,8 @@ def versions(store: Store) -> dict[str, int]:
         "canonical": garlic.version if garlic else 0,
         "week": week.version,
         "grocery": week.grocery_version,
+        "staging's week": staging_week.version,
+        "staging's week's grocery": staging_week.grocery_version,
     }
 
 
@@ -254,7 +281,7 @@ def fill(staging: Store) -> None:
 # What ends up in the table
 
 
-def test_staging_holds_exactly_the_snapshot(
+def test_staging_holds_the_snapshot(
     prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]]
 ) -> None:
     fill(staging)
@@ -263,11 +290,92 @@ def test_staging_holds_exactly_the_snapshot(
 
     assert worked, output
     assert staging.get_recipe(EXTRA_RECIPE.id) is None
-    assert (f"WEEK#{WEEK_ONLY_ON_STAGING}", "WEEK") not in table_items(staging)
     guard = staging.source_guard(EXTRA_RECIPE.dedupe_key)
     assert guard is not None
     assert guard.queued_ingest_id == QUEUED.id
     assert_holds_prod(staging, prod)
+
+
+def test_a_week_the_snapshot_lacks_is_emptied_above_the_versions_phones_hold(
+    prod: Store,
+    staging: Store,
+    cli: Callable[..., tuple[bool, str]],
+    editor_client: TestClient,
+) -> None:
+    plan_week(staging)
+    prod.client.delete_item(TableName=prod.table, Key=week_key(MONDAY))
+    held = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
+
+    worked, output = cli(snapshot(prod))
+
+    assert worked, output
+    now = editor_client.get(f"/api/weeks/{MONDAY}", headers=EDITOR).json()
+    assert now["version"] > held["version"]
+    assert now["grocery_version"] > held["grocery_version"]
+    assert_empty(staging.week_plan(MONDAY))
+    # It takes edits, ticks and Extras again: a stored empty list of ticks would refuse the tick.
+    staging.save_week_plan(staging.week_plan(MONDAY))
+    assert staging.set_grocery_tick(MONDAY, TICK, ticked=True) is not None
+    assert staging.set_grocery_extra(MONDAY, "extra-1", EXTRA) is not None
+
+
+def put_guard(prod: Store, dedupe_key: str, recipe_id: str) -> None:
+    guard = {"schema_version": {"N": str(SCHEMA_VERSION)}, "recipe_id": {"S": recipe_id}}
+    prod.client.put_item(TableName=prod.table, Item={**source_key(dedupe_key), **guard})
+
+
+def test_source_guards_are_rebuilt_and_never_copied(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]]
+) -> None:
+    """A Scan isn't one moment, so a snapshot's guards can disagree with its recipes."""
+    put_guard(prod, "https://example.com/synthetic-orphan", OTHER_ID)
+    put_guard(prod, SOUP.dedupe_key, OTHER_ID)
+    for claimed in (NOODLES, QUEUED):
+        prod.client.delete_item(TableName=prod.table, Key=source_key(claimed.dedupe_key))
+
+    assert cli(snapshot(prod))[0]
+
+    guards = {pk for pk, _ in table_items(staging) if pk.startswith("SOURCE#")}
+    assert guards == {f"SOURCE#{key.dedupe_key}" for key in (SOUP, NOODLES, QUEUED)}
+    for recipe in (SOUP, NOODLES):
+        assert staging.source_guard(recipe.dedupe_key) == SourceGuard(
+            schema_version=SCHEMA_VERSION, recipe_id=recipe.id
+        )
+    assert staging.source_guard(QUEUED.dedupe_key) == SourceGuard(
+        schema_version=SCHEMA_VERSION, queued_ingest_id=QUEUED.id
+    )
+
+
+def test_a_source_claimed_twice_goes_to_the_newest_recipe(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]]
+) -> None:
+    prod.client.delete_item(TableName=prod.table, Key=source_key(QUEUED.dedupe_key))
+    # ULIDs sort by when they were made. The Queued Ingest's id is the newest of the three.
+    ids = ["01K7P0000000000000000000A2", "01K7P0000000000000000000A1"]
+    for recipe_id in ids:
+        prod.add_recipe(EXTRA_RECIPE.model_copy(update={"id": recipe_id}))
+        prod.client.delete_item(TableName=prod.table, Key=source_key(EXTRA_RECIPE.dedupe_key))
+
+    assert cli(snapshot(prod))[0]
+
+    guard = staging.source_guard(EXTRA_RECIPE.dedupe_key)
+    assert guard is not None
+    assert guard.recipe_id == max(ids)
+
+
+@pytest.mark.parametrize("stale", [f"▢ {GARLIC_WORDING.wording}", "—"])
+def test_a_wording_whose_key_isnt_normalized_is_left_out(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], stale: str
+) -> None:
+    item = get(prod, wording_key(GARLIC_WORDING.wording))
+    prod.client.put_item(
+        TableName=prod.table, Item={**item, **wording_key(stale), "wording": {"S": stale}}
+    )
+
+    worked, output = cli(snapshot(prod))
+
+    assert worked, output
+    assert [sk for pk, sk in table_items(staging) if pk == "WORDING"] == [GARLIC_WORDING.wording]
 
 
 def test_a_recipe_only_staging_has_goes_with_its_card_guard_and_wording(
@@ -423,7 +531,7 @@ def test_the_counter_moves_first_and_last_inside_the_window(
     assert aws.counters() == [(1, served), (len(aws.writes) - 2, served + 1)]
     assert aws.updating == [False, *[True] * (len(aws.writes) - 1)]
     kinds = [name for name, _ in aws.writes[1:-1]]
-    assert kinds.count("delete_item") == 3, "the recipe, its card and the week prod lacks"
+    assert kinds.count("delete_item") == 2, "the recipe prod lacks and its card"
 
 
 def test_no_card_is_ever_without_its_recipe(

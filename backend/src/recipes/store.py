@@ -215,6 +215,37 @@ def recipe_items(recipe: Recipe) -> tuple[Item, Item]:
     )
 
 
+def source_guard_item(holder: Recipe | QueuedIngest) -> Item:
+    """The Source guard that claims `holder`'s Source for it."""
+    if isinstance(holder, Recipe):
+        guard = SourceGuard(schema_version=holder.schema_version, recipe_id=holder.id)
+    else:
+        guard = SourceGuard(schema_version=holder.schema_version, queued_ingest_id=holder.id)
+    return _to_item(guard, source_key(holder.dedupe_key))
+
+
+def is_wording_key(key: str) -> bool:
+    """Whether the Wording Cache still uses the entry stored at `key`. One stored before wordings
+    shed their symbols ("▢ sea salt") can't stand in for the wording it now normalizes to.
+    """
+    return key == normalize_wording(key)
+
+
+def empty_week(monday: str) -> WeekPlan:
+    return WeekPlan(
+        schema_version=SCHEMA_VERSION, week_start=monday, days=[[] for _ in range(7)], version=0
+    )
+
+
+def week_item(plan: WeekPlan) -> Item:
+    """The whole week's item. Its ticks are a set, and DynamoDB has no empty one."""
+    item = _to_item(plan, week_key(plan.week_start))
+    del item["grocery_ticks"]
+    if plan.grocery_ticks:
+        item["grocery_ticks"] = {"SS": plan.grocery_ticks}
+    return item
+
+
 def stored_number(item: Item | None, name: str) -> int:
     """The whole number `item` has at `name`, or 0 without the item or the attribute."""
     return 0 if item is None or name not in item else int(item[name]["N"])
@@ -399,9 +430,7 @@ class Store:
     def add_recipe(self, recipe: Recipe) -> Recipe:
         """Add a new recipe at version 1, with its card and its Source guard."""
         added = recipe.model_copy(update={"version": 1})
-        guard = self._guard_source(
-            SourceGuard(schema_version=added.schema_version, recipe_id=added.id), added.dedupe_key
-        )
+        guard = self._guard_source(added)
         try:
             self._transact(
                 [
@@ -612,13 +641,10 @@ class Store:
         return None if item is None else _from_item(Wording, item)
 
     def wordings(self, page_size: int | None = None) -> list[Wording]:
-        """The Wording Cache, in wording order. `page_size` lets tests force several pages. A key
-        stored before wordings shed their symbols ("▢ sea salt") is left out, so it can't stand in
-        for the wording it now normalizes to.
+        """The Wording Cache, in wording order, without the entries it no longer uses. `page_size`
+        lets tests force several pages.
         """
-        return self._partition(
-            Wording, "WORDING", page_size, keep=lambda sk: sk == normalize_wording(sk)
-        )
+        return self._partition(Wording, "WORDING", page_size, keep=is_wording_key)
 
     # Source guards and Queued Ingests
 
@@ -631,10 +657,7 @@ class Store:
         """Add a Queued Ingest with the Source guard that reserves its Source. It isn't shared
         collection data, so `META#collection` stays as it is.
         """
-        guard = self._guard_source(
-            SourceGuard(schema_version=queued.schema_version, queued_ingest_id=queued.id),
-            queued.dedupe_key,
-        )
+        guard = self._guard_source(queued)
         try:
             self._transact([guard, self._create(queued, queued_ingest_key(queued.id))])
         except _Cancelled as cancelled:
@@ -873,11 +896,7 @@ class Store:
     def week_plan(self, monday: str) -> WeekPlan:
         """The week's plan, or an empty one at version 0 if nothing has been placed in it."""
         item = self._get(week_key(monday), consistent=True)
-        if item is not None:
-            return _from_item(WeekPlan, item)
-        return WeekPlan(
-            schema_version=SCHEMA_VERSION, week_start=monday, days=[[] for _ in range(7)], version=0
-        )
+        return empty_week(monday) if item is None else _from_item(WeekPlan, item)
 
     def week_versions(self, mondays: Sequence[str]) -> dict[str, WeekVersions]:
         """Each week's plan and grocery versions, 0 for a week with no item, in one read of them
@@ -1085,10 +1104,7 @@ class Store:
         guard: TransactWriteItemTypeDef = {
             "Put": {
                 "TableName": self.table,
-                "Item": _to_item(
-                    SourceGuard(schema_version=SCHEMA_VERSION, recipe_id=recipe.id),
-                    source_key(recipe.dedupe_key),
-                ),
+                "Item": source_guard_item(recipe),
                 "ConditionExpression": "attribute_not_exists(PK) OR recipe_id = :id",
                 "ExpressionAttributeValues": {":id": {"S": recipe.id}},
             }
@@ -1137,11 +1153,7 @@ class Store:
                 "grocery_version": max(current.grocery_version, plan.grocery_version) + 1,
             }
         )
-        # Ticks are a set in the table, and DynamoDB has no empty one.
-        written = _to_item(restored, week_key(monday))
-        del written["grocery_ticks"]
-        if plan.grocery_ticks:
-            written["grocery_ticks"] = {"SS": plan.grocery_ticks}
+        written = week_item(restored)
         put: TransactWriteItemTypeDef
         if current.version == 0:
             put = {
@@ -1306,9 +1318,15 @@ class Store:
             }
         }
 
-    def _guard_source(self, guard: SourceGuard, dedupe_key: str) -> TransactWriteItemTypeDef:
+    def _guard_source(self, holder: Recipe | QueuedIngest) -> TransactWriteItemTypeDef:
         """Claim the Source, so a second recipe or Queued Ingest from it is refused."""
-        return self._create(guard, source_key(dedupe_key))
+        return {
+            "Put": {
+                "TableName": self.table,
+                "Item": source_guard_item(holder),
+                "ConditionExpression": "attribute_not_exists(PK)",
+            }
+        }
 
     def _learn_wording(self, wording: Wording) -> TransactWriteItemTypeDef:
         """Point the wording at its Canonical Ingredient, unless an editor confirmed it."""

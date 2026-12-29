@@ -6,9 +6,10 @@ schema version, at versions above any the stack has served:
 uv run python -m recipes.restore item --table <table> --bucket <backup bucket> \
     --snapshot <snapshot key> (--recipe <recipe id> | --week <Monday>)
 
-`all` makes staging's table hold exactly what a prod snapshot does, and copies the images its
-bucket lacks. The table is Updating meanwhile, and stays so if the restore fails: a rerun starts it
-again. Paced to the table's capacity, so it can take over an hour:
+`all` makes staging's table hold what a prod snapshot does, and copies the images its bucket lacks.
+A Week Plan the snapshot lacks is emptied, not deleted, so its versions never go back. The table is
+Updating meanwhile, and stays so if the restore fails: a rerun starts it again. Paced to the table's
+capacity, so it can take over an hour:
 
 uv run python -m recipes.restore all --table plateful-staging --bucket <prod's backup bucket> \
     --snapshot <snapshot key> --images-bucket <staging's images bucket>
@@ -32,7 +33,7 @@ from pydantic import ValidationError
 
 from recipes.backup import FORMAT, VERSION, copy_new_images, scan_pages
 from recipes.migrate import READ_UNITS, WRITE_UNITS, open_window, paced_write, upgraded_item
-from recipes.models import SCHEMA_VERSION, CollectionMeta, Recipe
+from recipes.models import SCHEMA_VERSION, CollectionMeta, QueuedIngest, Recipe, SourceGuard
 from recipes.store import (
     COLLECTION_KEY,
     FAVORITE_SITES_KEY,
@@ -44,11 +45,15 @@ from recipes.store import (
     Store,
     TableUpdating,
     VersionConflict,
+    empty_week,
+    is_wording_key,
     parsed,
     recipe_items,
     recipe_key,
     restored_recipe,
+    source_guard_item,
     stored_number,
+    week_item,
     week_key,
 )
 
@@ -62,7 +67,7 @@ if TYPE_CHECKING:
 
 type Key = tuple[str, str]
 
-# The only table `all` writes: it deletes whatever the snapshot lacks.
+# The only table `all` writes: it deletes or empties whatever the snapshot lacks.
 STAGING_TABLE = "plateful-staging"
 PROGRESS_ITEMS = 25
 # The Scan that verifies a load is eventually consistent, so the last writes are given time to show.
@@ -147,7 +152,7 @@ def _restore_item(args: argparse.Namespace) -> str:
 
 class _Snapshot(NamedTuple):
     """What a snapshot puts in the table, upgraded and valid: its recipes, and every other item
-    but its cards and META items."""
+    but its cards, META items and the wordings no longer used. Its Source guards are rebuilt."""
 
     collection_version: int
     recipes: list[Recipe]
@@ -159,10 +164,13 @@ def _whole_snapshot(s3: S3Client, bucket: str, key: str) -> _Snapshot:
     the API can't serve without."""
     collection_version = 0
     recipes: list[Recipe] = []
+    queued: list[QueuedIngest] = []
     others: list[Item] = []
     missing = {_key(needed) for needed in (COLLECTION_KEY, KITCHEN_KEY, FAVORITE_SITES_KEY)}
     for item in snapshot_items(s3, bucket, key):
         if _key(item)[0] == "CARD" or _key(item) in {_key(SCHEMA_KEY), _key(UPDATING_KEY)}:
+            continue
+        if _key(item)[0] == "WORDING" and not is_wording_key(_key(item)[1]):
             continue
         missing.discard(_key(item))
         current = current_item(item)
@@ -171,6 +179,11 @@ def _whole_snapshot(s3: S3Client, bucket: str, key: str) -> _Snapshot:
                 collection_version = meta.collection_version
             case Recipe() as recipe:
                 recipes.append(recipe)
+            case SourceGuard():
+                pass
+            case QueuedIngest() as ingest:
+                queued.append(ingest)
+                others.append(current)
             case None:
                 msg = f"{key} has an item of a kind this code doesn't know"
                 raise Refused(msg)
@@ -179,7 +192,11 @@ def _whole_snapshot(s3: S3Client, bucket: str, key: str) -> _Snapshot:
     if missing:
         msg = f"{key} has no {', '.join(sorted(pk for pk, _ in missing))}"
         raise Refused(msg)
-    return _Snapshot(collection_version, recipes, others)
+    # A Scan isn't one moment, so two can claim one Source: the last here wins, which is a recipe
+    # over a Queued Ingest, then the newest, as ids sort by when they were made.
+    holders = [*sorted(queued, key=lambda q: q.id), *sorted(recipes, key=lambda r: r.id)]
+    guards = {holder.dedupe_key: source_guard_item(holder) for holder in holders}
+    return _Snapshot(collection_version, recipes, [*others, *guards.values()])
 
 
 def _key(item: Item) -> Key:
@@ -214,7 +231,8 @@ def _raised(item: Item, stored: Item | None) -> Item:
 def _load(
     client: DynamoDBClient, table: str, snapshot: _Snapshot, sleep: Callable[[float], None]
 ) -> str:
-    """Make the table hold exactly the snapshot's items and rebuilt cards, and say what it holds.
+    """Make the table hold the snapshot's items, its rebuilt cards, and an empty plan for each
+    stored week it lacks, and say what it holds.
 
     CloudFront keeps every versioned read for good, and reads stay open. So the counter first moves
     to a number nothing was served at, which every recipe takes too, and moves once more at the
@@ -235,7 +253,14 @@ def _load(
             restored_recipe(recipe, stored.get(_key(recipe_key(recipe.id))), served)
         )
     ]
-    items += [_raised(item, stored.get(_key(item))) for item in snapshot.others]
+    # A phone keeps the plan with the higher version, so a week never goes back to 0.
+    others = {_key(item) for item in snapshot.others}
+    emptied = [
+        week_item(empty_week(pk.removeprefix("WEEK#")))
+        for pk, sk in sorted(stored)
+        if pk.startswith("WEEK#") and (pk, sk) not in others
+    ]
+    items += [_raised(item, stored.get(_key(item))) for item in [*snapshot.others, *emptied]]
     metas = {_key(COLLECTION_KEY), _key(SCHEMA_KEY), _key(UPDATING_KEY)}
     expected = {_key(item) for item in items} | metas
     # Cards first, so none is ever left without its recipe.
@@ -268,7 +293,7 @@ def _load(
     for done, key in enumerate(deletes, 1):
         delete(key)
         if done % PROGRESS_ITEMS == 0 or done == len(deletes):
-            _say(f"deleted {done} of the {len(deletes)} items the snapshot lacks")
+            _say(f"deleted {done} of {len(deletes)} items the snapshot lacks")
     put_counter(served + 1)
 
     _say("reading the table back")
@@ -281,8 +306,8 @@ def _load(
         )
         raise Refused(msg)
     return (
-        f"{len(snapshot.recipes)} recipes at version {served} and {len(snapshot.others)} other "
-        f"items, with the collection at version {served + 1}"
+        f"{len(snapshot.recipes)} recipes at version {served}, {len(snapshot.others)} other items "
+        f"and {len(emptied)} emptied Week Plans, with the collection at version {served + 1}"
     )
 
 

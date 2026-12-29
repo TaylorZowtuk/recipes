@@ -346,7 +346,14 @@ been deployed since the drill was added, because the snapshot bucket's name come
 
 What the restore does, in order: checks every item in the snapshot, copies the photos staging lacks,
 makes the table Updating, writes every item over the table, deletes the items the snapshot does not
-have, reads the table back, and ends Updating.
+have, reads the table back, and ends Updating. Three kinds of item are not a plain copy:
+
+- **A Week Plan that only staging has** is emptied, not deleted. Its versions go up, so a phone that
+  holds the old plan drops it.
+- **Cards and Source Guards** are rebuilt from the snapshot's recipes and Queued Ingests. If a recipe
+  and a Queued Ingest have the same Source, the recipe gets the Source Guard.
+- **Wording Cache entries that the app no longer uses** (stored before wordings lost their symbols)
+  are left out.
 
 #### When it fails
 
