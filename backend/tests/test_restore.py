@@ -37,6 +37,7 @@ SOUP = RECIPES[0]
 OTHER_ID = "01K7Q0000000000000000000D1"
 EXTRA = GroceryExtra(text="synthetic paper towels", canonical_id=None, store_category_id="aisles")
 TICK = "synthetic-tick"
+HEADER = b'{"format":"plateful-backup","version":1,"schema_version":1}\n'
 # What the recipe and the week hold that no output may show.
 PRIVATE = [
     SOUP.original.title,
@@ -376,6 +377,10 @@ def newer_snapshot(header: Item) -> None:
     header["schema_version"] = SCHEMA_VERSION + 1
 
 
+def unversioned_item(item: Item) -> None:
+    del item["schema_version"]
+
+
 def other_format(header: Item) -> None:
     header["format"] = SOUP.original.title
 
@@ -387,8 +392,9 @@ def other_format(header: Item) -> None:
         (other_format, None, "isn't a Backup Snapshot"),
         (newer_item, recipe_key(SOUP.id), "newer"),
         (invalid_item, recipe_key(SOUP.id), "isn't valid: tags"),
+        (unversioned_item, recipe_key(SOUP.id), "isn't a Backup Snapshot"),
     ],
-    ids=["newer snapshot", "wrong format", "newer item", "invalid item"],
+    ids=["newer snapshot", "wrong format", "newer item", "invalid item", "unversioned item"],
 )
 def test_a_snapshot_that_cant_be_used_is_refused(
     store: Store,
@@ -416,8 +422,17 @@ def test_a_snapshot_that_cant_be_used_is_refused(
         gzip.compress(SOUP.original.title.encode()),
         gzip.compress(b""),
         gzip.compress(b'{"format":"plateful-backup"}\n')[:-12],
+        gzip.compress(b"[]\n"),
+        gzip.compress(HEADER + b"[]\n"),
     ],
-    ids=["not gzip", "not JSON", "empty", "cut short"],
+    ids=[
+        "not gzip",
+        "not JSON",
+        "empty",
+        "cut short",
+        "header not an object",
+        "item not an object",
+    ],
 )
 def test_a_file_that_isnt_a_snapshot_is_refused(
     store: Store, cli: Callable[..., tuple[bool, str]], body: bytes
@@ -430,6 +445,45 @@ def test_a_file_that_isnt_a_snapshot_is_refused(
 
     assert not worked
     assert "isn't a Backup Snapshot" in output
+
+
+def without_checksum(body: bytes, _: str) -> bytes:
+    return body[:-8] + bytes(8)
+
+
+def with_a_bit_flipped(body: bytes, text: str) -> bytes:
+    """Stored rather than deflated, so the flip changes a letter of `text` and the item parses."""
+    changed = bytearray(gzip.compress(gzip.decompress(body), compresslevel=0))
+    changed[changed.index(text.encode())] ^= 1
+    return bytes(changed)
+
+
+@pytest.mark.parametrize("corrupt", [without_checksum, with_a_bit_flipped])
+@pytest.mark.parametrize(
+    ("which", "text"),
+    [(("--recipe", SOUP.id), SOUP.original.ingredients[0].text), (("--week", MONDAY), EXTRA.text)],
+    ids=["recipe", "week"],
+)
+def test_a_corrupt_snapshot_is_refused_even_if_its_item_can_be_read(
+    store: Store,
+    cli: Callable[..., tuple[bool, str]],
+    corrupt: Callable[[bytes, str], bytes],
+    which: tuple[str, str],
+    text: str,
+) -> None:
+    store.add_recipe(SOUP)
+    plan_week(store)
+    key = snapshot(store.table)
+    s3 = boto3.client("s3")
+    body = s3.get_object(Bucket=BACKUP_BUCKET, Key=key)["Body"].read()
+    s3.put_object(Bucket=BACKUP_BUCKET, Key=key, Body=corrupt(body, text))
+    before = dump(store)
+
+    worked, output = cli(key, *which)
+
+    assert not worked
+    assert "isn't a Backup Snapshot" in output
+    assert dump(store) == before
 
 
 def test_an_unknown_snapshot_and_an_item_it_lacks_are_refused(

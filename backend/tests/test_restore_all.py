@@ -598,6 +598,10 @@ def newer_item(item: Item) -> None:
     item["schema_version"] = {"N": str(SCHEMA_VERSION + 1)}
 
 
+def unversioned_item(item: Item) -> None:
+    del item["schema_version"]
+
+
 def invalid_recipe(item: Item) -> None:
     item["tags"] = {"S": SOUP.original.title}
 
@@ -615,6 +619,7 @@ def unknown_kind(item: Item) -> None:
     [
         (newer_snapshot, None, "newer"),
         (newer_item, source_key(SOUP.dedupe_key), "newer"),
+        (unversioned_item, source_key(SOUP.dedupe_key), "isn't a Backup Snapshot"),
         (invalid_recipe, recipe_key(SOUP.id), "Recipe isn't valid: tags"),
         (invalid_settings, KITCHEN_KEY, "KitchenSettings isn't valid: store_categories"),
         (unknown_kind, wording_key(GARLIC_WORDING.wording), "kind"),

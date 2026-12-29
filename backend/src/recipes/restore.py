@@ -19,13 +19,12 @@ never an item's content, nor another error's message, which can quote it.
 
 import argparse
 import gzip
-import io
 import json
 import logging
 import sys
 import time
 import zlib
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import boto3
 from botocore.exceptions import ClientError
@@ -54,7 +53,7 @@ from recipes.store import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
 
     from types_boto3_dynamodb import DynamoDBClient
     from types_boto3_s3 import S3Client
@@ -74,9 +73,9 @@ class Refused(Exception):
     """The restore can't go on. Its message holds no item content."""
 
 
-def snapshot_items(s3: S3Client, bucket: str, key: str) -> Iterator[Item]:
-    """The snapshot's items as DynamoDB had them, once its header is checked. Raises Refused if
-    there's no such snapshot, it isn't one, or it's newer than this code.
+def snapshot_items(s3: S3Client, bucket: str, key: str) -> list[Item]:
+    """The snapshot's items as DynamoDB had them, once the whole file is read and its checksum
+    matches. Raises Refused if there's no such snapshot, it isn't one, or it's newer than this code.
     """
     try:
         body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
@@ -85,22 +84,22 @@ def snapshot_items(s3: S3Client, bucket: str, key: str) -> Iterator[Item]:
             raise
         msg = f"There is no snapshot {key}"
         raise Refused(msg) from None
-    lines = _lines(key, body)
-    empty: Item = {}
-    header = next(lines, empty)
-    if header.get("format") != FORMAT or header.get("version") != VERSION:
-        raise _not_a_snapshot(key)
-    _refuse_newer(key, header.get("schema_version") or 0)
-    return lines
-
-
-def _lines(key: str, body: bytes) -> Iterator[Item]:
+    header: dict[str, Any]
+    items: list[Item]
     try:
-        with gzip.open(io.BytesIO(body)) as file:
-            for line in file:
-                yield json.loads(line)
-    except OSError, EOFError, zlib.error, ValueError:
+        header, *items = map(json.loads, gzip.decompress(body).splitlines())
+        known = (header["format"], header["version"]) == (FORMAT, VERSION)
+        version = int(header["schema_version"] or 0)
+        for item in items:
+            # The one item with no schema version, in a snapshot of a table that was Updating.
+            if item != UPDATING_KEY:
+                int(item["schema_version"]["N"])
+    except OSError, EOFError, zlib.error, ValueError, KeyError, TypeError:
         raise _not_a_snapshot(key) from None
+    if not known:
+        raise _not_a_snapshot(key)
+    _refuse_newer(key, version)
+    return items
 
 
 def _not_a_snapshot(key: str) -> Refused:
