@@ -1,6 +1,6 @@
 # CLI reference
 
-The backend ships six command-line programs, all modules of the `recipes` package in `backend/`.
+The backend ships seven command-line programs, all modules of the `recipes` package in `backend/`.
 
 | CLI | Purpose | Make target | Talks to |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@ The backend ships six command-line programs, all modules of the `recipes` packag
 | [`bulk_import`](#bulk_import) | Ingest a sources file as the bulk import | `make bulk-import ARGS='…'` | The API, with the Service Token, and Google Sheets |
 | [`backup`](#backup) | `backup pull`: save the latest Backup Snapshot and images; also the snapshot Lambda | `make backup ARGS='…'` | The API, with the Service Token, and S3 links |
 | [`migrate`](#migrate) | Schema Migrations | `make migrate`, `make migrate-end` | DynamoDB directly, with AWS credentials |
+| [`restore`](#restore) | Restore from a Backup Snapshot | `make restore`, `make restore-staging` | DynamoDB and S3 directly, with AWS credentials |
 | [`fdc`](#fdc) | Rebuild the FDC Snapshot | None (`make shell`) | USDA FoodData Central downloads |
 
 ## How to run them
@@ -366,6 +367,54 @@ Progress goes to stderr, each line starting `migrate:`.
 ```sh
 make migrate STACK=staging        # scripts/migrate.sh run staging
 make migrate-end STACK=staging    # scripts/migrate.sh end staging
+```
+
+## restore
+
+```text
+python -m recipes.restore item --table TABLE --bucket BUCKET --snapshot KEY (--recipe ID | --week MONDAY)
+python -m recipes.restore all --table plateful-staging --bucket BUCKET --snapshot KEY --images-bucket BUCKET
+```
+
+Restores from a Backup Snapshot. Source: [`restore.py`](../../backend/src/recipes/restore.py). The
+**Restore** and **Backup drill** workflows run it through
+[`scripts/restore.sh`](../../scripts/restore.sh), which reads the table and the buckets from the
+stack's Terraform outputs. It uses the AWS credentials in the environment (the deploy role in CI). See
+[Backups and restore](../operate/backups-and-restore.md#restore).
+
+| Subcommand | What it does |
+| --- | --- |
+| `item` | Puts one recipe (with its Card and Source Guard) or one Week Plan back, in one transaction, upgraded to this code's schema version and at versions above any the stack has served. Refuses a table that is Updating or at another schema version. |
+| `all` | Makes staging's table hold exactly what the snapshot does, and copies the images its bucket lacks. Checks every item first, then loads inside the Updating window, paced to the table's capacity, and reads the table back. If the load fails, the table stays Updating: run it again. |
+
+| Option | Subcommand | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--table` | both | String | Required | The stack's DynamoDB table. `all` refuses any but `plateful-staging`. |
+| `--bucket` | both | String | Required | The backup bucket: the stack's own for `item`, prod's for `all` |
+| `--snapshot` | both | String | Required | The snapshot's key in the bucket |
+| `--recipe` | `item` | Recipe id | This or `--week` | The recipe to restore |
+| `--week` | `item` | `YYYY-MM-DD` | This or `--recipe` | The Monday of the Week Plan to restore |
+| `--images-bucket` | `all` | String | Required | Staging's images bucket |
+
+| Stream | Content |
+| --- | --- |
+| stdout | `Restored …`: what was restored, and at which versions |
+| stderr | Progress, each line starting `restore:` or `migrate:`; `Restore failed: …` with the reason |
+
+The output can be public, so it holds ids, Mondays, counts, versions and snapshot keys, never an
+item's content.
+
+| Code | When |
+| --- | --- |
+| 0 | Restored |
+| 1 | Refused or failed |
+| 2 | Bad arguments |
+
+```sh
+make restore STACK=staging                                   # lists staging's snapshot keys
+make restore STACK=staging SNAPSHOT=<key> RECIPE=<recipe id>
+make restore STACK=staging SNAPSHOT=<key> WEEK=2026-12-14
+make restore-staging SNAPSHOT=<key>                          # a whole prod snapshot into staging
 ```
 
 ## fdc

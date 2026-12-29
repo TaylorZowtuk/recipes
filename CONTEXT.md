@@ -269,12 +269,20 @@ _Avoid_: Preferences, config
 A gzipped JSON Lines copy of a stack's whole table, a header line and then one item per line, taken each night and before each prod release and kept in that stack's backup bucket alongside copies of its images. Once a month an editor runs `backup pull`, which saves the latest Backup Snapshot and any images it lacks to a folder the household controls, through short-lived download links from the API. It has nothing to do with the FDC Snapshot.
 _Avoid_: Snapshot (alone), dump, export
 
+**Restore**:
+Putting data back from a Backup Snapshot: one recipe or one Week Plan on the stack the snapshot came from, or a whole prod snapshot into staging. Items are upgraded to the current schema version and take versions above any the stack has served, so no phone keeps an old copy.
+_Avoid_: Import, rollback, recover
+
+**Backup Drill**:
+A restore of a whole prod Backup Snapshot into staging, followed by the end-to-end tests there, which shows that the backups work. It passes when those tests pass, and leaves the household's data on staging.
+_Avoid_: Restore test, refresh
+
 **Schema Migration**:
 Moving every item in a stack's table from the schema version in `META#schema` to the one the new code reads, run by `migrate run` in each deploy before the new API goes live. Each item goes through the upgrade chain, one step per version, and the chain is kept forever so an old Backup Snapshot can be upgraded too. A deploy that doesn't change the schema migrates nothing.
 _Avoid_: Data migration, backfill
 
 **Updating**:
-The read-only mode while a Schema Migration runs, from `migrate run` opening the window, by putting the `META#updating` item, until `migrate end` closes it after the new API is live. The API refuses every editor write with a 503 meanwhile, and editors see "Updating — editing is back in a few minutes." A failed deploy leaves the table Updating until a later deploy, or a `make migrate-end`, closes it.
+The read-only mode while a Schema Migration runs, from `migrate run` opening the window, by putting the `META#updating` item, until `migrate end` closes it after the new API is live. The API refuses every editor write with a 503 meanwhile, and editors see "Updating — editing is back in a few minutes." A failed deploy leaves the table Updating until a later deploy, or a `make migrate-end`, closes it. A Backup Drill makes staging Updating while it loads, and a failed one leaves it so until a rerun.
 _Avoid_: Maintenance mode
 
 **Read-only mode**:

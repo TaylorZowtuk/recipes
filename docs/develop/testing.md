@@ -22,7 +22,7 @@ the dependencies and the NLTK tagger. CI runs the same command on every pull req
 | `links` | lychee | Relative links and `#anchors` in every markdown file (offline; `node_modules`, `.venv` and `.claude` left out) |
 | `api-drift` | `scripts/api-client.sh` + diff | `frontend/src/api/schema.ts` matches the API. If not: run `make api-client` |
 | `sh-lint` | shellcheck | `scripts/*.sh` and `docker/*.sh` at warning level, and that git records them as executable |
-| `sh-test` | bash | `scripts/browser.test.sh`: the watched browser's URL guard |
+| `sh-test` | bash | `scripts/browser.test.sh`: the watched browser's URL guard. `scripts/restore.test.sh`: what the restore targets refuse, and how they pass their inputs on |
 | `workflows` | actionlint | `.github/workflows/*.yml` |
 
 !!! warning "The 60 s budget"
