@@ -10,9 +10,11 @@ trap 'rm -rf "${stub:?}"' EXIT
 export STUB=$stub
 failed=0 passed=0
 
+# With TF_HANG, terraform takes half a second.
 cat >"$stub/terraform" <<'EOF'
 #!/bin/sh
 echo "$*" >>"$STUB/terraform.args"
+[ -z "${TF_HANG:-}" ] || sleep 0.5
 stack=${1##*/}
 case $* in
 *"output -json"*) cat <<JSON ;;
@@ -113,6 +115,16 @@ for signal in INT TERM; do
   check "SIG$signal stops the CLI, and gives no URL" "failed stopped none" \
     "$( ((code)) && echo failed || echo worked) $(cat "$stub/out") $(cat "$url_file" 2>/dev/null || echo none)"
 done
+
+rm -f "${stub:?}/uv.args" "${stub:?}/terraform.args"
+(cd "$stub/repo" && TF_HANG=1 PATH="$stub:$PATH" TF_STATE_BUCKET=state \
+  exec env --default-signal=INT "$script" all "$snapshot" >"$stub/out" 2>&1) &
+until [[ -e $stub/terraform.args ]]; do sleep 0.1; done
+kill -s INT $!
+code=0
+wait $! || code=$?
+check "SIGINT while Terraform runs restores nothing" "130 no" \
+  "$code $([[ -e $stub/uv.args ]] && echo yes || echo no)"
 
 run item prod "$snapshot" "" ""
 refused "neither recipe nor week" "name what to restore"
