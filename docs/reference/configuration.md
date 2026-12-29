@@ -88,7 +88,7 @@ Under `recipes.local` (plain `make dev`), the settings are fixed in
 
 | Variable | Default | Read by | Meaning |
 | --- | --- | --- | --- |
-| `TF_STATE_BUCKET` | None (required) | `deploy.sh`, `kill-switch.sh`, `backup-snapshot.sh`, `migrate.sh` | `plateful-tfstate-<account id>` |
+| `TF_STATE_BUCKET` | None (required) | `deploy.sh`, `kill-switch.sh`, `backup-snapshot.sh`, `migrate.sh`, `restore.sh` | `plateful-tfstate-<account id>` |
 | `CI` | Empty | `deploy.sh` | When set: `terraform apply -input=false -auto-approve`, `TF_IN_AUTOMATION=1`. `browser.sh` refuses to run. |
 | `KILL_SWITCH_TIMEOUT` | `240` | `kill-switch.sh` | Seconds to wait for the trip. `make kill-switch-test` does not pass it into the container, so it applies only when you run the script directly. |
 | `BASE` | `origin/main` | `screenshots.sh` | The "before" ref |
@@ -101,7 +101,9 @@ Pass these on the command line: `make deploy STACK=<stack>`.
 
 | Variable | Used by | Default | Meaning |
 | --- | --- | --- | --- |
-| `STACK` | `deploy`, `kill-switch-test`, `kill-switch-reset`, `backup-snapshot`, `migrate`, `migrate-end` | None (required) | `staging` or `prod` (a folder under `infra/stacks/`) |
+| `STACK` | `deploy`, `kill-switch-test`, `kill-switch-reset`, `backup-snapshot`, `migrate`, `migrate-end`, `restore` | None (required) | `staging` or `prod` (a folder under `infra/stacks/`) |
+| `SNAPSHOT` | `restore`, `restore-staging` | None | A Backup Snapshot's key, such as `snapshots/nightly/<time>.jsonl.gz`. Without it, the target lists the keys and changes nothing. |
+| `RECIPE`, `WEEK` | `restore` | None (one is required with `SNAPSHOT`) | The recipe's id, or the Week Plan's Monday (`YYYY-MM-DD`) |
 | `URL` | `smoke` | None (required) | `https://<distribution domain>` |
 | `URL` | `browser` | None (required) | `http://localhost:<port>`, `http://127.0.0.1:<port>`, or exactly `STAGING_URL` |
 | `ARGS` | `enrich`, `fallback`, `backup`, `bulk-import` | None | The CLI's arguments, one line |
@@ -119,7 +121,7 @@ Environment variables the containers receive:
 | Container (compose service) | Receives from your environment |
 | --- | --- |
 | `tools` (most targets) | `CI`, `E2E_BASE_URL`, `E2E_SHARD`; plus `PLATEFUL_SERVICE_TOKEN` for the four CLI targets |
-| `aws` (`deploy`, `kill-switch-*`, `backup-snapshot`, `migrate`, `migrate-end`, and the wizard's `make aws`) | `CI`, `TF_STATE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION`, `AWS_DEFAULT_REGION` |
+| `aws` (`deploy`, `kill-switch-*`, `backup-snapshot`, `migrate`, `migrate-end`, `restore`, `restore-staging`, and the wizard's `make aws`) | `CI`, `TF_STATE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION`, `AWS_DEFAULT_REGION` |
 | `api`, `web` (`make dev`) | `CI`; `api` also gets the staging settings with `STAGING_PROFILE` |
 
 The Makefile also sets `COMPOSE_PROJECT_NAME` (one per worktree), `NODE_VERSION` (from `.nvmrc`),
@@ -169,18 +171,19 @@ Outputs:
 
 | Output | Meaning | Used by |
 | --- | --- | --- |
-| `distribution_domain` | `<id>.cloudfront.net` | `deploy.sh` (the URL), `kill-switch.sh`, the wizard |
+| `distribution_domain` | `<id>.cloudfront.net` | `deploy.sh` (the URL), `kill-switch.sh`, `restore.sh`, the wizard |
 | `distribution_id` | CloudFront distribution ID | |
 | `distribution_arn` | For the Free plan subscription | The wizard |
 | `web_acl_arn` | For the Free plan subscription | The wizard |
 | `pwa_bucket` | The PWA bucket | `deploy.sh` |
-| `images_bucket` | The images bucket | The wizard |
+| `images_bucket` | The images bucket | `restore.sh`, the wizard |
 | `function_name` | The API function (older name, kept for old state) | `deploy.sh` fallback |
 | `api_function_name` | The API function | `deploy.sh`, `kill-switch.sh` |
 | `api_reserved_concurrency` | The configured value to restore | `kill-switch.sh reset` |
 | `kill_switch_topic_arn` | The stack's own kill switch topic | `kill-switch.sh test` |
-| `table_name` | The table | `migrate.sh`, the wizard |
-| `backup_bucket` | The backup bucket | `backup-snapshot.sh` |
+| `table_name` | The table | `migrate.sh`, `restore.sh`, the wizard |
+| `backup_bucket` | The backup bucket | `backup-snapshot.sh`, `restore.sh` |
+| `restore_bucket` (staging only) | Prod's backup bucket, which the backup drill loads from | `restore.sh` |
 | `backup_function_name` | The snapshot function | `backup-snapshot.sh` |
 | `deploy_role_arn` | The stack's deploy role | |
 | `dev_user` (staging only) | `plateful-staging-dev` | The wizard (stage 17) |
@@ -266,7 +269,7 @@ Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
 
 | Variable | Value | Read by |
 | --- | --- | --- |
-| `DEPLOY_ROLE_ARN` | `arn:aws:iam::<account>:role/plateful-deploy-<stack>` | `deploy.yml`, `kill-switch-reset.yml` |
+| `DEPLOY_ROLE_ARN` | `arn:aws:iam::<account>:role/plateful-deploy-<stack>` | `deploy.yml`, `kill-switch-reset.yml`, `restore.yml`, `backup-drill.yml` |
 | `TF_STATE_BUCKET` | `plateful-tfstate-<account>` | The same |
 | `AWS_REGION` | `us-west-2` | The same |
 
@@ -274,8 +277,8 @@ Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
 
 | Environment | Branch policy | Required reviewer | Used by |
 | --- | --- | --- | --- |
-| `staging` | `main` only | None | `deploy.yml` `staging` job, `kill-switch-reset.yml` |
-| `prod` | `main` only | The operator | `deploy.yml` `prod` job, `kill-switch-reset.yml` |
+| `staging` | `main` only | None | `deploy.yml` `staging` job, `kill-switch-reset.yml`, `restore.yml`, `backup-drill.yml` |
+| `prod` | `main` only | The operator | `deploy.yml` `prod` job, `kill-switch-reset.yml`, `restore.yml` |
 | `github-pages` | `main` only | None | `docs.yml` `deploy` job. GitHub made it when Pages was turned on. |
 
 ### Secrets
@@ -286,10 +289,12 @@ No workflow reads a secret today. There are no AWS keys in GitHub: deploys use O
 
 | Workflow | Trigger | Inputs |
 | --- | --- | --- |
+| [`backup-drill.yml`](../../.github/workflows/backup-drill.yml) | Manual | `snapshot`: a key in prod's backup bucket; empty lists them |
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull requests, manual | None |
 | [`deploy.yml`](../../.github/workflows/deploy.yml) | Push to `main`, manual | None |
 | [`docs.yml`](../../.github/workflows/docs.yml) | Push to `main` that changes the docs site or its toolchain, manual | None |
 | [`kill-switch-reset.yml`](../../.github/workflows/kill-switch-reset.yml) | Manual | `stack`: `staging` or `prod` |
+| [`restore.yml`](../../.github/workflows/restore.yml) | Manual | `stack`; `snapshot`: a key in its backup bucket, empty lists them; `recipe`: an id, or `week`: a Monday |
 
 ## `.aws-setup.env`
 

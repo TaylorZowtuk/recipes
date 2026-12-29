@@ -2,12 +2,24 @@
 # match "*"; tagging a distribution needs this stack's Stack tag both on the request and on any
 # existing distribution, so one stack's role can't retag another stack's distribution. OACs
 # belong to infra/bootstrap, so the role may only read them. Only a job in the stack's GitHub
-# environment may assume it, matched on the immutable OIDC subject GitHub sends.
+# environment may assume it, matched on the immutable OIDC subject GitHub sends. Staging's role also
+# reads prod's backups, to restore them; prod's reads none of staging's buckets.
 
 # A real but unauthenticated provider: aws_iam_policy_document renders locally, so the test checks
 # the policy JSON IAM would get, and the overridden resources make no calls.
 provider "aws" {
   region                      = "us-west-2"
+  access_key                  = "mock"
+  secret_key                  = "mock"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+# infra/bootstrap's spend alarm needs this alias.
+provider "aws" {
+  alias                       = "us_east_1"
+  region                      = "us-east-1"
   access_key                  = "mock"
   secret_key                  = "mock"
   skip_credentials_validation = true
@@ -277,5 +289,87 @@ run "deploy_policy" {
       anytrue([for a in flatten([s.Action]) : a == "*" || startswith(lower(a), "sns:")])
     )])
     error_message = "No deploy-role statement names the account's spend alarm topic or its subscriptions."
+  }
+}
+
+# The roles as infra/bootstrap makes them. Every S3 grant whose resource covers the other stack's
+# buckets is listed as "action resource", wildcards included, whichever statement it is in.
+run "restore_grants" {
+  command = apply # every resource is overridden, so nothing reaches AWS
+
+  module {
+    source = "../bootstrap"
+  }
+
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012" }
+  }
+  override_resource {
+    target = aws_iam_openid_connect_provider.github
+  }
+  override_module {
+    target  = module.state
+    outputs = { name = "plateful-tfstate-123456789012" }
+  }
+  override_module {
+    target = module.origin_access
+  }
+  override_module {
+    target = module.spend_alarm
+  }
+  override_resource {
+    target = module.deploy_role["staging"].aws_iam_policy.boundary
+    values = { arn = "arn:aws:iam::123456789012:policy/plateful-staging-boundary" }
+  }
+  override_resource {
+    target = module.deploy_role["staging"].aws_iam_role.deploy
+  }
+  override_resource {
+    target = module.deploy_role["staging"].aws_iam_role_policy.deploy
+  }
+  override_resource {
+    target = module.deploy_role["prod"].aws_iam_policy.boundary
+    values = { arn = "arn:aws:iam::123456789012:policy/plateful-prod-boundary" }
+  }
+  override_resource {
+    target = module.deploy_role["prod"].aws_iam_role.deploy
+  }
+  override_resource {
+    target = module.deploy_role["prod"].aws_iam_role_policy.deploy
+  }
+
+  assert {
+    condition = toset(flatten([for s in jsondecode(module.deploy_role["staging"].policy_json).Statement : [
+      for pair in setproduct(flatten([s.Action]), flatten([s.Resource])) : "${pair[0]} ${pair[1]}"
+      if can(regex("^(s3:|\\*)", lower(pair[0]))) && anytrue([for arn in [
+        "arn:aws:s3:::plateful-prod-pwa-123456789012", "arn:aws:s3:::plateful-prod-pwa-123456789012/x",
+        "arn:aws:s3:::plateful-prod-images-123456789012", "arn:aws:s3:::plateful-prod-images-123456789012/x",
+        "arn:aws:s3:::plateful-prod-backup-123456789012", "arn:aws:s3:::plateful-prod-backup-123456789012/x",
+      ] : can(regex("^${replace(pair[1], "*", ".*")}$", arn))])
+      ]])) == toset([
+      "s3:ListBucket arn:aws:s3:::plateful-prod-backup-123456789012",
+      "s3:GetObject arn:aws:s3:::plateful-prod-backup-123456789012/*",
+    ])
+    error_message = "Staging's role lists prod's backup bucket and reads its objects, and has no other grant on prod's buckets."
+  }
+  assert {
+    condition = toset(flatten([for s in jsondecode(module.deploy_role["prod"].policy_json).Statement : [
+      for pair in setproduct(flatten([s.Action]), flatten([s.Resource])) : "${pair[0]} ${pair[1]}"
+      if can(regex("^(s3:|\\*)", lower(pair[0]))) && anytrue([for arn in [
+        "arn:aws:s3:::plateful-staging-pwa-123456789012", "arn:aws:s3:::plateful-staging-pwa-123456789012/x",
+        "arn:aws:s3:::plateful-staging-images-123456789012", "arn:aws:s3:::plateful-staging-images-123456789012/x",
+        "arn:aws:s3:::plateful-staging-backup-123456789012", "arn:aws:s3:::plateful-staging-backup-123456789012/x",
+      ] : can(regex("^${replace(pair[1], "*", ".*")}$", arn))])
+    ]])) == toset([])
+    error_message = "Prod's role has no grant on staging's buckets."
+  }
+  assert {
+    condition     = module.deploy_role["staging"].max_session_duration == 10800
+    error_message = "Staging's role allows 3 hour sessions, since a paced restore can take over an hour."
+  }
+  assert {
+    condition     = module.deploy_role["prod"].max_session_duration == null
+    error_message = "Prod's role sets no session length, so it keeps AWS's default of an hour."
   }
 }

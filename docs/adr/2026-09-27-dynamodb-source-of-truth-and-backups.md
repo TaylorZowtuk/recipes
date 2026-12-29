@@ -4,6 +4,8 @@ Superseded in part by [Deleting a Store Category moves its ingredients in chunks
 
 Superseded in part by [The Updating window is a table item, and every deploy runs `migrate` in CI](2026-12-13-updating-window-and-migrate-in-deploy.md): `migrate` writes the table directly, from CI with the deploy role, so the API is no longer the only writer.
 
+Superseded in part by [Restores run in GitHub Actions, and a whole one overwrites staging in place](2026-12-28-restores-run-in-github-actions.md): a restore runs in GitHub Actions with the stack's deploy role, prod's single restores included, a whole one writes over staging's table rather than emptying it first, and the drill also needs a look at staging by hand to pass. Everything else here stands.
+
 Recipe and household data live in **DynamoDB**, one table per stack. Images live in S3. Neither ever goes in the public repo. We chose DynamoDB over files in S3 (one JSON object per recipe, which kept the data next to the images) because DynamoDB is Always Free with conditional and atomic writes built in, and in provisioned mode it throttles instead of billing. The costs are that reads are charged by whole-item size under a small capacity budget, and that backups need our own export and restore code. The layout and the restore path below are shaped around both.
 
 ## Table layout

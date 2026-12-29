@@ -50,6 +50,11 @@ output "backup_bucket" {
   value = module.stack.backup_bucket
 }
 
+output "restore_bucket" {
+  description = "Prod's backup bucket, which make restore-staging loads a Backup Snapshot from."
+  value       = module.restore_source.backup_bucket
+}
+
 output "backup_function_name" {
   description = "The nightly snapshot function; make backup-snapshot STACK=staging starts one by hand."
   value       = module.stack.backup_function_name

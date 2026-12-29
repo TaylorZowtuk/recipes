@@ -39,6 +39,8 @@ flowchart LR
 | After each prod release | Open prod on a phone. Check that it loads. | Browser | [Deploys and environments](deploys-and-environments.md#after-a-release) |
 | When recipes are Pending, or Sources are queued | Run the Fallback Chain, then enrichment | `make fallback`, `make enrich`, or the `enrich-pending` skill | [Enrich and fallback](enrich-and-fallback.md) |
 | Monthly | Pull the latest Backup Snapshot and new images | `make backup ARGS='pull <prod URL> --to backups'` | [Backups and restore](backups-and-restore.md#pull-a-copy-every-month) |
+| Sometimes, while a release waits for approval of prod | Check that prod's backups restore | **Backup drill** workflow, then a look at staging by hand | [Backups and restore](backups-and-restore.md#the-backup-drill) |
+| When a recipe or a week was damaged or lost | Put it back from a Backup Snapshot | **Restore** workflow | [Backups and restore](backups-and-restore.md#restore-one-recipe-or-one-week-plan) |
 | Monthly | Look at the AWS bill | Billing and Cost Management → **Bills** | [Cost guard and kill switch](cost-guard-and-kill-switch.md) |
 | When a spend alarm email arrives | Check the bill. Reset the kill switch. | **Kill switch reset** workflow | [Cost guard and kill switch](cost-guard-and-kill-switch.md#reset-the-kill-switch) |
 | When a stale backup email arrives | Read the snapshot function's logs | CloudWatch Logs | [Backups and restore](backups-and-restore.md#stale-backup-alarm) |

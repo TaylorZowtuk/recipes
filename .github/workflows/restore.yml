@@ -1,0 +1,56 @@
+# Restores one recipe or one Week Plan on a stack from one of its Backup Snapshots: `make restore`,
+# with the stack's deploy role (docs/operate/backups-and-restore.md). Run without a snapshot, it lists
+# them. It runs in the stack's environment, so prod waits for its required reviewer, and in the
+# stack's deploy concurrency group, so it never runs during a deploy of that stack. The logs are
+# public: they show ids, dates, versions and snapshot keys, never an item's content.
+name: Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: The stack to restore on, from its own snapshots
+        type: choice
+        options: [staging, prod]
+        required: true
+      snapshot:
+        description: The snapshot's key (snapshots/…). Leave empty to list them and restore nothing
+        type: string
+      recipe:
+        description: The id of the recipe to restore, or
+        type: string
+      week:
+        description: the Monday of the Week Plan to restore (YYYY-MM-DD)
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # a cold run builds the toolchain image
+    environment:
+      name: ${{ inputs.stack }}
+    concurrency:
+      group: deploy-${{ inputs.stack }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC, for the stack's deploy role
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      # make reads the inputs from the environment, so they never pass through this shell.
+      - run: make restore
+        env:
+          STACK: ${{ inputs.stack }}
+          SNAPSHOT: ${{ inputs.snapshot }}
+          RECIPE: ${{ inputs.recipe }}
+          WEEK: ${{ inputs.week }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}

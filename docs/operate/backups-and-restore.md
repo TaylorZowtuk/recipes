@@ -4,10 +4,10 @@ Each stack takes a Backup Snapshot of its table every night and copies new image
 also takes one before every release. Once a month, you pull the latest snapshot and the images to a
 folder the household controls. This page explains each part, and how to restore.
 
-!!! warning "Restore is manual today"
-    The code has no restore command. The [DynamoDB and backups ADR](../adr/2026-09-27-dynamodb-source-of-truth-and-backups.md)
-    plans a restore CLI and a staging drill, but they are not built. The [Restore](#restore) section
-    gives careful manual procedures. They are not tested by CI.
+!!! warning "Restoring all of prod is manual"
+    The **Restore** workflow puts back one recipe or one Week Plan, and the **Backup drill** workflow
+    loads a whole prod snapshot into staging. No command loads a whole snapshot into prod. The
+    [Restore](#restore) section gives careful manual procedures for that. They are not tested by CI.
 
 ## What is backed up
 
@@ -212,37 +212,186 @@ Under local `make dev`, the backup bucket is inside the API process, so the link
 
 ## Restore
 
-There is no restore CLI. Pick the procedure that fits.
+Pick the procedure that fits.
 
 | Option | What it does | When to use it | What it changes elsewhere |
 | --- | --- | --- | --- |
 | Do nothing; fix in the app | Edit the recipe or plan again in the app | A small mistake you can remember | Normal edit history |
-| Restore one recipe | Puts one recipe and its Card back from a snapshot | A recipe was damaged by an edit or a bad enrichment | Edits to that recipe since the snapshot are lost. Phones reload the Collection. |
-| Restore one Week Plan | Puts one week back | A week's plan or ticks were lost | Changes to that week since the snapshot are lost |
-| Restore the whole table | Loads every item from a snapshot | The table is lost or badly damaged, and the deployed code stays | Everything since the snapshot is lost |
-| Undo a release that changed the schema | Puts staging's table, and prod's if the release reached prod, back at the old schema, then reverts the code | A bad release moved `META#schema` up, and you cannot fix forward | Everything on staging since its snapshot is lost. If the release reached prod, everything on prod since the release's pre-release snapshot is lost too. |
+| [Restore one recipe](#restore-one-recipe-or-one-week-plan) | Puts one recipe and its Card back from a snapshot, even if the recipe was deleted | A recipe was damaged by an edit or a bad enrichment, or deleted by mistake | Edits to that recipe since the snapshot are lost. Phones reload the Collection. |
+| [Restore one Week Plan](#restore-one-recipe-or-one-week-plan) | Puts one week back, with its ticks and Extras | A week's plan or ticks were lost | Changes to that week since the snapshot are lost |
+| [Restore the whole table](#restore-the-whole-table) | Loads every item from a snapshot, by hand | Prod's table is lost or badly damaged, and the deployed code stays | Everything since the snapshot is lost |
+| [Undo a release that changed the schema](#undo-a-release-that-changed-the-schema) | Puts staging's table, and prod's if the release reached prod, back at the old schema, then reverts the code | A bad release moved `META#schema` up, and you cannot fix forward | Everything on staging since its snapshot is lost. If the release reached prod, everything on prod since the release's pre-release snapshot is lost too. |
+| [The backup drill](#the-backup-drill) | Loads a whole prod snapshot into staging | To check that the backups restore, or to refresh staging | Everything on staging is replaced. Prod is only read. |
 | Rebuild off AWS | Use the pulled snapshot and images to set up a new account | The AWS account is gone | A new account, new URLs, new secrets |
 
-### Rules for every restore
+### Restore one recipe or one Week Plan
+
+The **Restore** workflow
+([`restore.yml`](../../.github/workflows/restore.yml)) does this on either stack, from that stack's
+own snapshots, with its deploy role.
+
+#### Before you start
+
+- **For a recipe, get its id.** Open the recipe. The id is the part of the address after `/recipes/`:
+  `https://<domain>/recipes/<id>/<title>`. A deleted recipe has no screen: take the id from an old
+  link to it, or from a snapshot taken before it was deleted.
+    - `backup pull` saves only the newest snapshot. If the one on your machine is old enough, list its
+      ids and titles:
+
+        ```sh
+        gzip -dc backend/backups/snapshots/<kind>/<time>.jsonl.gz | tail -n +2 |
+          jq -r 'select(.PK.S == "CARD") | "\(.SK.S) \(.title.S)"'
+        ```
+
+    - For any other snapshot, do the same in AWS CloudShell, in `us-west-2`, with the key you will
+      restore from. Then delete the copy, which holds the household's whole Collection:
+
+        ```sh
+        aws s3 cp s3://plateful-<stack>-backup-<account>/<snapshot key> snapshot.jsonl.gz
+        gzip -dc snapshot.jsonl.gz | tail -n +2 |
+          jq -r 'select(.PK.S == "CARD") | "\(.SK.S) \(.title.S)"'
+        rm snapshot.jsonl.gz
+        ```
+
+- **For a Week Plan, get its Monday**, as `YYYY-MM-DD`.
+- **If you may want today's version back**, take a snapshot first (rule 5 below). Last night's
+  snapshot does not have today's edits.
+- **If a release waits for approval of prod**, approve or reject it before you restore on prod. The
+  restore uses the same concurrency group, and GitHub keeps only one waiting run in a group.
+
+#### Steps
+
+1. Open the repo on GitHub → **Actions** → **Restore** → **Run workflow**, on `main`.
+2. Select the stack. Leave the other fields empty, and run it. The log lists the snapshot keys,
+   newest first. Nothing changes.
+3. Run it again with the stack, the snapshot's key (for example
+   `snapshots/nightly/2026-12-17T100003Z.jsonl.gz`), and the recipe id or the Monday. Give one of
+   the two, not both.
+4. For prod, approve each run: **Review deployments** → **prod** → **Approve and deploy**.
+
+**Result:** the log ends with `Restored recipe <id> from <snapshot> to version <n>, …`. Phones load the
+restored recipe or week at their next sync poll.
+
+An older snapshot is upgraded to the table's schema version as it is read. The restore writes
+everything in one transaction, or nothing:
+
+| It refuses when | Do this |
+| --- | --- |
+| There is no snapshot with that key | Copy the key from the list again. Nightly and pre-release snapshots are deleted after 30 days. |
+| The file isn't a Backup Snapshot this code can read: it is damaged, cut short or in another format | Pick another snapshot |
+| The snapshot has no such recipe or Week Plan | Pick another snapshot, or check the id |
+| The snapshot is newer than the deployed schema | Pick an older snapshot |
+| The recipe's Source is held by another recipe or Queued Ingest | The household added the Source again. Delete that one in the app first, or keep it. |
+| The table is at another schema version than `main`'s code | A release that changes the schema has not reached this stack. Finish that release first. |
+| The table is Updating | Wait for the deploy to finish, or fix it. On staging, a backup drill that failed also leaves it so: [run the drill again](#when-it-fails) first. |
+| Something changed during the restore | Run it again |
+
+!!! note
+    Canonical Ingredients and Wording Cache entries that the recipe points at are separate items, and
+    they stay as they are now.
+
+!!! warning "The logs are public"
+    They show recipe ids, dates, versions and snapshot keys, never a recipe's or a plan's content. Do
+    not type anything else into the workflow's fields.
+
+If GitHub Actions cannot run it, `make restore` does the same from your machine:
+`make restore STACK=prod SNAPSHOT=<key> RECIPE=<id>` (or `WEEK=<monday>`). It needs the credentials
+that [Deploy by hand](deploys-and-environments.md#deploy-by-hand) warns about.
+
+### The backup drill
+
+A backup that was never restored is not known to work. The drill loads one of prod's snapshots into
+staging, then checks staging with `make smoke` and the deployed e2e tests. The **Backup drill**
+workflow ([`backup-drill.yml`](../../.github/workflows/backup-drill.yml)) runs all of that with
+staging's deploy role, which can read prod's backup bucket but never write to it. Then you look at
+staging by hand.
+
+**The drill passes only when the workflow is green and you have done the look by hand.** Each part
+proves something different:
+
+| Part | What it proves | What it does not prove |
+| --- | --- | --- |
+| The restore command | Every item in the snapshot is valid, and staging's table read back with exactly the expected items | That the app shows them |
+| Smoke and e2e | The app and its API serve through CloudFront | Anything about the restored data. The deployed e2e tests open no recipe and no photo, and also pass on an empty staging that is still Updating. |
+| Your look by hand | A real recipe, its photo and a Week Plan open in the app | Anything about the recipes you did not open |
+
+**When to run it:** while a release waits for your approval of prod. Staging then runs the new code,
+so your look also shows the release on the household's data.
+
+!!! warning "Staging then holds the household's data"
+    The drill replaces everything on staging. Afterwards anyone with staging's URL sees the
+    household's recipes, and every Editor on staging, the watched browser's test account included,
+    sees its Week Plans. They stay until something replaces them, and staging's own nightly
+    snapshots keep copies.
+
+#### Before the first drill
+
+Staging's deploy role needs the right to read prod's backups, and to hold a session for 3 hours. Both
+are in `infra/bootstrap`, which only a person applies: run
+[`scripts/aws-setup.sh`](../../scripts/aws-setup.sh) again on the host, and accept the change it plans
+for `bootstrap/`. Without it, the workflow fails when it assumes the role. Staging must also have
+been deployed since the drill was added, because the snapshot bucket's name comes from its outputs.
+
+#### Steps
+
+1. Open the repo on GitHub → **Actions** → **Backup drill** → **Run workflow**, on `main`. Leave the
+   snapshot empty. The log lists prod's snapshot keys, newest first, and the run stops.
+2. Run it again with the key you want, usually the newest.
+3. Wait. The restore takes an estimated 30 minutes for 500 recipes. That figure was measured on a
+   fake table, not on AWS. A deploy to staging waits until the drill ends.
+4. When the run is green, look at staging yourself. The drill has not passed until you do:
+    - Open one recipe. Check that its photo shows.
+    - Sign in as an Editor and open one Week Plan.
+5. Approve or reject the release.
+
+What the restore does, in order: checks every item in the snapshot, copies the photos staging lacks,
+makes the table Updating, writes every item over the table, deletes the items the snapshot does not
+have, reads the table back, and ends Updating. Three kinds of item are not a plain copy:
+
+- **A Week Plan that only staging has** is emptied, not deleted. Its versions go up, so a phone that
+  holds the old plan drops it.
+- **Cards and Source Guards** are rebuilt from the snapshot's recipes and Queued Ingests. If a recipe
+  and a Queued Ingest have the same Source, the recipe gets the Source Guard.
+- **Wording Cache entries that the app no longer uses** (stored before wordings lost their symbols)
+  are left out.
+
+#### When it fails
+
+| What failed | State of staging | Do this |
+| --- | --- | --- |
+| The restore, before it loaded anything (a wrong key, a bad snapshot) | Its data is unchanged. **It can still be Updating from an earlier drill that failed.** | Fix the cause, and run it again |
+| The restore, while loading | Updating, and half loaded. The log says `plateful-staging is still Updating`. | Run it again. It starts from the beginning. |
+| The log simply stops (the runner was lost, or the job was cancelled or timed out) | Unknown. It may still be Updating, and half loaded, with nothing in the log to say so. | Run it again |
+| Smoke or e2e | Restored, not Updating | Read the failed test in the job's log (no report is uploaded, as it could publish recipes). Do not approve the release until you know the cause. |
+
+!!! warning
+    Do not close the window with `make migrate-end` after a failed load, and run the drill again
+    before the next deploy: a deploy closes the window too, and staging then accepts edits on a
+    half-loaded table.
+
+If GitHub Actions cannot run it, `make restore-staging SNAPSHOT=<key>` does the restore alone from your
+machine, with the same credentials as `make restore`. Then run `make smoke` and `make e2e` against
+staging's URL, and look at staging by hand.
+
+### Rules for a manual restore
 
 These rules come from how the app caches and versions data. Break one and phones show stale or
-wrong data.
+wrong data. The two workflows keep rules 1 to 3 for you.
 
 1. **Never reuse a version number.** CloudFront caches `/api/v/collection/<n>` and
    `/api/v/recipes/<id>/<v>/<s>` for a year and is never invalidated. Set each restored recipe's
    `version` (and its Card's `recipe_version`) and each restored Week Plan's `version` and
    `grocery_version` above the current value, and bump `META#collection`. See the
    [path-versioned reads ADR](../adr/2026-10-26-path-versioned-reads-cached-at-cloudfront.md).
-2. **Match the schema version.** Restore one recipe or one Week Plan only from a snapshot whose
-   header `schema_version` equals the table's `META#schema`. A whole-table restore brings the
-   snapshot's `META#schema` with it: if that is lower than the deployed code's `SCHEMA_VERSION`
-   (in [`models.py`](../../backend/src/recipes/models.py)), the table needs the upgrade chain
+2. **Match the schema version.** A whole-table restore brings the snapshot's `META#schema` with it:
+   if that is lower than the deployed code's `SCHEMA_VERSION` (in
+   [`models.py`](../../backend/src/recipes/models.py)), the table needs the upgrade chain
    (`UPGRADES` in [`migrate.py`](../../backend/src/recipes/migrate.py)) before the API can start.
    Never restore items newer than the deployed code's schema.
 3. **Never restore `META#updating`.** A snapshot taken while the table was Updating has it. Leave it
    out, or delete it after the restore.
-4. **Prod writes need prod credentials.** Use AWS CloudShell or the AWS console, in `us-west-2`, so
-   no keys are on your machine. Try the same procedure on staging first. Two steps have no
+4. **Prod writes need prod credentials.** For the manual procedures, use AWS CloudShell or the AWS
+   console, in `us-west-2`, so no keys are on your machine. Try the same procedure on staging first. Two steps have no
    CloudShell way: `make deploy` for a lost table, and `make migrate` when the Deploy workflow
    cannot run. They are the exception, and need the credentials that
    [Deploy by hand](deploys-and-environments.md#deploy-by-hand) warns about.
@@ -257,90 +406,10 @@ wrong data.
 
     For staging, `make backup-snapshot STACK=staging` with staging's credentials does the same.
 
-### Restore one recipe
-
-Use this when the recipe still exists. These steps run in AWS CloudShell, which has the AWS CLI,
-`jq` and `gzip`.
-
-1. Set the names:
-
-    ```sh
-    STACK=prod; ACCOUNT=<account id>; ID=<recipe id>
-    TABLE=plateful-$STACK; BUCKET=plateful-$STACK-backup-$ACCOUNT
-    ```
-
-2. Find and copy the snapshot you want:
-
-    ```sh
-    aws s3 ls s3://$BUCKET/snapshots/nightly/
-    aws s3 cp s3://$BUCKET/snapshots/nightly/<time>.jsonl.gz snap.jsonl.gz
-    gzip -dc snap.jsonl.gz | head -n1
-    ```
-
-3. Check the header's `schema_version` equals the table's:
-
-    ```sh
-    aws dynamodb get-item --table-name $TABLE --consistent-read \
-      --key '{"PK":{"S":"META#schema"},"SK":{"S":"META"}}'
-    ```
-
-    If they differ, stop: the items need the upgrade chain.
-
-4. Extract the recipe and its Card:
-
-    ```sh
-    gzip -dc snap.jsonl.gz | tail -n +2 | jq -c --arg id "$ID" \
-      'select(.PK.S == "RECIPE#\($id)")' > recipe.json
-    gzip -dc snap.jsonl.gz | tail -n +2 | jq -c --arg id "$ID" \
-      'select(.PK.S == "CARD" and .SK.S == $id)' > card.json
-    ```
-
-5. Read the current version, and set the restored one above it:
-
-    ```sh
-    NOW=$(aws dynamodb get-item --table-name $TABLE --consistent-read \
-      --key "{\"PK\":{\"S\":\"RECIPE#$ID\"},\"SK\":{\"S\":\"RECIPE\"}}" \
-      --query Item.version.N --output text)
-    NEXT=$((NOW + 1))
-    jq -c --arg v "$NEXT" '.version.N = $v' recipe.json > recipe.new.json
-    jq -c --arg v "$NEXT" '.recipe_version.N = $v' card.json > card.new.json
-    ```
-
-6. Write the recipe and Card, then bump the Collection version:
-
-    ```sh
-    aws dynamodb put-item --table-name $TABLE --item file://recipe.new.json
-    aws dynamodb put-item --table-name $TABLE --item file://card.new.json
-    aws dynamodb update-item --table-name $TABLE \
-      --key '{"PK":{"S":"META#collection"},"SK":{"S":"META"}}' \
-      --update-expression 'ADD collection_version :one' \
-      --expression-attribute-values '{":one":{"N":"1"}}'
-    ```
-
-7. Delete the local files: `rm snap.jsonl.gz recipe*.json card*.json`.
-
-**Result:** phones see the new Collection version at their next sync poll and load the restored
-recipe.
-
-!!! note
-    Canonical Ingredients and Wording Cache entries that the recipe points at are separate items.
-    If an enrichment since the snapshot added or changed them, they stay as they are now. If the
-    recipe's Card or facts name a Canonical Ingredient that no longer exists, restore that `CANON`
-    item too.
-
-### Restore one Week Plan
-
-The same as one recipe, with these differences:
-
-- The item is `PK = WEEK#<monday>`, `SK = WEEK` (Monday as `YYYY-MM-DD`). There is no Card.
-- Set both `version` and `grocery_version` to the current value plus 1. If the current item has no
-  `grocery_version`, set it to 1.
-- Do not bump `META#collection`: Week Plans are not part of the Collection. Phones see the new week
-  version at their next sync poll.
-
 ### Restore the whole table
 
-Use this when the table is lost or badly damaged, and the code that is deployed now stays. To go
+Use this when prod's table is lost or badly damaged, and the code that is deployed now stays. For
+staging, use [the backup drill](#the-backup-drill) unless its table is lost. To go
 back to older code across a schema change, use
 [Undo a release that changed the schema](#undo-a-release-that-changed-the-schema).
 
@@ -411,9 +480,12 @@ So you put the tables back at the old schema first, then merge the revert.
 
 #### Before you start
 
-1. Read prod's `META#schema`, with the get-item command in
-   [Restore one recipe](#restore-one-recipe) step 3 and `TABLE=plateful-prod`. Compare it with the
-   bad release's `SCHEMA_VERSION`:
+1. In CloudShell, read prod's `META#schema`, and compare it with the bad release's `SCHEMA_VERSION`:
+
+    ```sh
+    aws dynamodb get-item --table-name plateful-prod --consistent-read \
+      --key '{"PK":{"S":"META#schema"},"SK":{"S":"META"}}'
+    ```
 
     | Prod's `META#schema` | What happened | What to do |
     | --- | --- | --- |
@@ -442,7 +514,7 @@ Steps 1 to 3 and 7 to 8 are for prod. If the release stopped at staging, start a
 3. Restore prod's table from the bad release's pre-release snapshot, with steps 3 to 6 of
    [Restore the whole table](#restore-the-whole-table). Do not do step 7: the table must stay at
    the old schema.
-4. Do the same on staging, from its snapshot: trip staging's kill switch, then steps 3 to 6, and no
+4. Do the same on staging, from its snapshot (the backup drill cannot: it upgrades what it loads): trip staging's kill switch, then steps 3 to 6, and no
    step 7.
 5. Reset staging's kill switch with the **Kill switch reset** workflow. The revert's staging job
    needs a working API for its smoke checks, and its kill switch test refuses a tripped switch.
@@ -469,5 +541,6 @@ aws s3 sync s3://plateful-<stack>-backup-<account>/images/ s3://plateful-<stack>
 
 - [Architecture: S3 buckets](architecture.md#s3-buckets)
 - [Deploys and environments: roll back](deploys-and-environments.md#roll-back)
-- [CLI reference: backup](../reference/cli.md#backup)
+- [CLI reference: backup](../reference/cli.md#backup) and [restore](../reference/cli.md#restore)
 - [DynamoDB and backups ADR](../adr/2026-09-27-dynamodb-source-of-truth-and-backups.md)
+- [Restores in GitHub Actions ADR](../adr/2026-12-28-restores-run-in-github-actions.md)

@@ -78,7 +78,8 @@ environment, and both environments allow only the `main` branch.
 
 1. Open the repo on GitHub → **Actions** → **Deploy** → the run.
 2. Wait for the `staging` job to pass.
-3. Optional: open staging's URL on a phone and check the change.
+3. Optional: open staging's URL on a phone and check the change, or run
+   [the backup drill](backups-and-restore.md#the-backup-drill) to check it on the household's data.
 4. Select **Review deployments**.
 5. Select **prod**.
 6. Select **Approve and deploy**.
@@ -98,7 +99,8 @@ environment, and both environments allow only the `main` branch.
 | One deploy at a time per stack | Groups `deploy-staging` and `deploy-prod` |
 | `cancel-in-progress: false` | A running apply is never cancelled, so the state is never left locked or half-applied |
 | Queued runs | GitHub keeps one pending run per group. A newer run replaces an older pending one. |
-| The **Kill switch reset** workflow | Uses the same group as the stack's deploy, so it never runs during a deploy |
+| The **Kill switch reset** and **Restore** workflows | Use the same group as the stack's deploy, so they never run during a deploy |
+| The **Backup drill** workflow | Uses `deploy-staging`, so a deploy to staging waits until the drill ends |
 
 ## What `make deploy` does
 
@@ -234,8 +236,8 @@ role does not have yet.
     ```
 
 Only `make deploy`, `make migrate`, `make migrate-end`, `make kill-switch-test`,
-`make kill-switch-reset` and `make backup-snapshot` pass AWS credentials into the container. The
-setup wizard's stage 10 can do the first deploy for you.
+`make kill-switch-reset`, `make backup-snapshot`, `make restore` and `make restore-staging` pass AWS
+credentials into the container. The setup wizard's stage 10 can do the first deploy for you.
 
 ## Roll back
 

@@ -1,0 +1,59 @@
+# The backup drill (docs/operate/backups-and-restore.md): loads one of prod's Backup Snapshots into
+# staging with `make restore-staging`, then runs smoke and the deployed e2e tests against it. Those
+# show only that the app serves, so the drill passes once someone has also looked at staging. Run
+# without a snapshot, it lists them and stops. It only reads prod's backup bucket, with staging's
+# deploy role, and shares staging's deploy concurrency group, so no deploy can end the restore's
+# Updating window. The logs are public: they show counts, versions and snapshot keys, never an
+# item's content.
+name: Backup drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: The key of prod's snapshot (snapshots/…). Leave empty to list them and restore nothing
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180 # as long as the session: the load is paced to staging's 5 WCU
+    environment:
+      name: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC, for staging's deploy role
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          role-duration-seconds: 10800 # the role's maximum, which infra/bootstrap sets
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      # make reads the snapshot from the environment, so it never passes through this shell. With no
+      # snapshot there's no .deploy/staging.env, and the steps below are skipped.
+      - run: make restore-staging
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - id: staging
+        if: inputs.snapshot != ''
+        run: cat .deploy/staging.env >>"$GITHUB_OUTPUT"
+      - if: inputs.snapshot != ''
+        run: make smoke URL="$URL"
+        env:
+          URL: ${{ steps.staging.outputs.url }}
+      # No Playwright report is uploaded: a failed test's report holds the page's text, which here is
+      # the household's recipes, and artifacts are public. The log names the failed test.
+      - if: inputs.snapshot != ''
+        run: make e2e
+        env:
+          E2E_BASE_URL: ${{ steps.staging.outputs.url }}

@@ -6,7 +6,7 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 .PHONY: help setup check fix e2e screenshots api-client lambda build deploy smoke kill-switch-test \
-	kill-switch-reset backup-snapshot migrate migrate-end dev docs docs-serve docs-screenshots browser browser-run browser-stop shell enrich fallback backup \
+	kill-switch-reset backup-snapshot restore restore-staging migrate migrate-end dev docs docs-serve docs-screenshots browser browser-run browser-stop shell enrich fallback backup \
 	bulk-import clean prune gitleaks aws deps nltk-data dev-api dev-web docs-build py-lint py-types py-test ts-lint ts-types ts-test tf \
 	tf-test links api-drift sh-lint sh-test workflows
 
@@ -57,6 +57,17 @@ PREPARE := mkdir -p frontend/node_modules backend/.venv && docker volume create 
 RUN = $(PREPARE) && $(COMPOSE) --progress quiet run --rm --build $(RUN_FLAGS) tools
 # The same, plus the AWS credentials in the caller's environment (compose.yaml's aws service).
 RUN_AWS = $(PREPARE) && $(COMPOSE) --progress quiet run --rm --build -T aws
+# scripts/restore.sh in the container, given its arguments as they are, with no second make to
+# expand them.
+RESTORE = bash -c 'export TF_PLUGIN_CACHE_DIR=$$XDG_CACHE_HOME/terraform-plugins && \
+	mkdir -p "$$TF_PLUGIN_CACHE_DIR" && exec scripts/restore.sh "$$@"' restore
+# $(call quoted,NAME): the variable's value as one shell word, which make and the shell never expand.
+define newline
+
+
+endef
+quoted = $(if $(findstring $(newline),$(value $1)),$(error $1 must be one line))'$(subst ','\'',$(value $1))'
+unexport STACK SNAPSHOT RECIPE WEEK
 
 setup: ## Build the toolchain image, install dependencies and the pre-commit hook
 	$(COMPOSE) build tools
@@ -99,6 +110,12 @@ kill-switch-reset: ## Re-enable STACK's API after its kill switch tripped (check
 backup-snapshot: ## Take a pre-release Backup Snapshot of STACK and wait for it to land in the backup bucket (AWS credentials in your env)
 	$(RUN_AWS) make backup-snapshot STACK='$(STACK)'
 
+restore: ## Restore RECIPE=<id> or WEEK=<monday> on STACK from SNAPSHOT=<key>; without SNAPSHOT, list them (AWS credentials in your env)
+	$(RUN_AWS) $(RESTORE) item $(call quoted,STACK) $(call quoted,SNAPSHOT) $(call quoted,RECIPE) $(call quoted,WEEK)
+
+restore-staging: ## Load prod's SNAPSHOT=<key> into staging, replacing its data; without SNAPSHOT, list them (AWS credentials in your env)
+	$(RUN_AWS) $(RESTORE) all $(call quoted,SNAPSHOT)
+
 migrate: ## Upgrade STACK's table to this checkout's schema version, leaving it Updating (AWS credentials in your env)
 	$(RUN_AWS) make migrate STACK='$(STACK)'
 
@@ -138,10 +155,6 @@ bulk-import: ## Run the bulk import CLI with ARGS, e.g. ARGS='<base URL> -' < so
 # stdin and stdout are only the CLI's, and only these runs see PLATEFUL_SERVICE_TOKEN. ARGS stays
 # unexpanded: make neither exports it nor expands it, refuses it with a newline, and the host shell
 # splits it at spaces into words, unglobbed, each reaching the CLI as one argument, never as shell.
-define newline
-
-
-endef
 unexport ARGS
 enrich fallback backup bulk-import: RUN_FLAGS := -T -e PLATEFUL_SERVICE_TOKEN
 enrich fallback backup bulk-import:
@@ -290,6 +303,7 @@ sh-lint:
 	[ -z "$$bad" ] || { echo "Not executable (git update-index --chmod=+x): $$bad"; exit 1; }
 sh-test:
 	scripts/browser.test.sh
+	scripts/restore.test.sh
 workflows:
 	actionlint
 api-drift:

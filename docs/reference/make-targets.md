@@ -14,7 +14,7 @@ The `Makefile` has two halves:
 | Container | Used by | Has |
 | --- | --- | --- |
 | `tools` | Most targets (`$(RUN)`: `docker compose run --rm --build tools`) | The toolchain, the checkout, the dependency volumes, the shared cache. No AWS credentials |
-| `aws` | `deploy`, `kill-switch-*`, `backup-snapshot`, `migrate`, `migrate-end`, `aws` (`$(RUN_AWS)`) | The same, plus the AWS credentials and `TF_STATE_BUCKET` from your environment, passed only when set |
+| `aws` | `deploy`, `kill-switch-*`, `backup-snapshot`, `restore`, `restore-staging`, `migrate`, `migrate-end`, `aws` (`$(RUN_AWS)`) | The same, plus the AWS credentials and `TF_STATE_BUCKET` from your environment, passed only when set |
 | `api`, `web` | `dev` | FastAPI and Vite, reloading on edits |
 | `docs` | `docs-serve` | `mkdocs serve` |
 | Watched browser | `browser` | Built and run by `scripts/browser.sh`, never by `docker compose up` |
@@ -59,6 +59,8 @@ On the host, targets run one at a time (`.NOTPARALLEL`), because they share the 
 | `make kill-switch-test` | `STACK`, `TF_STATE_BUCKET`, AWS credentials | Publishes a test message to the stack's own kill switch topic, waits for the API to reserve 0, checks the API is throttled and the PWA still serves, then resets it. Refuses to run while already tripped | CI runs it on staging on every deploy |
 | `make kill-switch-reset` | `STACK`, `TF_STATE_BUCKET`, AWS credentials | Puts back the API's reserved concurrency (`api_reserved_concurrency` output) | After the kill switch tripped and you checked the bill. The [Kill switch reset workflow](../../.github/workflows/kill-switch-reset.yml) runs it with the deploy role |
 | `make backup-snapshot` | `STACK`, `TF_STATE_BUCKET`, AWS credentials | Starts the stack's snapshot function with `{"kind":"pre-release"}` and waits up to 16 minutes for a new `snapshots/pre-release/` key. Skips a stack deployed before the function existed | The prod deploy job runs it before `deploy`; a failure stops the release |
+| `make restore` | `STACK`, `SNAPSHOT`, `RECIPE` or `WEEK`, `TF_STATE_BUCKET`, AWS credentials | `scripts/restore.sh item`: puts one recipe or one Week Plan back on the stack from its own Backup Snapshot. Without `SNAPSHOT`, lists the keys, newest first, and changes nothing | The [Restore workflow](../../.github/workflows/restore.yml) runs it. By hand only when Actions cannot. See [Backups and restore](../operate/backups-and-restore.md#restore-one-recipe-or-one-week-plan) |
+| `make restore-staging` | `SNAPSHOT`, `TF_STATE_BUCKET`, AWS credentials | `scripts/restore.sh all`: replaces everything in staging's table with prod's Backup Snapshot, copies the photos staging lacks, and writes `.deploy/staging.env`. Without `SNAPSHOT`, lists prod's keys and changes nothing | The [Backup drill workflow](../../.github/workflows/backup-drill.yml) runs it, then `smoke` and `e2e`. See [The backup drill](../operate/backups-and-restore.md#the-backup-drill) |
 
 More in [Operate](../operate/index.md).
 
@@ -127,7 +129,9 @@ These have no `##` description, so `make help` does not list them. You rarely ru
 
 | Variable | Read by | Default | Meaning |
 | --- | --- | --- | --- |
-| `STACK` | `deploy`, `migrate`, `migrate-end`, `kill-switch-*`, `backup-snapshot` | None | `staging` or `prod` |
+| `STACK` | `deploy`, `migrate`, `migrate-end`, `kill-switch-*`, `backup-snapshot`, `restore` | None | `staging` or `prod` |
+| `SNAPSHOT` | `restore`, `restore-staging` | None: list the keys | A Backup Snapshot's key, such as `snapshots/nightly/<time>.jsonl.gz` |
+| `RECIPE`, `WEEK` | `restore` | None | The recipe's id, or the Week Plan's Monday (`YYYY-MM-DD`). Give one |
 | `URL` | `smoke`, `browser` | None | A stack's `https://` URL, or the watched browser's origin |
 | `BASE` | `screenshots` | `origin/main` | The ref for the before shots |
 | `DEV_PORT` | `dev` | `5173` | The host port for Vite |

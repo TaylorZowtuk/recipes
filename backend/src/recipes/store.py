@@ -1,9 +1,10 @@
 """The single DynamoDB table: recipes, their cards, Source guards, Queued Ingests, Canonical
 Ingredients, the Wording Cache, Kitchen settings, Favorite Sites, Week Plans and meta items.
 
-The API is the table's only writer. Every write to shared collection data bumps `META#collection`
-in the same transaction, and versioned items are written only if their version hasn't changed,
-except a Store Category delete's moves, which are conditional on the ingredient's category.
+The API is the table's only writer, bar Schema Migrations and restores. Every write to shared
+collection data bumps `META#collection` in the same transaction, and versioned items are written
+only if their version hasn't changed, except a Store Category delete's moves, which are conditional
+on the ingredient's category.
 Week Plans are private to the household, so they aren't shared collection data.
 """
 
@@ -95,6 +96,15 @@ class DuplicateSource(Exception):
     """A recipe from this Source is in the Collection, or a Queued Ingest has reserved it."""
 
 
+class SourceHeld(Exception):
+    """A restored recipe's Source has been claimed by another recipe or a Queued Ingest, which the
+    message names by its id alone."""
+
+
+class TableUpdating(Exception):
+    """The table is Updating, so nothing may be restored into it."""
+
+
 class CanonicalExists(Exception):
     """A Canonical Ingredient with this id is already in the table."""
 
@@ -140,6 +150,22 @@ def week_key(monday: str) -> Item:
     return {"PK": {"S": f"WEEK#{monday}"}, "SK": {"S": "WEEK"}}
 
 
+# Each kind of item's model, by its partition key, or by the key's prefix where the rest names the
+# item.
+MODELS: dict[str, type[BaseModel]] = {
+    "META#collection": CollectionMeta,
+    "META#schema": SchemaMeta,
+    "SETTINGS#kitchen": KitchenSettings,
+    "SETTINGS#favorite-sites": FavoriteSites,
+    "RECIPE#": Recipe,
+    "CARD": Card,
+    "SOURCE#": SourceGuard,
+    "INGEST": QueuedIngest,
+    "CANON": CanonicalIngredient,
+    "WORDING": Wording,
+    "WEEK#": WeekPlan,
+}
+
 _serializer = TypeSerializer()
 _deserializer = TypeDeserializer()
 
@@ -172,6 +198,71 @@ def _from_item[M: BaseModel](model: type[M], item: Item) -> M:
         if name not in {"PK", "SK"}
     }
     return model.model_validate(_plain(document))
+
+
+def parsed(item: Item) -> BaseModel | None:
+    """`item` as its kind's model, or None if there is no such kind."""
+    pk = item["PK"]["S"]
+    model = MODELS.get(pk) or MODELS.get(pk.partition("#")[0] + "#")
+    return None if model is None else _from_item(model, item)
+
+
+def recipe_items(recipe: Recipe) -> tuple[Item, Item]:
+    """The recipe's item and its card's."""
+    return (
+        _to_item(recipe, recipe_key(recipe.id)),
+        _to_item(card_for(recipe), card_key(recipe.id)),
+    )
+
+
+def source_guard_item(holder: Recipe | QueuedIngest) -> Item:
+    """The Source guard that claims `holder`'s Source for it."""
+    if isinstance(holder, Recipe):
+        guard = SourceGuard(schema_version=holder.schema_version, recipe_id=holder.id)
+    else:
+        guard = SourceGuard(schema_version=holder.schema_version, queued_ingest_id=holder.id)
+    return _to_item(guard, source_key(holder.dedupe_key))
+
+
+def is_wording_key(key: str) -> bool:
+    """Whether the Wording Cache still uses the entry stored at `key`. One stored before wordings
+    shed their symbols ("▢ sea salt") can't stand in for the wording it now normalizes to.
+    """
+    return key == normalize_wording(key)
+
+
+def empty_week(monday: str) -> WeekPlan:
+    return WeekPlan(
+        schema_version=SCHEMA_VERSION, week_start=monday, days=[[] for _ in range(7)], version=0
+    )
+
+
+def week_item(plan: WeekPlan) -> Item:
+    """The whole week's item. Its ticks are a set, and DynamoDB has no empty one."""
+    item = _to_item(plan, week_key(plan.week_start))
+    del item["grocery_ticks"]
+    if plan.grocery_ticks:
+        item["grocery_ticks"] = {"SS": plan.grocery_ticks}
+    return item
+
+
+def stored_number(item: Item | None, name: str) -> int:
+    """The whole number `item` has at `name`, or 0 without the item or the attribute."""
+    return 0 if item is None or name not in item else int(item[name]["N"])
+
+
+def restored_recipe(recipe: Recipe, stored: Item | None, version: int) -> Recipe:
+    """A Backup Snapshot's recipe as it goes back over the `stored` one, at `version`. Our
+    Version's last ids end at the higher of the two, so an id given since is never given again.
+    """
+    last_ids = {
+        name: max(last, stored_number(stored, name))
+        for name, last in (
+            ("our_version_last_line", recipe.our_version_last_line),
+            ("our_version_last_step", recipe.our_version_last_step),
+        )
+    }
+    return recipe.model_copy(update={"version": version, **last_ids})
 
 
 def create_table(client: DynamoDBClient, name: str) -> None:
@@ -339,9 +430,7 @@ class Store:
     def add_recipe(self, recipe: Recipe) -> Recipe:
         """Add a new recipe at version 1, with its card and its Source guard."""
         added = recipe.model_copy(update={"version": 1})
-        guard = self._guard_source(
-            SourceGuard(schema_version=added.schema_version, recipe_id=added.id), added.dedupe_key
-        )
+        guard = self._guard_source(added)
         try:
             self._transact(
                 [
@@ -552,13 +641,10 @@ class Store:
         return None if item is None else _from_item(Wording, item)
 
     def wordings(self, page_size: int | None = None) -> list[Wording]:
-        """The Wording Cache, in wording order. `page_size` lets tests force several pages. A key
-        stored before wordings shed their symbols ("▢ sea salt") is left out, so it can't stand in
-        for the wording it now normalizes to.
+        """The Wording Cache, in wording order, without the entries it no longer uses. `page_size`
+        lets tests force several pages.
         """
-        return self._partition(
-            Wording, "WORDING", page_size, keep=lambda sk: sk == normalize_wording(sk)
-        )
+        return self._partition(Wording, "WORDING", page_size, keep=is_wording_key)
 
     # Source guards and Queued Ingests
 
@@ -571,10 +657,7 @@ class Store:
         """Add a Queued Ingest with the Source guard that reserves its Source. It isn't shared
         collection data, so `META#collection` stays as it is.
         """
-        guard = self._guard_source(
-            SourceGuard(schema_version=queued.schema_version, queued_ingest_id=queued.id),
-            queued.dedupe_key,
-        )
+        guard = self._guard_source(queued)
         try:
             self._transact([guard, self._create(queued, queued_ingest_key(queued.id))])
         except _Cancelled as cancelled:
@@ -813,11 +896,7 @@ class Store:
     def week_plan(self, monday: str) -> WeekPlan:
         """The week's plan, or an empty one at version 0 if nothing has been placed in it."""
         item = self._get(week_key(monday), consistent=True)
-        if item is not None:
-            return _from_item(WeekPlan, item)
-        return WeekPlan(
-            schema_version=SCHEMA_VERSION, week_start=monday, days=[[] for _ in range(7)], version=0
-        )
+        return empty_week(monday) if item is None else _from_item(WeekPlan, item)
 
     def week_versions(self, mondays: Sequence[str]) -> dict[str, WeekVersions]:
         """Each week's plan and grocery versions, 0 for a week with no item, in one read of them
@@ -1003,6 +1082,141 @@ class Store:
             return None if item is None else _from_item(WeekPlan, item)
         return _from_item(WeekPlan, response["Attributes"])
 
+    # Restores
+
+    def restore_recipe(self, item: Item) -> Recipe:
+        """Put back a recipe's item from a Backup Snapshot, whether or not the recipe still
+        exists, with its card and its Source guard. It and `META#collection` take one version,
+        above theirs and the snapshot's, so above any the recipe was ever served at.
+
+        Raises SourceHeld, VersionConflict if anything read here changed, and as `_restore`,
+        writing nothing.
+        """
+        recipe = _from_item(Recipe, item)
+        key = recipe_key(recipe.id)
+        collection = self.collection_version()
+        stored = self._get(key, consistent=True)
+        current = stored_number(stored, "version")
+        restored = restored_recipe(recipe, stored, max(collection, current, recipe.version) + 1)
+        put = (
+            self._create(restored, key) if stored is None else self._replace(restored, key, current)
+        )
+        guard: TransactWriteItemTypeDef = {
+            "Put": {
+                "TableName": self.table,
+                "Item": source_guard_item(recipe),
+                "ConditionExpression": "attribute_not_exists(PK) OR recipe_id = :id",
+                "ExpressionAttributeValues": {":id": {"S": recipe.id}},
+            }
+        }
+        counter: TransactWriteItemTypeDef = {
+            "Update": {
+                "TableName": self.table,
+                "Key": COLLECTION_KEY,
+                "UpdateExpression": "SET collection_version = :next",
+                "ConditionExpression": "collection_version = :current",
+                "ExpressionAttributeValues": {
+                    ":next": {"N": str(restored.version)},
+                    ":current": {"N": str(collection)},
+                },
+            }
+        }
+        try:
+            self._restore([put, self._put_card(restored), guard, counter])
+        except _Cancelled as cancelled:
+            holder = self.source_guard(recipe.dedupe_key) if cancelled.failed(guard) else None
+            if holder is not None and holder.recipe_id != recipe.id:
+                held_by = (
+                    f"Queued Ingest {holder.queued_ingest_id}"
+                    if holder.recipe_id is None
+                    else f"recipe {holder.recipe_id}"
+                )
+                msg = f"The Source of recipe {recipe.id} is held by {held_by}"
+                raise SourceHeld(msg) from None
+            if any(cancelled.failed(write) for write in (put, guard, counter)):
+                raise VersionConflict(recipe.id) from None
+            raise
+        return restored
+
+    def restore_week_plan(self, item: Item) -> WeekPlan:
+        """Put back a Week Plan's item from a Backup Snapshot, its ticks and Extras too, with both
+        its versions above the stored week's and the snapshot's.
+
+        Raises VersionConflict if the week changed meanwhile, and as `_restore`, writing nothing.
+        """
+        plan = _from_item(WeekPlan, item)
+        monday = plan.week_start
+        current = self.week_versions([monday])[monday]
+        restored = plan.model_copy(
+            update={
+                "version": max(current.version, plan.version) + 1,
+                "grocery_version": max(current.grocery_version, plan.grocery_version) + 1,
+            }
+        )
+        written = week_item(restored)
+        put: TransactWriteItemTypeDef
+        if current.version == 0:
+            put = {
+                "Put": {
+                    "TableName": self.table,
+                    "Item": written,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            }
+        else:
+            put = {
+                "Put": {
+                    "TableName": self.table,
+                    "Item": written,
+                    "ConditionExpression": "#version = :version AND "
+                    "(attribute_not_exists(#grocery) OR #grocery = :grocery)",
+                    "ExpressionAttributeNames": {
+                        "#version": "version",
+                        "#grocery": "grocery_version",
+                    },
+                    "ExpressionAttributeValues": {
+                        ":version": {"N": str(current.version)},
+                        ":grocery": {"N": str(current.grocery_version)},
+                    },
+                }
+            }
+        try:
+            self._restore([put])
+        except _Cancelled as cancelled:
+            if cancelled.failed(put):
+                raise VersionConflict(monday) from None
+            raise
+        return restored
+
+    def _restore(self, writes: list[TransactWriteItemTypeDef]) -> None:
+        """Write `writes` in one transaction, unless the table is Updating (TableUpdating) or isn't
+        at this code's schema version (SchemaMismatch).
+        """
+        not_updating: TransactWriteItemTypeDef = {
+            "ConditionCheck": {
+                "TableName": self.table,
+                "Key": UPDATING_KEY,
+                "ConditionExpression": "attribute_not_exists(PK)",
+            }
+        }
+        same_schema: TransactWriteItemTypeDef = {
+            "ConditionCheck": {
+                "TableName": self.table,
+                "Key": SCHEMA_KEY,
+                "ConditionExpression": "schema_version = :version",
+                "ExpressionAttributeValues": {":version": {"N": str(SCHEMA_VERSION)}},
+            }
+        }
+        try:
+            self._transact([*writes, not_updating, same_schema])
+        except _Cancelled as cancelled:
+            if cancelled.failed(not_updating):
+                raise TableUpdating from None
+            if cancelled.failed(same_schema):
+                msg = f"The table isn't at this code's schema version, {SCHEMA_VERSION}"
+                raise SchemaMismatch(msg) from None
+            raise
+
     # Building blocks
 
     def _save_versioned[M: Recipe | CanonicalIngredient | KitchenSettings | FavoriteSites](
@@ -1104,9 +1318,15 @@ class Store:
             }
         }
 
-    def _guard_source(self, guard: SourceGuard, dedupe_key: str) -> TransactWriteItemTypeDef:
+    def _guard_source(self, holder: Recipe | QueuedIngest) -> TransactWriteItemTypeDef:
         """Claim the Source, so a second recipe or Queued Ingest from it is refused."""
-        return self._create(guard, source_key(dedupe_key))
+        return {
+            "Put": {
+                "TableName": self.table,
+                "Item": source_guard_item(holder),
+                "ConditionExpression": "attribute_not_exists(PK)",
+            }
+        }
 
     def _learn_wording(self, wording: Wording) -> TransactWriteItemTypeDef:
         """Point the wording at its Canonical Ingredient, unless an editor confirmed it."""

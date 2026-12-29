@@ -88,6 +88,8 @@ module "deploy_role" {
   subject_prefix    = var.github_subject_prefix
   oidc_provider_arn = aws_iam_openid_connect_provider.github.arn
   state_bucket      = module.state.name
+  # Staging is refreshed from prod's backups, never the other way round.
+  restores_from = each.key == "staging" ? "prod" : null
 }
 
 module "access" {

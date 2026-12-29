@@ -16,7 +16,8 @@ recipes/
 ├── .pre-commit-config.yaml← the pre-commit hook: gitleaks only
 ├── .out-of-scope/         ← ideas decided against, with the reason (for triage)
 ├── .claude/skills/        ← the repo's Claude Code skills (enrich-pending)
-├── .github/workflows/     ← ci.yml, deploy.yml, docs.yml, kill-switch-reset.yml
+├── .github/workflows/     ← backup-drill.yml, ci.yml, deploy.yml, docs.yml,
+│                            kill-switch-reset.yml, restore.yml
 ├── backend/               ← the API, ingest and the CLIs: one uv project, one `recipes` package
 │   ├── AGENTS.md
 │   ├── pyproject.toml     ← dependencies and the ruff and pyright settings
@@ -41,7 +42,7 @@ recipes/
 │   ├── bootstrap/         ← the account's one-time setup
 │   ├── modules/           ← shared modules (README.md lists them)
 │   ├── stacks/prod/       ← thin caller of modules/stack
-│   ├── stacks/staging/    ← the same, plus the dev user
+│   ├── stacks/staging/    ← the same, plus the dev user and prod's backup bucket's name
 │   └── tests/             ← terraform test on mock providers
 ├── docker/
 │   ├── Dockerfile         ← the toolchain image, then the watched browser's image
@@ -61,7 +62,7 @@ Files that are gitignored but matter:
 | --- | --- |
 | `.aws-setup.env` | The setup wizard's notes: `AWS_ACCOUNT_ID`, `STAGING_URL`. Never secrets |
 | `.screenshots/` | `make screenshots` and `make browser-run` output |
-| `.deploy/<stack>.env` | `url=https://<distribution domain>`, written by `make deploy` |
+| `.deploy/<stack>.env` | `url=https://<distribution domain>`, written by `make deploy` and `make restore-staging` |
 | `backend/dist/lambda.zip`, `frontend/dist/` | The release `make build` makes |
 | `backend/packet.json`, `answer.json`, `ask.json`, `substitutes.json` | The enrich and fallback CLIs' packets and answers. They hold recipe text: keep to these names |
 | `backend/backups/` | `make backup ARGS='pull … --to backups'` output: the whole Collection |
@@ -78,6 +79,8 @@ Files that are gitignored but matter:
 | [`smoke.sh`](../../scripts/smoke.sh) | `make smoke` | Checks a deployed stack's responses through CloudFront |
 | [`kill-switch.sh`](../../scripts/kill-switch.sh) | `make kill-switch-test`, `make kill-switch-reset` | Trips and resets a stack's kill switch |
 | [`backup-snapshot.sh`](../../scripts/backup-snapshot.sh) | `make backup-snapshot` | Starts the pre-release Backup Snapshot and waits for it in the bucket |
+| [`restore.sh`](../../scripts/restore.sh) | `make restore`, `make restore-staging` | Lists a stack's Backup Snapshots, or runs `python -m recipes.restore` on one |
+| [`restore.test.sh`](../../scripts/restore.test.sh) | `make check` (`sh-test`) | Tests what `restore.sh` refuses, and that its inputs are never expanded |
 | [`screenshots.sh`](../../scripts/screenshots.sh) | `make screenshots` | Before (`BASE`) and after screenshots of `frontend/screenshots/pages.spec.ts` |
 | [`browser.sh`](../../scripts/browser.sh) | `make browser`, `browser-run`, `browser-stop` | The watched browser |
 | [`browser.test.sh`](../../scripts/browser.test.sh) | `make check` (`sh-test`) | Tests `browser.sh`'s URL checks |
@@ -108,6 +111,7 @@ Every module is in [`backend/src/recipes/`](../../backend/src/recipes/). Who use
 | [`backup.py`](../../backend/src/recipes/backup.py) | Lambda, API, CLI | The Backup Snapshot handler, the presigned links for `backup pull`, and the `backup pull` CLI |
 | [`kill_switch.py`](../../backend/src/recipes/kill_switch.py) | Lambda | Sets the API's reserved concurrency to 0 when the spend alarm fires |
 | [`migrate.py`](../../backend/src/recipes/migrate.py) | CLI (deploy) | Schema migrations: the `UPGRADES` chain, the Updating window, `run` and `end` |
+| [`restore.py`](../../backend/src/recipes/restore.py) | CLI (GitHub Actions) | Restores one recipe or one Week Plan from a Backup Snapshot, or a whole prod one into staging |
 | [`openapi.py`](../../backend/src/recipes/openapi.py) | Dev | Prints the OpenAPI schema for `make api-client` |
 | [`client.py`](../../backend/src/recipes/client.py) | CLI | How the CLIs reach a stack's API with the Service Token, which never leaves the API's origin |
 | [`enrich.py`](../../backend/src/recipes/enrich.py) | CLI | The enrich CLI: `substitutes`, `packet`, `apply`, `stale` |
