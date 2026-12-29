@@ -1,7 +1,8 @@
 # The release path (stacks ADR): one build, deployed to staging and tested there, then the same build
-# to prod once the human approves the prod environment. Each environment holds DEPLOY_ROLE_ARN,
-# TF_STATE_BUCKET and AWS_REGION as variables (scripts/aws-setup.sh sets them). No AWS secrets live in
-# GitHub: each deploy job assumes its stack's role through OIDC.
+# to prod once the human approves the prod environment. Each environment holds
+# TF_STATE_BUCKET and AWS_REGION as variables, and DEPLOY_ROLE_ARN as a secret so that the public logs
+# hide the account ID in it (scripts/aws-setup.sh sets them). No AWS key lives in GitHub: each deploy
+# job assumes its stack's role through OIDC.
 name: Deploy
 
 on:
@@ -51,7 +52,7 @@ jobs:
           name: release
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       # Schema migrations: `make migrate` upgrades the table to this build's schema version and leaves
@@ -117,7 +118,7 @@ jobs:
           name: release
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       # A snapshot of prod as it is before the release; a failed one stops the release.

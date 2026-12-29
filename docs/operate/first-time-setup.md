@@ -46,7 +46,7 @@ first checks what is already done, so a stage that is complete only says so.
 flowchart TB
     s1[1 Before you start] --> s2[2 Admin credentials] --> s3[3 Bootstrap step 1] --> s4[4 Bootstrap step 2]
     s4 --> s5[5 Lambda quota] --> s6[6 Billing alerts] --> s7[7 Alarm emails]
-    s7 --> s8[8 GitHub environments] --> s9[9 Environment variables] --> s10[10 First deploy]
+    s7 --> s8[8 GitHub environments] --> s9[9 Environment values] --> s10[10 First deploy]
     s10 --> s11[11 Free plan] --> s12[12-13 Stack secrets] --> s14[14-15 Groq keys]
     s14 --> s16[16 Test account] --> s17[17 Dev profile] --> s18[18 Check URLs] --> s19[19 Put credentials away]
 ```
@@ -172,13 +172,14 @@ topic, and, once the stack is deployed, that the kill switch allows that topic t
 If an environment already has its rules, the wizard asks before it overwrites them, so a wait timer
 or reviewer you set by hand stays. Check both on the page the wizard opens.
 
-### 9. GitHub environment variables
+### 9. GitHub environment values
 
-The wizard sets three variables on each environment. They are identifiers, not secrets.
+The wizard sets two variables and one secret on each environment. None of them gives access to
+anything. The role ARN is a secret only so that the public logs hide the account ID in it.
 
-| Variable | Value |
+| Name | Value |
 | --- | --- |
-| `DEPLOY_ROLE_ARN` | `arn:aws:iam::<account id>:role/plateful-deploy-<stack>` |
+| `DEPLOY_ROLE_ARN` (secret) | `arn:aws:iam::<account id>:role/plateful-deploy-<stack>` |
 | `TF_STATE_BUCKET` | `plateful-tfstate-<account id>` |
 | `AWS_REGION` | `us-west-2` |
 

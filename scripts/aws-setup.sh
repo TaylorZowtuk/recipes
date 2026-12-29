@@ -225,6 +225,16 @@ set_env_var() {
   fi
 }
 
+# set_env_secret ENVIRONMENT NAME VALUE sets a GitHub Actions secret on one environment.
+set_env_secret() {
+  if printf '%s' "$3" | gh secret set "$2" --env "$1" -R "$REPO_SLUG" >/dev/null; then
+    printf '  %s✓ set%s %s secret %s\n' "$GREEN" "$RESET" "$1" "$2"
+  else
+    SKIPPED+=("GitHub secret $2 on environment $1")
+    warn "couldn't set $2 on $1"
+  fi
+}
+
 # protect_env ENV [REVIEWER_ID]: ENV deploys from main only, with REVIEWER_ID (a GitHub user ID) as
 # its required reviewer when given. An environment that already has those rules keeps them, so a
 # re-run never resets reviewers or a wait timer set by hand, unless the human asks it to.
@@ -768,10 +778,11 @@ open_url "https://github.com/$REPO_SLUG/settings/environments"
 pause "Check both environments on that page, then press Enter"
 
 # ── 9 ─────────────────────────────────────────────────────────────────────
-stage "GitHub environment variables"
-say "The deploy workflow reads these per environment. They're identifiers, not secrets."
+stage "GitHub environment values"
+say "The workflows that reach AWS read these per environment. They're identifiers, but the role ARN is"
+say "stored as a secret, so the public logs hide the account ID in it."
 for s in "${STACKS[@]}"; do
-  set_env_var "$s" DEPLOY_ROLE_ARN "arn:aws:iam::$ACCOUNT:role/plateful-deploy-$s"
+  set_env_secret "$s" DEPLOY_ROLE_ARN "arn:aws:iam::$ACCOUNT:role/plateful-deploy-$s"
   set_env_var "$s" TF_STATE_BUCKET "$STATE_BUCKET"
   set_env_var "$s" AWS_REGION "$REGION"
 done
