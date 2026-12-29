@@ -80,6 +80,16 @@ module "stack" {
   kill_switch_tripped      = var.kill_switch_tripped
 }
 
+data "aws_caller_identity" "current" {}
+
+# Prod's names, for the restore_bucket output: staging's deploy role can't read prod's state.
+module "restore_source" {
+  source     = "../../modules/stack-access"
+  stack      = "prod"
+  account_id = data.aws_caller_identity.current.account_id
+  region     = "us-west-2"
+}
+
 # Staging only: the user behind `make dev STAGING_PROFILE=...`. Its access key is made by hand.
 module "dev_user" {
   source                   = "../../modules/dev-user"

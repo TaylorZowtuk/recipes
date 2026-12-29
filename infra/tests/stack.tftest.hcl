@@ -580,6 +580,10 @@ run "staging" {
     condition     = module.stack.api_environment["BACKUP_BUCKET"] == "plateful-staging-backup-123456789012"
     error_message = "The API knows staging's backup bucket."
   }
+  assert {
+    condition     = output.restore_bucket == "plateful-prod-backup-123456789012"
+    error_message = "Staging is restored from prod's backup bucket."
+  }
 }
 
 # A deploy while the kill switch is tripped (scripts/deploy.sh) keeps the API at 0, and still
