@@ -50,13 +50,9 @@ jobs:
         run: make smoke URL="$URL"
         env:
           URL: ${{ steps.staging.outputs.url }}
+      # No Playwright report is uploaded: a failed test's report holds the page's text, which here is
+      # the household's recipes, and artifacts are public. The log names the failed test.
       - if: inputs.snapshot != ''
         run: make e2e
         env:
           E2E_BASE_URL: ${{ steps.staging.outputs.url }}
-      - if: ${{ !cancelled() && inputs.snapshot != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: backup-drill-playwright-report
-          path: frontend/playwright-report/
-          if-no-files-found: ignore

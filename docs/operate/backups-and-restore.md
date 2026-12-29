@@ -331,7 +331,7 @@ have, reads the table back, and ends Updating.
 | --- | --- | --- |
 | The restore, before it loaded anything (a wrong key, a bad snapshot) | Its data is unchanged. **It can still be Updating from an earlier drill that failed.** | Fix the cause, and run it again |
 | The restore, while loading | Updating, and half loaded. The log says `plateful-staging is still Updating`. | Run it again. It starts from the beginning. |
-| Smoke or e2e | Restored, not Updating | Download `backup-drill-playwright-report` from the run. Do not approve the release until you know the cause. |
+| Smoke or e2e | Restored, not Updating | Read the failed test in the job's log (no report is uploaded, as it could publish recipes). Do not approve the release until you know the cause. |
 
 !!! warning
     Do not close the window with `make migrate-end` after a failed load, and run the drill again
