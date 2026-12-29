@@ -274,7 +274,7 @@ Putting data back from a Backup Snapshot: one recipe or one Week Plan on the sta
 _Avoid_: Import, rollback, recover
 
 **Backup Drill**:
-A restore of a whole prod Backup Snapshot into staging, followed by the end-to-end tests there, which shows that the backups work. It passes when those tests pass, and leaves the household's data on staging.
+A restore of a whole prod Backup Snapshot into staging, followed by the end-to-end tests and a look by hand there, which shows that the backups work. The restore checks every item, the tests show only that the app serves, and the look shows a real recipe, its photo and a Week Plan. It passes only when the workflow is green and the look is done, and leaves the household's data on staging.
 _Avoid_: Restore test, refresh
 
 **Schema Migration**:

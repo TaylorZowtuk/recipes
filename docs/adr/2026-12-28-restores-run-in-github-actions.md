@@ -1,6 +1,6 @@
 # Restores run in GitHub Actions, and a whole one overwrites staging in place
 
-Supersedes in part the [DynamoDB and backups ADR](2026-09-27-dynamodb-source-of-truth-and-backups.md): where a restore runs, and that a whole one empties staging's table first. Its snapshots, retention, pacing and the drill's pass mark stand.
+Supersedes in part the [DynamoDB and backups ADR](2026-09-27-dynamodb-source-of-truth-and-backups.md): where a restore runs, that a whole one empties staging's table first, and that green end-to-end tests alone pass the drill. Its snapshots, retention and pacing stand.
 
 ## Decision
 
@@ -8,6 +8,7 @@ Supersedes in part the [DynamoDB and backups ADR](2026-09-27-dynamodb-source-of-
 - **The workflows are thin callers of `make restore` and `make restore-staging`,** which work without them.
 - **No command loads a whole snapshot into prod.** That stays a manual procedure.
 - **A whole restore writes over staging's table in place,** inside the Updating window, then deletes what the snapshot lacks. A failed one leaves staging Updating, and a rerun starts it again.
+- **The drill passes only when its workflow is green and a person has looked at staging:** one recipe with its photo, and one Week Plan.
 - **A restored recipe's version is a new `collection_version`,** above the table's and the snapshot's, not its own last version plus one.
 
 ## Why
@@ -15,6 +16,8 @@ Supersedes in part the [DynamoDB and backups ADR](2026-09-27-dynamodb-source-of-
 Only a GitHub Actions job can assume a deploy role, and nothing local may hold prod credentials. A command alone could therefore never put a recipe back on prod without breaking that rule.
 
 Reads stay open while Updating, and CloudFront keeps every versioned read for a year. Emptying the table first would lose the versions staging has already served, and leave nothing to read for the whole load.
+
+The deployed end-to-end tests open no recipe or photo, and also pass on an empty staging that is still Updating. They show that the app serves, not that the data came back. The restore command checks every item and reads the table back, and only a look by hand shows the data in the app.
 
 A deleted recipe leaves no record of the last version it was served at. The collection's counter moves with every recipe write and is never below any recipe's version, so the next one is always unused.
 

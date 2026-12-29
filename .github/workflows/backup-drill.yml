@@ -1,5 +1,6 @@
 # The backup drill (docs/operate/backups-and-restore.md): loads one of prod's Backup Snapshots into
-# staging with `make restore-staging`, then runs smoke and the deployed e2e tests against it. Run
+# staging with `make restore-staging`, then runs smoke and the deployed e2e tests against it. Those
+# show only that the app serves, so the drill passes once someone has also looked at staging. Run
 # without a snapshot, it lists them and stops. It only reads prod's backup bucket, with staging's
 # deploy role, and shares staging's deploy concurrency group, so no deploy can end the restore's
 # Updating window. The logs are public: they show counts, versions and snapshot keys, never an

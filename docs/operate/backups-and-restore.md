@@ -234,12 +234,24 @@ own snapshots, with its deploy role.
 
 - **For a recipe, get its id.** Open the recipe. The id is the part of the address after `/recipes/`:
   `https://<domain>/recipes/<id>/<title>`. A deleted recipe has no screen: take the id from an old
-  link to it, or from the snapshot that `backup pull` saved on your machine:
+  link to it, or from a snapshot taken before it was deleted.
+    - `backup pull` saves only the newest snapshot. If the one on your machine is old enough, list its
+      ids and titles:
 
-    ```sh
-    gzip -dc backend/backups/snapshots/<kind>/<time>.jsonl.gz | tail -n +2 |
-      jq -r 'select(.PK.S == "CARD") | "\(.SK.S) \(.title.S)"'
-    ```
+        ```sh
+        gzip -dc backend/backups/snapshots/<kind>/<time>.jsonl.gz | tail -n +2 |
+          jq -r 'select(.PK.S == "CARD") | "\(.SK.S) \(.title.S)"'
+        ```
+
+    - For any other snapshot, do the same in AWS CloudShell, in `us-west-2`, with the key you will
+      restore from. Then delete the copy, which holds the household's whole Collection:
+
+        ```sh
+        aws s3 cp s3://plateful-<stack>-backup-<account>/<snapshot key> snapshot.jsonl.gz
+        gzip -dc snapshot.jsonl.gz | tail -n +2 |
+          jq -r 'select(.PK.S == "CARD") | "\(.SK.S) \(.title.S)"'
+        rm snapshot.jsonl.gz
+        ```
 
 - **For a Week Plan, get its Monday**, as `YYYY-MM-DD`.
 - **If you may want today's version back**, take a snapshot first (rule 5 below). Last night's
@@ -265,11 +277,13 @@ everything in one transaction, or nothing:
 
 | It refuses when | Do this |
 | --- | --- |
+| There is no snapshot with that key | Copy the key from the list again. Nightly and pre-release snapshots are deleted after 30 days. |
+| The file isn't a Backup Snapshot this code can read: it is damaged, cut short or in another format | Pick another snapshot |
 | The snapshot has no such recipe or Week Plan | Pick another snapshot, or check the id |
 | The snapshot is newer than the deployed schema | Pick an older snapshot |
 | The recipe's Source is held by another recipe or Queued Ingest | The household added the Source again. Delete that one in the app first, or keep it. |
 | The table is at another schema version than `main`'s code | A release that changes the schema has not reached this stack. Finish that release first. |
-| The table is Updating | Wait for the deploy to finish, or fix it |
+| The table is Updating | Wait for the deploy to finish, or fix it. On staging, a backup drill that failed also leaves it so: [run the drill again](#when-it-fails) first. |
 | Something changed during the restore | Run it again |
 
 !!! note
@@ -287,13 +301,22 @@ that [Deploy by hand](deploys-and-environments.md#deploy-by-hand) warns about.
 ### The backup drill
 
 A backup that was never restored is not known to work. The drill loads one of prod's snapshots into
-staging, then checks staging with `make smoke` and the deployed e2e tests. **It passes when the e2e
-tests pass.** The **Backup drill** workflow
-([`backup-drill.yml`](../../.github/workflows/backup-drill.yml)) runs it with staging's deploy role,
-which can read prod's backup bucket but never write to it.
+staging, then checks staging with `make smoke` and the deployed e2e tests. The **Backup drill**
+workflow ([`backup-drill.yml`](../../.github/workflows/backup-drill.yml)) runs all of that with
+staging's deploy role, which can read prod's backup bucket but never write to it. Then you look at
+staging by hand.
+
+**The drill passes only when the workflow is green and you have done the look by hand.** Each part
+proves something different:
+
+| Part | What it proves | What it does not prove |
+| --- | --- | --- |
+| The restore command | Every item in the snapshot is valid, and staging's table read back with exactly the expected items | That the app shows them |
+| Smoke and e2e | The app and its API serve through CloudFront | Anything about the restored data. The deployed e2e tests open no recipe and no photo, and also pass on an empty staging that is still Updating. |
+| Your look by hand | A real recipe, its photo and a Week Plan open in the app | Anything about the recipes you did not open |
 
 **When to run it:** while a release waits for your approval of prod. Staging then runs the new code,
-so the drill also shows that the release works on the household's data.
+so your look also shows the release on the household's data.
 
 !!! warning "Staging then holds the household's data"
     The drill replaces everything on staging. Afterwards anyone with staging's URL sees the
@@ -316,7 +339,7 @@ been deployed since the drill was added, because the snapshot bucket's name come
 2. Run it again with the key you want, usually the newest.
 3. Wait. The restore takes an estimated 30 minutes for 500 recipes. That figure was measured on a
    fake table, not on AWS. A deploy to staging waits until the drill ends.
-4. When the run passes, look at staging yourself:
+4. When the run is green, look at staging yourself. The drill has not passed until you do:
     - Open one recipe. Check that its photo shows.
     - Sign in as an Editor and open one Week Plan.
 5. Approve or reject the release.
@@ -331,6 +354,7 @@ have, reads the table back, and ends Updating.
 | --- | --- | --- |
 | The restore, before it loaded anything (a wrong key, a bad snapshot) | Its data is unchanged. **It can still be Updating from an earlier drill that failed.** | Fix the cause, and run it again |
 | The restore, while loading | Updating, and half loaded. The log says `plateful-staging is still Updating`. | Run it again. It starts from the beginning. |
+| The log simply stops (the runner was lost, or the job was cancelled or timed out) | Unknown. It may still be Updating, and half loaded, with nothing in the log to say so. | Run it again |
 | Smoke or e2e | Restored, not Updating | Read the failed test in the job's log (no report is uploaded, as it could publish recipes). Do not approve the release until you know the cause. |
 
 !!! warning
@@ -340,7 +364,7 @@ have, reads the table back, and ends Updating.
 
 If GitHub Actions cannot run it, `make restore-staging SNAPSHOT=<key>` does the restore alone from your
 machine, with the same credentials as `make restore`. Then run `make smoke` and `make e2e` against
-staging's URL.
+staging's URL, and look at staging by hand.
 
 ### Rules for a manual restore
 
