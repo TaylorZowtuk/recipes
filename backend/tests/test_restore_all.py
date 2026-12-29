@@ -574,6 +574,24 @@ def test_an_interrupted_restore_says_staging_is_still_updating(
     assert staging.updating()
 
 
+def test_an_interrupt_before_the_load_doesnt_say_staging_is_updating(
+    prod: Store,
+    staging: Store,
+    cli: Callable[..., tuple[bool, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def interrupt(*_: object) -> int:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(restore, "copy_new_images", interrupt)
+
+    worked, output = cli(snapshot(prod))
+
+    assert not worked
+    assert output.endswith("Restore failed: Interrupted")
+    assert not staging.updating()
+
+
 def test_a_table_that_doesnt_read_back_as_expected_stays_updating(
     prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws
 ) -> None:

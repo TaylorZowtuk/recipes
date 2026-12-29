@@ -511,7 +511,7 @@ def move_schema(store: Store) -> None:
 
 @pytest.mark.parametrize("which", ["--recipe", "--week"])
 @pytest.mark.parametrize(
-    ("change", "why"), [(open_window, "Updating"), (move_schema, "schema version")]
+    ("change", "why"), [(open_window, "rerun the Backup Drill"), (move_schema, "schema version")]
 )
 def test_a_table_that_is_updating_or_at_another_schema_is_refused(
     store: Store,
@@ -630,6 +630,25 @@ def test_an_unexpected_aws_error_shows_only_its_code(
 
     assert not worked
     assert "ValidationException" in output
+
+
+def test_an_interrupted_restore_shows_no_traceback(
+    store: Store,
+    cli: Callable[..., tuple[bool, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    was = store.add_recipe(SOUP)
+    key = snapshot(store.table)
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt
+
+    on_transact(monkeypatch, interrupt)
+
+    worked, output = cli(key, "--recipe", was.id)
+
+    assert not worked
+    assert output == "Restore failed: Interrupted"
 
 
 def test_exactly_one_item_is_named(cli: Callable[..., tuple[bool, str]]) -> None:

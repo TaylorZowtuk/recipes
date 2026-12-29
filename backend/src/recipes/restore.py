@@ -326,7 +326,10 @@ def _reason(error: BaseException) -> str:
         case Refused() | SourceHeld() | SchemaMismatch():
             return str(error)
         case TableUpdating():
-            return "The table is Updating: rerun once its Schema Migration has ended"
+            return (
+                "The table is Updating: rerun once its Schema Migration has ended or, if a Backup "
+                "Drill failed on staging, rerun the Backup Drill first"
+            )
         case VersionConflict():
             return "Something changed during the restore: rerun it"
         case ValidationError():
@@ -359,7 +362,10 @@ def main(argv: list[str] | None = None) -> None:
     logging.disable()
     try:
         print(_restore_all(args, time.sleep) if args.command == "all" else _restore_item(args))
-    except Exception as error:  # a traceback could quote an item, so none is ever shown
+    # A traceback could quote an item, so none is ever shown.
+    except KeyboardInterrupt:
+        sys.exit("Restore failed: Interrupted")
+    except Exception as error:
         sys.exit(f"Restore failed: {_reason(error)}")
     finally:
         logging.disable(logging.NOTSET)
