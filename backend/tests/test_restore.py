@@ -612,6 +612,39 @@ def test_a_lost_race_writes_nothing_and_says_to_rerun(
     assert dump(store) == after_race
 
 
+def test_a_week_first_planned_during_its_restore_is_kept(
+    store: Store, cli: Callable[..., tuple[bool, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan_week(store)
+    key = snapshot(store.table)
+    store.client.delete_item(TableName=store.table, Key=week_key(MONDAY))
+    on_transact(monkeypatch, lambda: save_plan(store))
+
+    worked, output = cli(key, "--week", MONDAY)
+
+    assert not worked
+    assert "rerun" in output
+    assert store.week_plan(MONDAY).version == 1
+    assert store.week_plan(MONDAY).grocery_ticks == []
+
+
+def test_an_unexpected_error_shows_only_its_kind(
+    store: Store, cli: Callable[..., tuple[bool, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    was = store.add_recipe(SOUP)
+    key = snapshot(store.table)
+
+    def fail() -> None:
+        raise RuntimeError(SOUP.original.title)
+
+    on_transact(monkeypatch, fail)
+
+    assert cli(key, "--recipe", was.id) == (
+        False,
+        "Restore failed: Unexpected RuntimeError",
+    )
+
+
 def test_an_unexpected_aws_error_shows_only_its_code(
     store: Store,
     cli: Callable[..., tuple[bool, str]],

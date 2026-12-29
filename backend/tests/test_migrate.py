@@ -31,13 +31,15 @@ def _v2_to_v3(item: dict[str, Any]) -> dict[str, Any]:
 
 
 CHAIN: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _v1_to_v2, 2: _v2_to_v3}
+PUT_UNITS = 30.0
 WRITES = {"put_item", "update_item", "delete_item", "transact_write_items", "batch_write_item"}
 
 
 class Recorder:
     """The moto client, counting writes, failing the write after `fail_after` of them, and
     calling `before_put` with each item just before it is put, and throttling the first put of an
-    item when `throttle_first_put`."""
+    item when `throttle_first_put`. A put that asks for its capacity is answered as costing
+    `PUT_UNITS`."""
 
     def __init__(
         self,
@@ -76,7 +78,10 @@ class Recorder:
                     "PutItem",
                 )
             self.calls.append(name)
-            return method(**kwargs)
+            answer = method(**kwargs)
+            if name == "put_item" and kwargs.get("ReturnConsumedCapacity") == "TOTAL":
+                return {**answer, "ConsumedCapacity": {"CapacityUnits": PUT_UNITS}}
+            return answer
 
         return call
 
@@ -210,7 +215,20 @@ def test_run_waits_out_writes_in_flight_before_scanning_and_paces(table: str) ->
     run(client, table, sleeps)
 
     assert sleeps[0] == 45, "the drain wait comes first, through the injected sleep"
-    assert len(sleeps) > 1 + 5, "every page and every write is paced"
+    assert len(sleeps) > 1 + 5, "every page is paced"
+    assert sleeps.count(PUT_UNITS / migrate.WRITE_UNITS) == 5, "every write is paced by its cost"
+
+
+def test_the_window_is_open_while_writes_in_flight_are_waited_out(table: str) -> None:
+    client = seed(table)
+    updating: list[bool] = []
+
+    def sleep(_: float) -> None:
+        updating.append("Item" in client.get_item(TableName=table, Key=UPDATING_KEY))
+
+    migrate.run(client, table, to=3, chain=CHAIN, sleep=sleep)
+
+    assert updating[0], "a write the API starts during the wait is already refused"
 
 
 def test_the_default_drain_outlasts_the_apis_timeout() -> None:

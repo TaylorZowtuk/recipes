@@ -104,7 +104,7 @@ def staging(table: str) -> Store:
 class Aws:
     """What the CLI asked DynamoDB, with each write's item or key and whether the table was
     Updating before it. `on_write` is called with each write's number and its item or key before
-    it's made, and each write is answered as costing `units`."""
+    it's made, and each write that asks for its capacity is answered as costing `units`."""
 
     def __init__(self) -> None:
         self.writes: list[tuple[str, Item]] = []
@@ -140,8 +140,10 @@ def aws(monkeypatch: pytest.MonkeyPatch) -> Aws:
                 found = real.get_item(TableName=STAGING, Key=UPDATING_KEY)
                 aws.updating.append("Item" in found)
                 aws.writes.append((name, written))
-                capacity = {"ConsumedCapacity": {"CapacityUnits": aws.units}}
-                return {**method(**kwargs), **capacity}
+                answer = method(**kwargs)
+                if kwargs.get("ReturnConsumedCapacity") == "TOTAL":
+                    return {**answer, "ConsumedCapacity": {"CapacityUnits": aws.units}}
+                return answer
 
             setattr(real, name, call)
 
@@ -567,6 +569,8 @@ def test_the_drain_comes_before_the_first_read_and_every_write_is_paced(
     assert sleeps[0] == migrate.DRAIN_SECONDS
     # 30 units at 4 a second, for all but the window's own put and delete.
     assert sleeps.count(7.5) == len(aws.writes) - 2
+    last_write = max(n for n, seconds in enumerate(sleeps) if seconds == 7.5)
+    assert sleeps[last_write + 1] == restore.SETTLE_SECONDS, "before the table is read back"
 
 
 def test_reads_are_paced(
@@ -717,6 +721,23 @@ def test_a_table_that_doesnt_read_back_as_expected_stays_updating(
     assert staging.updating()
 
 
+def test_a_table_that_reads_back_without_an_item_stays_updating(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws
+) -> None:
+    def meddle(_: int, item: Item) -> None:
+        # The counter moves again once everything else is written.
+        if item["PK"] == COLLECTION_KEY["PK"] and len(aws.counters()) == 1:
+            staging.client.delete_item(TableName=STAGING, Key=recipe_key(SOUP.id))
+
+    aws.on_write = meddle
+
+    worked, output = cli(snapshot(prod))
+
+    assert not worked
+    assert "1 missing and 0 extra" in output
+    assert staging.updating()
+
+
 def test_a_sigterm_stops_the_load_as_an_interrupt_does(
     prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws
 ) -> None:
@@ -792,15 +813,16 @@ def test_a_snapshot_that_cant_be_used_is_refused_before_any_write(
     assert aws.writes == []
 
 
-def test_a_snapshot_of_a_table_never_bootstrapped_is_refused(
-    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws
+@pytest.mark.parametrize("needed", [COLLECTION_KEY, KITCHEN_KEY, FAVORITE_SITES_KEY])
+def test_a_snapshot_without_an_item_the_api_needs_is_refused(
+    prod: Store, staging: Store, cli: Callable[..., tuple[bool, str]], aws: Aws, needed: Item
 ) -> None:
-    prod.client.delete_item(TableName=prod.table, Key=KITCHEN_KEY)
+    prod.client.delete_item(TableName=prod.table, Key=needed)
 
     worked, output = cli(snapshot(prod))
 
     assert not worked
-    assert "SETTINGS#kitchen" in output
+    assert f"has no {needed['PK']['S']}" in output
     assert aws.writes == []
 
 
