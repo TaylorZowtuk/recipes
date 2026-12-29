@@ -63,11 +63,11 @@ Steps 1 to 6 are one job on purpose: no newer run can deploy between this run's 
 
 ### Credentials
 
-Each deploy job uses `aws-actions/configure-aws-credentials` with the environment's variables:
+Each deploy job uses `aws-actions/configure-aws-credentials` with the environment's variables and its one secret:
 
-| Variable | Use |
+| Name | Use |
 | --- | --- |
-| `DEPLOY_ROLE_ARN` | The role the job assumes through GitHub OIDC (`id-token: write`) |
+| `DEPLOY_ROLE_ARN` (secret) | The role the job assumes through GitHub OIDC (`id-token: write`). It is a secret only so that the public logs hide the account ID in it. |
 | `AWS_REGION` | `us-west-2` |
 | `TF_STATE_BUCKET` | Passed to every make target that runs Terraform |
 

@@ -269,8 +269,7 @@ Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
 
 | Variable | Value | Read by |
 | --- | --- | --- |
-| `DEPLOY_ROLE_ARN` | `arn:aws:iam::<account>:role/plateful-deploy-<stack>` | `deploy.yml`, `kill-switch-reset.yml`, `restore.yml`, `backup-drill.yml` |
-| `TF_STATE_BUCKET` | `plateful-tfstate-<account>` | The same |
+| `TF_STATE_BUCKET` | `plateful-tfstate-<account>` | `deploy.yml`, `kill-switch-reset.yml`, `restore.yml`, `backup-drill.yml` |
 | `AWS_REGION` | `us-west-2` | The same |
 
 ### Environments
@@ -283,7 +282,14 @@ Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
 
 ### Secrets
 
-No workflow reads a secret today. There are no AWS keys in GitHub: deploys use OIDC.
+Set by the setup wizard (stage 9) on each environment, `staging` and `prod`:
+
+| Secret | Value | Read by |
+| --- | --- | --- |
+| `DEPLOY_ROLE_ARN` | `arn:aws:iam::<account>:role/plateful-deploy-<stack>` | `deploy.yml`, `kill-switch-reset.yml`, `restore.yml`, `backup-drill.yml` |
+
+It gives no access. It is a secret only so that the public logs hide the account ID in it. There are
+no AWS keys in GitHub: deploys use OIDC.
 
 ### Workflows
 
