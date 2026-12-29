@@ -173,6 +173,27 @@ def test_a_deleted_recipe_comes_back_above_any_version_it_was_served_at(
     assert_restored(store, was, counter + 1)
 
 
+@pytest.mark.parametrize(("in_snapshot", "in_table"), [(3, 8), (8, 3)])
+def test_our_versions_last_ids_end_at_the_higher_of_the_tables_and_the_snapshots(
+    store: Store,
+    cli: Callable[..., tuple[bool, str]],
+    in_snapshot: int,
+    in_table: int,
+) -> None:
+    def last(line: int, step: int) -> dict[str, int]:
+        return {"our_version_last_line": line, "our_version_last_step": step}
+
+    was = store.add_recipe(SOUP.model_copy(update=last(in_snapshot, in_table)))
+    key = snapshot(store.table)
+    store.update_recipe(was.model_copy(update=last(in_table, in_snapshot)))
+
+    assert cli(key, "--recipe", was.id)[0]
+
+    now = store.get_recipe(was.id)
+    assert now is not None
+    assert (now.our_version_last_line, now.our_version_last_step) == (8, 8)
+
+
 def test_a_card_that_disagrees_in_the_snapshot_is_rebuilt_from_the_recipe(
     store: Store, cli: Callable[..., tuple[bool, str]]
 ) -> None:

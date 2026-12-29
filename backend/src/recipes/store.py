@@ -184,6 +184,25 @@ def _from_item[M: BaseModel](model: type[M], item: Item) -> M:
     return model.model_validate(_plain(document))
 
 
+def stored_number(item: Item | None, name: str) -> int:
+    """The whole number `item` has at `name`, or 0 without the item or the attribute."""
+    return 0 if item is None or name not in item else int(item[name]["N"])
+
+
+def restored_recipe(recipe: Recipe, stored: Item | None, version: int) -> Recipe:
+    """A Backup Snapshot's recipe as it goes back over the `stored` one, at `version`. Our
+    Version's last ids end at the higher of the two, so an id given since is never given again.
+    """
+    last_ids = {
+        name: max(last, stored_number(stored, name))
+        for name, last in (
+            ("our_version_last_line", recipe.our_version_last_line),
+            ("our_version_last_step", recipe.our_version_last_step),
+        )
+    }
+    return recipe.model_copy(update={"version": version, **last_ids})
+
+
 def create_table(client: DynamoDBClient, name: str) -> None:
     """Create the table on fake AWS. Terraform creates the real stacks' tables."""
     client.create_table(
@@ -1027,10 +1046,8 @@ class Store:
         key = recipe_key(recipe.id)
         collection = self.collection_version()
         stored = self._get(key, consistent=True)
-        current = 0 if stored is None else int(stored["version"]["N"])
-        restored = recipe.model_copy(
-            update={"version": max(collection, current, recipe.version) + 1}
-        )
+        current = stored_number(stored, "version")
+        restored = restored_recipe(recipe, stored, max(collection, current, recipe.version) + 1)
         put = (
             self._create(restored, key) if stored is None else self._replace(restored, key, current)
         )
