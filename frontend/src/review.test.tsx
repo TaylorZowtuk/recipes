@@ -723,6 +723,27 @@ describe("the item sheet", () => {
     expect(detail("s1")).toMatch(/the butter.*butter.*× 1/);
     expect(markup("difficulty")).toContain('aria-label="Suggested difficulty: Prep 2 of 3');
   });
+
+  it("says which scale a temperature was read in only when the step states none", () => {
+    const r = recipe();
+    const s1 = r.facts.steps.s1;
+    if (!s1?.segments) throw new Error("fixture");
+    const segments = {
+      ...s1.segments,
+      segments: [
+        { t: "temperature" as const, c: 74, written: "165 degrees" },
+        { t: "temperature" as const, c: 180, written: "180 degrees" },
+        { t: "temperature" as const, c: 218, written: "425°F" },
+      ],
+    };
+    const shown = markup(
+      "s1",
+      recipe({ facts: { ...r.facts, steps: { s1: { ...s1, segments } } } }),
+    );
+    expect(shown).toContain("<li>“165 degrees” → 74 °C, read as °F</li>");
+    expect(shown).toContain("<li>“180 degrees” → 180 °C, read as °C</li>");
+    expect(shown).toContain("<li>“425°F” → 218 °C</li>");
+  });
 });
 
 describe("editing a Review Item", () => {
