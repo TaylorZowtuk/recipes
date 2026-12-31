@@ -9,7 +9,8 @@ Code found a temperature in a step only when its scale was written: "350°F", "1
 - A whole number with a degree sign or "degree(s)" and no scale gets two offers in the Work Packet, °F then °C. Each has its own id, the same `written`, and a `read_as` that names its scale.
 - The model keeps the one that fits the rest of the recipe, such as its other temperatures and its units. It keeps neither when the number isn't a temperature, such as an angle.
 - `enrich apply` refuses an answer that keeps both, naming the step. The API accepts a temperature Segment only when it is one of the readings code finds.
-- An unscaled range ("350 to 375 degrees"), a negative and "350-degree" get no offer, and stay plain text.
+- An unscaled temperature joined to a number with no degrees of its own ("350 to 375 degrees") gets no offer, because only half of it would convert. When both numbers have their own ("350° to 375°"), each is offered.
+- A negative and "350-degree" get no offer either, and stay plain text.
 
 ### The scale is worked out, not stored
 

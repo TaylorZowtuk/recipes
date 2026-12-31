@@ -38,18 +38,20 @@ TEMPERATURE = re.compile(
     r"(?:(?:\s*[°º]\s*|\s+(?i:degrees?)\s+)(?P<scale>(?i:[FC]))(?i:ahrenheit|elsius)?|(?P<bare>[FC]))\b",
 )
 # A whole number of degrees with no scale after it: "350°", "165 degrees". Not a decimal, a
-# fraction, or a number a hyphen, en dash or minus sign touches: a negative or a range's high end.
+# fraction or a negative: a hyphen, en dash or minus sign may touch it only in a range, "350°-375°".
 UNSCALED = re.compile(
-    r"(?<![\w.\-\u2013\u2212])(?<!\d[,/])(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
+    r"(?<![\w.])(?<!(?<![\w°º])[-\u2013\u2212])(?<!\d[,/])"
+    r"(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
     r"(?!\s*(?i:[FC](?:ahrenheit|elsius)?)\b)",
 )
-# The two ends of a temperature range, either with or without its degrees and scale: "350 to 375",
-# "350° - 375", "350 or 375", "between 350 and 375". The high end is only looked ahead to, so it
-# can be the low end of the next: "350, 375 or 400".
+# Two numbers that may be a temperature range, and whether each has degrees or a scale of its own:
+# "350 to 375 degrees", "350° - 375", "between 350° and 375°". The high end is only looked ahead
+# to, so it can be the low end of the next: "350, 375 or 400".
+OWN_DEGREES = r"(?:\s*[°º]|\s+degrees?\b)(?:\s*[FC](?:ahrenheit|elsius)?\b)?|(?-i:[FC])\b"
 TEMPERATURE_RANGE = re.compile(
-    r"(?P<between>\bbetween\s+)?(?P<low>\d+)"
-    r"(?:(?:\s*[°º]|\s+degrees?\b)(?:\s*[FC](?:ahrenheit|elsius)?\b)?|[FC]\b)?"
-    r"\s*(?:[-\u2013\u2014\u2212]|to|or|(?(between)and|(?!)))\s*(?=(?P<high>\d+))",
+    rf"(?P<between>\bbetween\s+)?(?P<low>\d+)(?P<low_degrees>{OWN_DEGREES})?"
+    r"\s*(?:[-\u2013\u2014\u2212]|to|or|(?(between)and|(?!)))\s*"
+    rf"(?=(?P<high>\d+)(?P<high_degrees>{OWN_DEGREES})?)",
     re.IGNORECASE,
 )
 
@@ -91,19 +93,20 @@ def read_as(segment: TemperatureSegment) -> Literal["°F", "°C"] | None:
 
 
 def _unscaled(text: str, durations: set[int]) -> list[Found]:
-    """Both readings, °F then °C, of each unscaled temperature that isn't an end of a range. A
-    number that starts a duration is no range's high end: "350° - 20 minutes".
+    """Both readings, °F then °C, of each unscaled temperature, but for one whose range's other end
+    is a bare number, since only half of the range would convert. A number that starts a duration
+    is no range's high end: "350° - 20 minutes".
     """
-    ends = {
-        end
-        for match in TEMPERATURE_RANGE.finditer(text)
-        if match.start("high") not in durations
-        for end in (match.start("low"), match.start("high"))
-    }
+    half: set[int] = set()
+    for match in TEMPERATURE_RANGE.finditer(text):
+        if not match["low_degrees"]:
+            half.add(match.start("high"))
+        if not match["high_degrees"] and match.start("high") not in durations:
+            half.add(match.start("low"))
     return [
         (match.start(), TemperatureSegment(c=c, written=match[0]))
         for match in UNSCALED.finditer(text)
-        if match.start() not in ends
+        if match.start() not in half
         for c in (_celsius(int(match["degrees"])), int(match["degrees"]))
     ]
 

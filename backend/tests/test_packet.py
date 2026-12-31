@@ -751,6 +751,47 @@ def temperatures(text: str) -> list[tuple[str, int]]:
             "Bake at 350 degrees (180\u00b0C).",
             [*both("350 degrees", 177, 350), ("180\u00b0C", 180)],
         ),
+        # Both numbers have their own degrees, so both convert.
+        (
+            "Reduce the oven from 425 degrees to 350 degrees.",
+            [*both("425 degrees", 218, 425), *both("350 degrees", 177, 350)],
+        ),
+        (
+            "Bake at 350\u00b0 to 375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350\u00b0 - 375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350\u00b0-375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350 degrees\u2013375 degrees.",
+            [*both("350 degrees", 177, 350), *both("375 degrees", 191, 375)],
+        ),
+        (
+            "Bake between 350 degrees and 375 degrees.",
+            [*both("350 degrees", 177, 350), *both("375 degrees", 191, 375)],
+        ),
+        (
+            "Bake at 350 degrees or 325 degrees convection.",
+            [*both("350 degrees", 177, 350), *both("325 degrees", 163, 325)],
+        ),
+        (
+            "Cook to 165 degrees or 74\u00b0C.",
+            [*both("165 degrees", 74, 165), ("74\u00b0C", 74)],
+        ),
+        (
+            "Bake at 350 degrees or 180\u00b0C.",
+            [*both("350 degrees", 177, 350), ("180\u00b0C", 180)],
+        ),
+        ("Bake at 350\u00b0 or 180C.", [*both("350\u00b0", 177, 350), ("180C", 180)]),
+        ("Bake at 350\u00b0 to 375\u00b0F.", [*both("350\u00b0", 177, 350), ("375\u00b0F", 191)]),
+        ("Bake at 350\u00b0F to 375\u00b0.", [("350\u00b0F", 177), *both("375\u00b0", 191, 375)]),
+        ("Bake at 350\u00b0F-375\u00b0.", [("350\u00b0F", 177), *both("375\u00b0", 191, 375)]),
         ("Cook to 165 degrees F.", [("165 degrees F", 74)]),
         ("Bake at 350\u00b0F.", [("350\u00b0F", 177)]),
     ],
@@ -768,18 +809,17 @@ def test_a_temperature_without_a_scale_is_read_in_each_scale(
         ("Bake at 350 to 375 degrees.", []),
         ("Bake at 350-375 degrees.", []),
         ("Bake at 350 \u2013 375\u00b0.", []),
-        ("Bake at 350\u00b0 to 375\u00b0.", []),
-        ("Bake at 350 degrees to 375 degrees.", []),
+        ("Bake at 350\u00b0 to 375.", []),
+        ("Bake at 350 degrees - 375.", []),
         ("Bake at 350\u00b0-375.", []),
         ("Bake between 350 and 375 degrees.", []),
-        ("Bake between 350\u00b0 and 375\u00b0.", []),
+        ("Bake between 350\u00b0 and 375.", []),
         ("Bake at 350 or 375 degrees.", []),
         ("Bake at 350, 375 or 400 degrees.", []),
         ("Bake at 325 to 350 to 375 degrees.", []),
-        # The high end is offered as a scaled temperature is anywhere.
-        ("Bake at 350\u00b0 to 375\u00b0F.", [("375\u00b0F", 191)]),
-        ("Bake at 350\u00b0F to 375\u00b0.", [("350\u00b0F", 177)]),
+        ("-18 degrees is cold enough.", []),
         ("Freeze at -18 degrees.", []),
+        ("Chill to -18 degrees.", []),
         ("Freeze at \u221218 degrees.", []),
         ("Cool to 37.5 degrees.", []),
         ("Cool to 37,5\u00b0.", []),
@@ -788,7 +828,7 @@ def test_a_temperature_without_a_scale_is_read_in_each_scale(
         ("Bake in a 350-degree oven.", []),
     ],
 )
-def test_an_unscaled_range_negative_or_fraction_is_not_read(
+def test_a_range_with_one_bare_number_a_negative_or_a_fraction_is_not_read(
     text: str, expected: list[tuple[str, int]]
 ) -> None:
     assert temperatures(text) == expected

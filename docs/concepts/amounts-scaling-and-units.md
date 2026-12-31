@@ -179,8 +179,9 @@ it as °F or °C from the rest of the recipe, and the app names the scale it was
 | 180 degrees | °C | **180 degrees (°C)** | **180°C** | **355°F** |
 
 The scale is not stored. If the stored °C value is the number written, the temperature was read as °C.
-If not, it was read as °F. A range without a scale ("350 to 375 degrees") stays as text and does not
-convert. See [the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
+If not, it was read as °F. In "350 to 375 degrees", the 350 has no degrees of its own, so the whole
+phrase stays as text: only half of it would convert. "350° to 375°" converts at both ends. See
+[the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
 
 ## Ratio Recipes and Batch Size
 
