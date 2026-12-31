@@ -10,6 +10,7 @@ const NOODLES = "Sesame Noodles with Crispy Tofu";
 const NOODLES_PATH = "/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu";
 const OATS_PATH = "/recipes/01K7SEED000000000000000003/overnight-oats";
 const CHICKEN_PATH = "/recipes/01K7SEED000000000000000001/lemon-herb-roast-chicken";
+const BEANS_PATH = "/recipes/01K7SEED000000000000000007/garlic-butter-green-beans";
 
 const adjust = (page: Page) => page.getByRole("button", { name: /^Adjust/ });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Adjust" });
@@ -98,6 +99,27 @@ test("a step's oven temperature follows the unit system", async ({ page }) => {
   await expect(step(page, 1)).toContainText("220°C");
   await choose(page, "US");
   await expect(step(page, 1)).toContainText("425°F");
+});
+
+test("a step's temperature with no scale names the one it was read in, as its review sheet does", async ({
+  page,
+}) => {
+  await page.goto(BEANS_PATH);
+  await page.getByRole("tab", { name: "Steps" }).click();
+  await expect(step(page, 2)).toContainText("in the oven at 200 degrees (°F).");
+  await choose(page, "Metric");
+  await expect(step(page, 2)).toContainText("in the oven at 95°C.");
+  await choose(page, "US");
+  await expect(step(page, 2)).toContainText("in the oven at 200°F.");
+
+  const signedIn = await page.request.post("/api/session", {
+    data: { credential: "fake:editor@example.com" },
+  });
+  expect(signedIn.ok(), "fake sign-in").toBe(true);
+  await page.goto(BEANS_PATH);
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  await page.getByRole("button", { name: /^Unchecked: Melt/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("“200 degrees” → 93 °C, read as °F");
 });
 
 test("Metric shows a line in cups in ml and one in ounces in g", async ({ page }) => {

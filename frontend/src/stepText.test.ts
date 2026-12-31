@@ -164,6 +164,18 @@ describe("stepText", () => {
     ]);
   });
 
+  it("names the scale a temperature written with none was read in", () => {
+    const rest = stepFacts(
+      ["Cook to ", { t: "temperature", c: 74, written: "165 degrees" }, "."],
+      {},
+    );
+    const inUnits = (units: "written" | "metric" | "us") =>
+      stepText(step, facts({}, rest), { scale: 1, units }).join("");
+    expect(inUnits("written")).toBe("Cook to 165 degrees (°F).");
+    expect(inUnits("metric")).toBe("Cook to 75°C.");
+    expect(inUnits("us")).toBe("Cook to 165°F.");
+  });
+
   it("renders amounts and temperatures in the chosen units, with each line's tap", () => {
     const cup = parse({ quantity: { low: 1, high: 1 }, unit: "cup", name: "flour" });
     const flour = { parse: cup, match: null, substitutions: null, conversion: null };

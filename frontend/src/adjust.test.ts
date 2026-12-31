@@ -525,6 +525,21 @@ describe("temperature", () => {
       "425 degrees f",
     );
   });
+
+  it("names the scale one written with none was read in, and converts from that scale", () => {
+    const shown = (c: number, written: string) =>
+      (["written", "metric", "us"] as const).map((units) =>
+        temperature({ t: "temperature", c, written }, units),
+      );
+    expect(shown(74, "165 degrees")).toEqual(["165 degrees (°F)", "75°C", "165°F"]);
+    expect(shown(180, "180 degrees")).toEqual(["180 degrees (°C)", "180°C", "355°F"]);
+    expect(shown(177, "350°")).toEqual(["350° (°F)", "175°C", "350°F"]);
+  });
+
+  it("keeps the number written with no scale exact in the scale it was read in", () => {
+    expect(temperature({ t: "temperature", c: 73, written: "163 degrees" }, "us")).toBe("163°F");
+    expect(temperature({ t: "temperature", c: 63, written: "63 degrees" }, "metric")).toBe("63°C");
+  });
 });
 
 describe("The domain core turns parts into amounts for a Batch Size", () => {

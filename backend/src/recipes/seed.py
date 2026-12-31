@@ -5,8 +5,9 @@ giving the recipes in PHOTOS a generated placeholder photo. The end-to-end tests
 E2E_RECIPE_ID and E2E_RECIPE_TITLE: a Ready recipe with components, whose slug is
 "sesame-noodles-with-crispy-tofu", and on Tomato Lentil Soup, whose only Difficulty is
 enrichment's suggestion. Garlic Butter Green Beans awaits review with a new Canonical Ingredient,
-a conversion, an open Enrichment Issue and a confirmed substitute for its butter. PANTRY holds
-Canonical Ingredients no recipe uses, for Kitchen settings' tests to change freely. Its Favorite
+a conversion, an open Enrichment Issue and a confirmed substitute for its butter, and its second
+step has a temperature with no scale. PANTRY holds Canonical Ingredients no recipe uses, for
+Kitchen settings' tests to change freely. Its Favorite
 Sites are on reserved domains, and the first is on example.com, so it counts the website recipes.
 As enrichment does, every line of a recipe past Pending has a parse fact; Overnight Oats has a
 line in cups and one in ounces, for the Adjust sheet's units, and a Confirmed substitute of
@@ -983,7 +984,8 @@ RECIPES = [
             ),
             steps=_steps(
                 "Blanch the beans in salted boiling water for 3 minutes, then drain.",
-                "Melt the butter, add the garlic and cook 1 minute.",
+                "Melt the butter, add the garlic and cook 1 minute. Keep it warm in the oven at "
+                "200 degrees.",
                 "Toss in the beans and season.",
             ),
             recipe_yield=RecipeYield(text="Serves 4 as a side", servings=4, unit="servings"),
@@ -1050,6 +1052,9 @@ RECIPES = [
                     _ingredient("i3", "the garlic"),
                     " and cook ",
                     _duration(60, 60, "1 minute"),
+                    ". Keep it warm in the oven at ",
+                    # No scale, so it's read as °F.
+                    _temperature(93, "200 degrees"),
                     ".",
                     uses={"i2": 1.0, "i3": 1.0},
                 ),
