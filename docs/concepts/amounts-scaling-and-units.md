@@ -170,6 +170,18 @@ A temperature in a step stores its °C value and its words as written.
 
 Example: 425°F shows as **220°C** in **Metric** (425°F is 218°C, and 218 rounds to 220).
 
+Some steps give a temperature without a scale, such as "165 degrees" or "350°". Enrichment then reads
+it as °F or °C from the rest of the recipe, and the app names the scale it was read in:
+
+| Written | Read as | **As written** | **Metric** | **US** |
+| --- | --- | --- | --- | --- |
+| 165 degrees | °F | **165 degrees (°F)** | **75°C** | **165°F** |
+| 180 degrees | °C | **180 degrees (°C)** | **180°C** | **355°F** |
+
+The scale is not stored. If the stored °C value is the number written, the temperature was read as °C.
+If not, it was read as °F. A range without a scale ("350 to 375 degrees") stays as text and does not
+convert. See [the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
+
 ## Ratio Recipes and Batch Size
 
 A Ratio Recipe's lines are parts of a blend. Its parts are by volume or by weight (its basis).

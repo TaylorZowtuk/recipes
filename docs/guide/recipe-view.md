@@ -142,7 +142,7 @@ ingredient mention carries a Step Portion: the share of the line that the mentio
 | --- | --- |
 | Ingredient mention | The line's amount × the Step Portion × the scale, in bold, then the ingredient's short name. |
 | Duration | A Timer button with the words as written, for example **8-10 minutes**. Durations never scale. |
-| Temperature | As written, or converted to the unit system you chose in Adjust. |
+| Temperature | As written, or converted to the unit system you chose in Adjust. If the step gives no scale, the scale that enrichment chose follows in brackets, for example **165 degrees (°F)**. |
 | Text | As written. |
 
 A step shows its raw text in these cases:

@@ -205,7 +205,7 @@ flowchart LR
 | `MatchFact` | `canonical_id`, `fdc_id` (every match has a food: the closest when none fits), `portion_id` |
 | `ConversionFact` | `fdc_id`, `dataset` (`foundation`, `sr_legacy`), `release`, `density_g_per_ml`, `grams_per_count`, `count_unit`, `refused` (why it does not convert), `per_100g` (`kcal`, `protein_g`, `fat_g`, `carbs_g`, `sodium_mg`) |
 | `SubstitutionsFact` | `items`: up to 5 of `{wording, canonical_id, ratio (over 0, at most 10), note, fdc_id, portion_id, fdc}` (`fdc` holds the numbers). Only Our Version holds an empty list |
-| `SegmentsFact` | `segments`: in order, together exactly the step's text. `{t: "text", v}`, `{t: "ingredient", ref, written, portion}`, `{t: "duration", low_s, high_s, written}`, `{t: "temperature", c, written}` |
+| `SegmentsFact` | `segments`: in order, together exactly the step's text. `{t: "text", v}`, `{t: "ingredient", ref, written, portion}`, `{t: "duration", low_s, high_s, written}`, `{t: "temperature", c, written}`. When `written` has no scale, `c` equal to its number means it was read as °C, otherwise °F |
 | `UsesFact` | `uses`: `[{ref, portion}]`. Across all steps, a line's portions add up to at most 1 |
 | `DifficultyFact` | `prep`, `cook`, `cleanup` |
 

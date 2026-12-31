@@ -153,7 +153,7 @@ recipes:
 | --- | --- |
 | Sesame Noodles with Crispy Tofu (`E2E_RECIPE_ID`) | A Ready recipe with Components |
 | Tomato Lentil Soup | Its only Difficulty is a Suggested Difficulty |
-| Garlic Butter Green Beans | Awaiting Review, with a new Canonical Ingredient, a conversion, an open Enrichment Issue and a Confirmed substitute |
+| Garlic Butter Green Beans | Awaiting Review, with a new Canonical Ingredient, a conversion, an open Enrichment Issue, a Confirmed substitute and a temperature without a scale |
 | Overnight Oats | Lines in cups and ounces (Adjust units) and a Confirmed substitute (Fridge swap) |
 | Lemon Herb Roast Chicken | Has an Our Version, with an edited step waiting for enrich and a note |
 | Smoky Taco Seasoning, Everyday Seasoning Salt | Ratio Recipes from a spreadsheet Source (Batch Size) |

@@ -298,7 +298,8 @@ The API refuses the body (422) unless:
   no portion or one of that food's;
 - every fact and Enrichment Issue is for one of the recipe's lines or steps;
 - every step's Segments are its text exactly and name only its lines, no step uses a line twice, and every
-  duration or temperature Segment is one the code finds in the step's text;
+  duration or temperature Segment is one the code finds in the step's text (for a temperature without a
+  scale, its °F or its °C reading);
 - a step with Segments has uses equal to its Segments' Step Portions summed per line, and each line's
   portions across the steps add up to at most 1 (with any kept steps');
 - every issue arrives open, in no Confirm Batch, without `settles_on_confirm`;

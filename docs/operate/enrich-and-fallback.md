@@ -208,7 +208,7 @@ Review.
 | Part | Holds |
 | --- | --- |
 | `fdc_release`, `store_categories`, `families` | Shared by every recipe |
-| `recipes[]` | Each Pending recipe: its `offer_id`, each line with its parse, the numbers a quantity can be read as, candidate Canonical Ingredients and FDC foods with portions, offered substitutes; each step with the durations and temperatures code found in it (`o1`, `o2`…) and default uses |
+| `recipes[]` | Each Pending recipe: its `offer_id`, each line with its parse, the numbers a quantity can be read as, candidate Canonical Ingredients and FDC foods with portions, offered substitutes; each step with the durations and temperatures code found in it (`o1`, `o2`…) and default uses. A temperature without a scale has two offers, `read_as` °F and °C |
 | `our_versions[]` | Each Ready recipe whose Our Version Status is Pending: its edited and added steps without Segments, the effective lines with their parses, and `context_steps` (read only) |
 | `instructions` | How to answer |
 
@@ -238,6 +238,7 @@ answer. One bad choice rejects that recipe only. Nothing of a rejected recipe is
 | Substitutes were offered, once each, and are not the line's own match | `substitute margarine wasn't offered` |
 | Confirmed facts are left out | `an editor confirmed it: leave it out` |
 | Steps exist, once each; kept offers were made; uses name real lines | `no step s4`, `offer o3 wasn't made`, `no line i12` |
+| At most one reading of a temperature without a scale is kept | `s2: offers o1 and o2 both read 165 degrees: keep at most one` |
 | Every offered step is answered | `s3: answer every step` |
 | Step Portions are more than 0, and a line's portions add up to at most 1 | `i2: its portions add up to 1.5, more than all of it` |
 | At most 5 doubts per line; the write learns no more items than one transaction holds | |
