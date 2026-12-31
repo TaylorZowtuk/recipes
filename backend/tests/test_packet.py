@@ -739,6 +739,9 @@ def temperatures(text: str) -> list[tuple[str, int]]:
         ("Bake at 350 Degrees.", both("350 Degrees", 177, 350)),
         ("Bake in a 350 degree oven.", both("350 degree", 177, 350)),
         ("Bake at 350\u00b0 fan.", both("350\u00b0", 177, 350)),
+        ("Bake at 350\u00b0 (convection).", both("350\u00b0", 177, 350)),
+        ("Cook to 145\u00b0 for medium.", both("145\u00b0", 63, 145)),
+        ("Heat the oven to 350\u00b0 and 12 muffin cups.", both("350\u00b0", 177, 350)),
         ("Heat the oven to 350 degrees.", both("350 degrees", 177, 350)),
         ("Cook 20 minutes to 165 degrees.", both("165 degrees", 74, 165)),
         ("Cook 20 minutes or 165 degrees.", both("165 degrees", 74, 165)),
@@ -821,6 +824,10 @@ def test_a_temperature_without_a_scale_is_read_in_each_scale(
         ("Freeze at -18 degrees.", []),
         ("Chill to -18 degrees.", []),
         ("Freeze at \u221218 degrees.", []),
+        ("Freeze at \u201318 degrees.", []),
+        ("Bake at 350\u2014375 degrees.", []),
+        ("Bake at 350\u2212375 degrees.", []),
+        ("BAKE AT 350 TO 375 DEGREES.", []),
         ("Cool to 37.5 degrees.", []),
         ("Cool to 37,5\u00b0.", []),
         ("Tilt it 1/2 degrees.", []),
@@ -832,6 +839,27 @@ def test_a_range_with_one_bare_number_a_negative_or_a_fraction_is_not_read(
     text: str, expected: list[tuple[str, int]]
 ) -> None:
     assert temperatures(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bake at 180 degrees centigrade.",
+        "Bake at 180\u00b0 Centigrade.",
+        "Bake at 180 degrees celcius.",
+        "Bake at 350 degrees Farenheit.",
+        "Bake at 350 degrees Farhenheit.",
+        "Bake at 350 degrees (F).",
+        "Bake at 350\u00b0 (F).",
+        "Bake at 180\u00b0 (Celsius).",
+        "Bake at 350 degrees-F.",
+        "Bake at 350 to 375 degrees (F).",
+        "Bake at 180 degrees centigrade to 200 degrees centigrade.",
+        "Bake at 350\u00b0 (F) to 375\u00b0 (F).",
+    ],
+)
+def test_a_temperature_whose_scale_code_cant_read_is_left_as_text(text: str) -> None:
+    assert temperatures(text) == []
 
 
 STEPS = (
@@ -898,6 +926,7 @@ def test_the_packet_says_which_scale_each_reading_of_an_unscaled_temperature_is_
         [{"id": "o1", "t": "temperature", "c": 177, "written": "350\u00b0F"}],
     ]
     assert "read_as" in packet.instructions
+    assert "keep at most one, or neither when it isn't a temperature" in packet.instructions
 
 
 def test_the_steps_offers_are_part_of_the_offer_id() -> None:

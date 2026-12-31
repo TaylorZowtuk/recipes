@@ -39,17 +39,19 @@ TEMPERATURE = re.compile(
 )
 # A whole number of degrees with no scale after it: "350°", "165 degrees". Not a decimal, a
 # fraction or a negative: a hyphen, en dash or minus sign may touch it only in a range, "350°-375°".
+# Nor one whose scale is written in a way TEMPERATURE doesn't read, which has only one reading:
+# "350° (F)", "180 degrees centigrade", "350 degrees Farenheit".
 UNSCALED = re.compile(
     r"(?<![\w.])(?<!(?<![\w°º])[-\u2013\u2212])(?<!\d[,/])"
     r"(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
-    r"(?!\s*(?i:[FC](?:ahrenheit|elsius)?)\b)",
+    r"(?![\s(-]*(?i:[FC]\b|fahr|farh?en|cel[sc]ius|centigrade))",
 )
 # Two numbers that may be a temperature range, and whether each has degrees or a scale of its own:
 # "350 to 375 degrees", "350° - 375", "between 350° and 375°". The high end is only looked ahead
 # to, so it can be the low end of the next: "350, 375 or 400".
 OWN_DEGREES = r"(?:\s*[°º]|\s+degrees?\b)(?:\s*[FC](?:ahrenheit|elsius)?\b)?|(?-i:[FC])\b"
 TEMPERATURE_RANGE = re.compile(
-    rf"(?P<between>\bbetween\s+)?(?P<low>\d+)(?P<low_degrees>{OWN_DEGREES})?"
+    rf"(?P<between>\bbetween\s+)?(?<!\d)(?P<low>\d+)(?P<low_degrees>{OWN_DEGREES})?"
     r"\s*(?:[-\u2013\u2014\u2212]|to|or|(?(between)and|(?!)))\s*"
     rf"(?=(?P<high>\d+)(?P<high_degrees>{OWN_DEGREES})?)",
     re.IGNORECASE,
