@@ -10,7 +10,7 @@ Code found a temperature in a step only when its scale was written: "350°F", "1
 - The model keeps the one that fits the rest of the recipe, such as its other temperatures and its units. It keeps neither when the number isn't a temperature, such as an angle.
 - `enrich apply` refuses an answer that keeps both, naming the step. The API accepts a temperature Segment only when it is one of the readings code finds.
 - An unscaled temperature joined to a number with no degrees of its own ("350 to 375 degrees") gets no offer, because only half of it would convert. When both numbers have their own ("350° to 375°"), each is offered.
-- A negative and "350-degree" get no offer either, and stay plain text.
+- A negative and "350-degree" get no offer either, and stay plain text. So does a temperature whose scale is written in a way code can't read, such as "180 degrees centigrade" or "350° (F)".
 
 ### The scale is worked out, not stored
 
@@ -30,7 +30,7 @@ Code found a temperature in a step only when its scale was written: "350°F", "1
 ## Consequences
 
 - An editor can't switch the scale in the Review sheet. One who disagrees rewrites the step in Our Version, with the scale in its words.
-- A bulk import's recipe goes straight to Ready, so its reading is in use before an editor checks it. "(°F)" or "(°C)" beside the words shows a reader what was assumed.
+- A bulk import's recipe goes straight to Ready, so its reading is in use before an editor checks it. "(°F)" or "(°C)" beside the words shows a reader what was assumed, but only under **As written**: Metric and US show only the result.
 - `ENRICHMENT_VERSION` goes up to 9. Recipes already stored aren't re-enriched: `enrich stale` lists them, and their unscaled temperatures stay plain text until they're re-enriched.
 - Ranges written with a scale are left to TaylorZowtuk/recipes#213.
 

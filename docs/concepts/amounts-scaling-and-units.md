@@ -162,6 +162,8 @@ In **Metric**, cups are not possible for a spoon line, so 6 tbsp stays **6 tbsp*
 
 A temperature in a step stores its °C value and its words as written.
 
+For a temperature written with its scale:
+
 | Choice | Rule |
 | --- | --- |
 | **As written** | The words as written. |
