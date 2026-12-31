@@ -40,11 +40,11 @@ TEMPERATURE = re.compile(
 # A whole number of degrees with no scale after it: "350°", "165 degrees". Not a decimal, a
 # fraction or a negative: a hyphen, en dash or minus sign may touch it only in a range, "350°-375°".
 # Nor one whose scale is written in a way TEMPERATURE doesn't read, which has only one reading:
-# "350° (F)", "180 degrees centigrade", "350 degrees Farenheit".
+# "350° (F)", "350 degrees °F", "180 degrees centigrade".
 UNSCALED = re.compile(
     r"(?<![\w.])(?<!(?<![\w°º])[-\u2013\u2212])(?<!\d[,/])"
     r"(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
-    r"(?![\s(-]*(?i:[FC]\b|fahr|farh?en|cel[sc]ius|centigrade))",
+    r"(?![\s(°º-]*(?i:[FC]\b|fahr|farh?en|cel[sc]ius|centigrade))",
 )
 # Two numbers that may be a temperature range, and whether each has degrees or a scale of its own:
 # "350 to 375 degrees", "350° - 375", "between 350° and 375°". The high end is only looked ahead

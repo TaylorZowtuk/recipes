@@ -850,6 +850,7 @@ def test_a_range_with_one_bare_number_a_negative_or_a_fraction_is_not_read(
         "Bake at 350 degrees Farenheit.",
         "Bake at 350 degrees Farhenheit.",
         "Bake at 350 degrees (F).",
+        "Bake at 350 degrees \u00b0F.",
         "Bake at 350\u00b0 (F).",
         "Bake at 180\u00b0 (Celsius).",
         "Bake at 350 degrees-F.",
