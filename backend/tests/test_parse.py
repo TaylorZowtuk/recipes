@@ -80,6 +80,34 @@ def test_the_name_and_preparation_come_from_the_parser() -> None:
 
 
 @pytest.mark.parametrize(
+    ("line", "preparation"),
+    [
+        ("1 small shallot, (minced)", "minced"),
+        ("3 cloves garlic, (minced)", "minced"),
+        ("3 cloves garlic (minced)", "minced"),
+        ("1 onion, (peeled and diced)", "peeled and diced"),
+        ("1 onion, (peeled (and diced))", "peeled (and diced)"),
+        ("1 small shallot, minced", "minced"),
+        ("3 cloves garlic, minced", "minced"),
+    ],
+)
+def test_a_preparation_wholly_in_brackets_is_unbracketed(line: str, preparation: str) -> None:
+    assert parse_line(line).preparation == preparation
+
+
+@pytest.mark.parametrize(
+    ("line", "preparation"),
+    [
+        ("1 onion, (peeled), (diced)", "(peeled), (diced)"),
+        ("2 carrots, peeled (and chopped)", "peeled (and chopped)"),
+        ("2 carrots, (peeled) and chopped", "(peeled) and chopped"),
+    ],
+)
+def test_a_preparation_only_partly_in_brackets_keeps_them(line: str, preparation: str) -> None:
+    assert parse_line(line).preparation == preparation
+
+
+@pytest.mark.parametrize(
     ("line", "comment"),
     [
         ("3 cloves garlic, minced, plus more for serving", "plus more for serving"),

@@ -36,6 +36,10 @@ PART = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 
+# A text that one pair of brackets wraps whole: "(minced)", "(peeled (and diced))". Not
+# "(peeled), (diced)", whose first and last brackets are two pairs.
+BRACKETED = re.compile(r"\((?P<inside>(?:[^()]|\([^()]*\))*)\)")
+
 
 def parse_line(text: str) -> ParseFact:
     """The parser's reading of one line. Its confidence is the lowest of the parser's own
@@ -86,7 +90,7 @@ def parse_line(text: str) -> ParseFact:
         unit=unit,
         unit_kind=unit_kind,
         name=_label(name or line),
-        preparation=_label(parsed.preparation.text) if parsed.preparation else None,
+        preparation=_label(_unbracketed(parsed.preparation.text)) if parsed.preparation else None,
         comment=_label(comment) or None,
         optional=bool(OPTIONAL.search(line)),
     )
@@ -104,6 +108,12 @@ def unmarked(text: str) -> str:
     ):
         rest = rest[1:].lstrip()
     return rest
+
+
+def _unbracketed(text: str) -> str:
+    """The text inside the one pair of brackets around it all, and any other text as it is."""
+    wrapped = BRACKETED.fullmatch(text)
+    return wrapped["inside"] if wrapped else text
 
 
 def _label(text: str) -> str:
