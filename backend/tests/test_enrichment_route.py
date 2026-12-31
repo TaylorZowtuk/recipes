@@ -794,6 +794,27 @@ def test_step_facts_that_dont_fit_the_recipe_are_refused(
     assert fetch(editor_client, recipe.id)["status"] == "pending"
 
 
+@pytest.mark.parametrize(("c", "code"), [(74, 200), (165, 200), (100, 422)])
+def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
+    editor_client: TestClient, api_store: Store, c: int, code: int
+) -> None:
+    steps = [Step(id="s1", text="Cook to 165 degrees.")]
+    recipe = add(api_store, original=PENDING.original.model_copy(update={"steps": steps}))
+    reading = {"t": "temperature", "c": c, "written": "165 degrees"}
+    segments = [{"t": "text", "v": "Cook to "}, reading, {"t": "text", "v": "."}]
+    facts = {**FACTS, "steps": {"s1": {"segments": {**LLM, "segments": segments}}}}
+
+    response = enrich(editor_client, recipe.id, facts)
+
+    assert response.status_code == code, response.text
+    if code == 200:
+        step = fetch(editor_client, recipe.id)["facts"]["steps"]["s1"]
+        assert step["segments"]["segments"][1] == reading
+    else:
+        assert response.json()["detail"] == "Step s1's 165 degrees isn't what code finds there"
+        assert_nothing_written(editor_client, recipe)
+
+
 @pytest.mark.parametrize("fact_id", ["s1.segments", "s4.uses"])
 def test_an_issue_on_a_steps_fact_is_accepted(
     editor_client: TestClient, api_store: Store, fact_id: str

@@ -71,7 +71,7 @@ from recipes.models import (
     normalize_wording,
     written_as,
 )
-from recipes.offers import NUMBER, find_offers, number_value
+from recipes.offers import NUMBER, find_offers, number_value, read_as
 from recipes.parse import parse_line
 from recipes.store import MAX_LEARNED
 
@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     )
 
 # Recorded on each recipe enriched, so recipes enriched by an older version can be found.
-ENRICHMENT_VERSION = 8
+ENRICHMENT_VERSION = 9
 # The most Canonical Ingredients and FDC foods a line is offered.
 MAX_CANDIDATES = 8
 # The most doubts a line's answer may raise, so a steered model can't swell the recipe.
@@ -116,7 +116,10 @@ INSTRUCTIONS = (
     "ratio (how much of it stands in for 1 of the line's unit, above 0 and at most 10) and a "
     "short note. Leave out an offer that isn't really a substitute. "
     "For each step, keep by id each of its offers (a duration or temperature found in its text) "
-    "that the step means as one. Give each place the step names an ingredient line as an "
+    "that the step means as one. A temperature written without a scale has two offers, told apart "
+    "by read_as: choose from the rest of the recipe, such as its other temperatures and its "
+    "units, and keep at most one, or neither when it isn't a temperature, such as an angle. "
+    "Give each place the step names an ingredient line as an "
     "ingredient: the line's ref, the whole phrase in the text that names it, copied exactly, "
     'with its amount, article and portion words ("1 tsp salt", "the tofu", "half the '
     'garlic", "the rest of the onions"), because the app replaces that phrase with the computed '
@@ -299,8 +302,8 @@ def _absent(value: object) -> bool:
     return value is None
 
 
-# What an editor confirmed shows only when it is there, so a packet without it, and its
-# offer_id, stay as they were.
+# What an editor confirmed, and the scale an unscaled temperature is read in, show only when they
+# are there, so a packet without them, and its offer_id, stay as they were.
 KEPT = Field(default=None, exclude_if=_absent)
 
 
@@ -386,6 +389,7 @@ class OfferedTemperature(Strict):
     t: Literal["temperature"] = "temperature"
     c: int
     written: str
+    read_as: Literal["°F", "°C"] | None = KEPT
 
 
 class OfferedUse(Strict):
@@ -1057,11 +1061,21 @@ class _Answering:
         offers = {f"o{n}": found for n, found in enumerate(find_offers(step.text), 1)}
         errors: list[str] = []
         placed: list[tuple[int, Segment]] = []
+        # The offer kept at each place: only the readings of one unscaled temperature share one.
+        kept: dict[int, str] = {}
         for offer_id in dict.fromkeys(answered.keep):
-            if offer_id in offers:
-                placed.append(offers[offer_id])
-            else:
+            if offer_id not in offers:
                 errors.append(f"offer {offer_id} wasn't made")
+                continue
+            start, segment = offers[offer_id]
+            if start in kept:
+                errors.append(
+                    f"offers {kept[start]} and {offer_id} both read {segment.written}: keep at "
+                    "most one"
+                )
+                continue
+            kept[start] = offer_id
+            placed.append((start, segment))
         uses: dict[str, float] = {}
         for ingredient in answered.ingredients:
             if ingredient.ref not in self.line_ids:
@@ -1364,7 +1378,11 @@ def _offer_step(step: Step, uses: list[StepUse]) -> PacketStep:
         if isinstance(segment, DurationSegment):
             offers.append(OfferedDuration(id=f"o{n}", **segment.model_dump(exclude={"t"})))
         else:
-            offers.append(OfferedTemperature(id=f"o{n}", **segment.model_dump(exclude={"t"})))
+            offers.append(
+                OfferedTemperature(
+                    id=f"o{n}", **segment.model_dump(exclude={"t"}), read_as=read_as(segment)
+                )
+            )
     return PacketStep(
         step_id=step.id,
         text=step.text,

@@ -1991,12 +1991,12 @@ def _check_step(step_id: str, text: str, facts: StepFacts, lines: set[str]) -> N
         return
     if "".join(written_as(segment) for segment in segments) != text:
         raise HTTPException(422, f"Step {step_id}'s segments aren't its text")
-    found = {(start, segment.written): segment for start, segment in find_offers(text)}
+    found = find_offers(text)
     summed: dict[str, float] = {}
     at = 0
     for segment in segments:
         if isinstance(segment, DurationSegment | TemperatureSegment) and (
-            found.get((at, segment.written)) != segment
+            (at, segment) not in found
         ):
             raise HTTPException(
                 422, f"Step {step_id}'s {segment.written} isn't what code finds there"

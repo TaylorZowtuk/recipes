@@ -7,6 +7,7 @@ importing the parser.
 import math
 import re
 import unicodedata
+from typing import Literal
 
 from recipes.models import DurationSegment, TemperatureSegment
 
@@ -36,6 +37,21 @@ TEMPERATURE = re.compile(
     r"(?<![\w.])(?P<degrees>\d+)"
     r"(?:(?:\s*[°º]\s*|\s+(?i:degrees?)\s+)(?P<scale>(?i:[FC]))(?i:ahrenheit|elsius)?|(?P<bare>[FC]))\b",
 )
+# A whole number of degrees with no scale after it: "350°", "165 degrees". Not a decimal, a
+# fraction, or a number a hyphen, en dash or minus sign touches: a negative or a range's high end.
+UNSCALED = re.compile(
+    r"(?<![\w.\-\u2013\u2212])(?<!\d[,/])(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
+    r"(?!\s*(?i:[FC](?:ahrenheit|elsius)?)\b)",
+)
+# The two ends of a temperature range, either with or without its degrees and scale: "350 to 375",
+# "350° - 375", "350 or 375", "between 350 and 375". The high end is only looked ahead to, so it
+# can be the low end of the next: "350, 375 or 400".
+TEMPERATURE_RANGE = re.compile(
+    r"(?P<between>\bbetween\s+)?(?P<low>\d+)"
+    r"(?:(?:\s*[°º]|\s+degrees?\b)(?:\s*[FC](?:ahrenheit|elsius)?\b)?|[FC]\b)?"
+    r"\s*(?:[-\u2013\u2014\u2212]|to|or|(?(between)and|(?!)))\s*(?=(?P<high>\d+))",
+    re.IGNORECASE,
+)
 
 
 def number_value(match: re.Match[str]) -> float | None:
@@ -60,9 +76,42 @@ def _step_number(text: str) -> float | None:
 type Found = tuple[int, DurationSegment | TemperatureSegment]
 
 
+def _celsius(fahrenheit: int) -> int:
+    return math.floor((fahrenheit - 32) * 5 / 9 + 0.5)
+
+
+def read_as(segment: TemperatureSegment) -> Literal["°F", "°C"] | None:
+    """The scale an unscaled temperature is read in, °C when its number is its degrees Celsius,
+    or None for one written with its scale.
+    """
+    match = UNSCALED.fullmatch(segment.written)
+    if match is None:
+        return None
+    return "°C" if segment.c == int(match["degrees"]) else "°F"
+
+
+def _unscaled(text: str, durations: set[int]) -> list[Found]:
+    """Both readings, °F then °C, of each unscaled temperature that isn't an end of a range. A
+    number that starts a duration is no range's high end: "350° - 20 minutes".
+    """
+    ends = {
+        end
+        for match in TEMPERATURE_RANGE.finditer(text)
+        if match.start("high") not in durations
+        for end in (match.start("low"), match.start("high"))
+    }
+    return [
+        (match.start(), TemperatureSegment(c=c, written=match[0]))
+        for match in UNSCALED.finditer(text)
+        if match.start() not in ends
+        for c in (_celsius(int(match["degrees"])), int(match["degrees"]))
+    ]
+
+
 def find_offers(text: str) -> list[Found]:
     """The durations and temperatures written in a step's text, in the order they're written:
-    a duration as a range of seconds, a temperature in whole degrees Celsius.
+    a duration as a range of seconds, a temperature in whole degrees Celsius, twice when it's
+    written without a scale: read as °F, then as °C.
     """
     found: list[Found] = []
     for match in DURATION.finditer(text):
@@ -79,16 +128,19 @@ def find_offers(text: str) -> list[Found]:
                 ),
             )
         )
+    found += _unscaled(text, {start for start, _ in found})
     for match in TEMPERATURE.finditer(text):
         degrees = int(match["degrees"])
-        celsius = (degrees - 32) * 5 / 9 if (match["scale"] or match["bare"]) in "Ff" else degrees
-        found.append(
-            (match.start(), TemperatureSegment(c=math.floor(celsius + 0.5), written=match[0]))
-        )
+        celsius = _celsius(degrees) if (match["scale"] or match["bare"]) in "Ff" else degrees
+        found.append((match.start(), TemperatureSegment(c=celsius, written=match[0])))
     found.sort(key=lambda each: each[0])
-    # Neither pattern overlaps itself, but keep the first should one overlap the other.
+    # Keep the first of two finds that overlap, but both readings of one unscaled temperature.
     kept: list[Found] = []
     for start, segment in found:
-        if not kept or start >= kept[-1][0] + len(kept[-1][1].written):
+        if (
+            not kept
+            or start >= kept[-1][0] + len(kept[-1][1].written)
+            or (start, segment.written) == (kept[-1][0], kept[-1][1].written)
+        ):
             kept.append((start, segment))
     return kept
