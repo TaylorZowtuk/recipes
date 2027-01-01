@@ -120,9 +120,9 @@ Select the item. Its sheet opens.
 
 ### The wording note
 
-Confirming a line can also confirm its *wording* (the line's name) in the Wording Cache. The note says
-so before you confirm. **Accept correction** confirms the wording as **Confirm** does, so the note is
-the same for both.
+Confirming a line can also confirm its *wording* (the line's name) in the
+[Wording Cache](../reference/glossary.md). The note says so before you confirm.
+**Accept correction** confirms the wording as **Confirm** does, so the note is the same for both.
 
 | Wording | The note says |
 | --- | --- |
