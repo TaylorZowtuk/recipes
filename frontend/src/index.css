@@ -2305,6 +2305,7 @@ h1:focus {
 }
 
 .review-bar-hint,
+.review-bar-wordings,
 .review-bar .screen-note {
   color: var(--text-secondary);
   font-size: var(--text-small);
@@ -2351,8 +2352,13 @@ h1:focus {
   font-size: var(--text-small);
 }
 
+.review-bar-wordings {
+  flex-basis: 100%;
+}
+
 /* On a row of its own above the sheet's buttons. */
-.review-note {
+.review-note,
+.wording-note {
   flex-basis: 100%;
   margin: 0;
   padding: calc(var(--space) * 2) calc(var(--space) * 3);
@@ -2391,6 +2397,11 @@ h1:focus {
 /* Clear of the review bar while the open tab shows one. */
 body:has(.tab-panel:not([hidden]) .review-bar) .toast-region {
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--dock-height) + 112px);
+}
+
+/* And of its row that counts the wordings, which makes it taller. */
+body:has(.tab-panel:not([hidden]) .review-bar-wordings) .toast-region {
+  margin-bottom: calc(var(--space) * 8);
 }
 
 .toast {

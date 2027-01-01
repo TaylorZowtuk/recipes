@@ -62,15 +62,18 @@ function readSeconds(text: string, stored: number | undefined): number {
   return Math.round((readNumber(text) ?? Number.NaN) * 60);
 }
 
+// What a wording sheds at its ends: whitespace, punctuation, symbols and the invisible characters
+// that style them, such as an emoji's variation selector or keycap.
+const EDGE = String.raw`[\p{White_Space}\p{P}\p{S}\p{Cf}\u{FE0E}\u{FE0F}\u{20E3}]+`;
+const EDGES = new RegExp(`^${EDGE}|${EDGE}$`, "gu");
+
 // The Wording Cache's key for an ingredient's name, as the API's `normalize_wording` makes it:
-// lowercase, its whitespace collapsed and the ASCII punctuation around it stripped.
+// lowercase, its whitespace collapsed and the punctuation and symbols around it ("▢", "•") stripped.
 export function normalizeWording(name: string): string {
   return name
     .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(" ")
-    .replace(/^[\s!-/:-@[-`{-~]+|[\s!-/:-@[-`{-~]+$/g, "");
+    .replace(/\p{White_Space}+/gu, " ")
+    .replace(EDGES, "");
 }
 
 // Keep the line's Canonical Ingredient, choose another, or create one.
@@ -275,7 +278,7 @@ export function lineEdit(line: LineOf, draft: LineDraft): Built<LineEdit> {
   return { edit };
 }
 
-type Wordings = Pick<Collection, "canonical_ingredients" | "wordings">;
+export type Wordings = Pick<Collection, "canonical_ingredients" | "wordings">;
 
 // The wording's confirmed Wording Cache entry, when its Canonical Ingredient still exists.
 export function confirmedWording(collection: Wordings, wording: string) {

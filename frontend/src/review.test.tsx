@@ -259,22 +259,28 @@ describe.each(shared.cases)("the shared Review Items case: $name", (c) => {
 describe("the review bar on a tab holding every item", () => {
   // Shared case 3: three open issues on three items, one of them the only unconfirmed fact's.
   const c = shared.cases[2] as SharedCase;
-  const items = reviewOf(sharedRecipe(c));
+  const shown = sharedRecipe(c);
+  const items = reviewOf(shown);
+  const bar = (tab: "ingredients" | "steps") =>
+    renderToStaticMarkup(
+      <ReviewBar
+        items={items}
+        tab={tab}
+        recipe={shown}
+        collection={collection}
+        onConfirm={() => {}}
+      />,
+    );
 
   it("counts as the card does", () => {
-    const bar = text(
-      renderToStaticMarkup(<ReviewBar items={items} tab="ingredients" onConfirm={() => {}} />),
-    );
     const card = reviewCounts(c);
     expect(card).toBe("3 to check, incl. 3 flagged");
-    expect(bar).toContain(card);
+    expect(text(bar("ingredients"))).toContain(card);
   });
 
   it("counts only the tab's items", () => {
     expect(reviewLeft(items, "steps")).toEqual({ open_issues: 0, unconfirmed: 0, flagged: 0 });
-    expect(renderToStaticMarkup(<ReviewBar items={items} tab="steps" onConfirm={() => {}} />)).toBe(
-      "",
-    );
+    expect(bar("steps")).toBe("");
   });
 });
 
@@ -611,22 +617,26 @@ describe("the recipe view, for an editor", () => {
   });
 
   it("offers Confirm N on this tab, skipping flagged items, and nothing when none are left", () => {
-    const bar = text(
-      renderToStaticMarkup(<ReviewBar items={items} tab="ingredients" onConfirm={open} />),
-    );
+    const bar = (r: Recipe) =>
+      renderToStaticMarkup(
+        <ReviewBar
+          items={reviewOf(r)}
+          tab="ingredients"
+          recipe={r}
+          collection={collection}
+          onConfirm={open}
+        />,
+      );
     // As on the card: the items left to check, and the flagged ones among them.
-    expect(bar).toContain("3 to check, incl. 1 flagged");
-    expect(bar).toContain("Confirm 2 on this tab");
-    const flaggedOnly = reviewOf(
+    expect(text(bar(recipe()))).toContain("3 to check, incl. 1 flagged");
+    expect(text(bar(recipe()))).toContain("Confirm 2 on this tab");
+    const flaggedOnly = bar(
       recipe({
         facts: { ...recipe().facts, ingredients: { i1: recipe().facts.ingredients.i1 } as never },
       }),
     );
-    const markup = renderToStaticMarkup(
-      <ReviewBar items={flaggedOnly} tab="ingredients" onConfirm={open} />,
-    );
-    expect(markup).not.toContain("Confirm");
-    expect(text(markup)).toContain("1 to check, incl. 1 flagged");
+    expect(flaggedOnly).not.toContain("Confirm");
+    expect(text(flaggedOnly)).toContain("1 to check, incl. 1 flagged");
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Collection, Recipe } from "./api/client";
+import type { Collection, IngredientFacts, Recipe } from "./api/client";
 
 // A synthetic recipe Awaiting Review and its Collection, for the review tests.
 
@@ -211,3 +211,82 @@ export const collection = {
   cards: [],
   collection_version: 1,
 } as unknown as Collection;
+
+export const BONE_IN = "01K7TESTCANON0000000000003";
+export const BONELESS = "01K7TESTCANON0000000000004";
+
+// An unconfirmed line's facts: "chicken thighs" matched to bone-in chicken thigh, unless given.
+export const thighs = (fields: Partial<IngredientFacts> = {}): IngredientFacts => ({
+  parse: parse("Chicken thighs,"),
+  match: match(BONE_IN, false),
+  conversion: null,
+  substitutions: null,
+  ...fields,
+});
+
+// The recipe with only these lines' facts, by line id, and with the issues and Our Version given.
+export const withLines = (
+  ingredients: Record<string, IngredientFacts>,
+  fields: Partial<Recipe> = {},
+): Recipe => recipe({ facts: { ingredients, steps: {}, difficulty: null }, issues: [], ...fields });
+
+// The Collection with both chicken thighs, and the wordings given, as [wording, Canonical
+// Ingredient, confirmed].
+export const withWordings = (...wordings: [string, string, boolean][]): Collection => ({
+  ...collection,
+  canonical_ingredients: [
+    ...collection.canonical_ingredients,
+    ...[
+      { id: BONE_IN, name: "bone-in chicken thigh" },
+      { id: BONELESS, name: "boneless chicken thigh" },
+    ].map((named) => ({
+      ...named,
+      family: "chicken",
+      store_category_id: "meat",
+      pantry_staple: false,
+      confirmed: true,
+      confirm_batch: null,
+      schema_version: 1,
+      version: 1,
+    })),
+  ],
+  wordings: wordings.map(([wording, canonical_id, confirmed]) => ({
+    wording,
+    canonical_id,
+    confirmed,
+    schema_version: 1,
+  })),
+});
+
+// An open Enrichment Issue that proposes a correction, or with `after` null only asks for an edit.
+export const issueOn = (
+  fact_id: string,
+  after: string | null = null,
+): Recipe["issues"][number] => ({
+  id: `01K7TESTISSUE${fact_id}`,
+  fact_id,
+  before: after && "thighs",
+  after,
+  reason: "Synthetic.",
+  status: "open",
+  confirm_batch: null,
+  model: "test",
+  settles_on_confirm: false,
+  line_id: null,
+});
+
+// An Our Version that edits line i1, with these facts of its own for it.
+export const oursWith = (i1: IngredientFacts): Partial<Recipe> => ({
+  our_version_status: "awaiting_review",
+  our_version: {
+    ingredients: {
+      edit: { i1: { text: "3 chicken thighs", component: null } },
+      remove: [],
+      add: [],
+    },
+    steps: { edit: {}, remove: [], add: [] },
+    facts: { ingredients: { i1 }, steps: {}, difficulty: null },
+    note: null,
+    edited_at: "2026-11-02T00:00:00Z",
+  },
+});

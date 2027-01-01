@@ -477,7 +477,17 @@ function RecipeTabs({
     <p className="screen-note">{blocked === "offline" ? BLOCKED_REVIEW : PAUSED}</p>
   );
   const bar = (tab: ReviewTab) =>
-    items && <ReviewBar items={items} tab={tab} disabled={off} note={note} onConfirm={confirm} />;
+    items && (
+      <ReviewBar
+        items={items}
+        tab={tab}
+        recipe={recipe}
+        collection={collection}
+        disabled={off}
+        note={note}
+        onConfirm={confirm}
+      />
+    );
 
   return (
     <>

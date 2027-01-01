@@ -304,7 +304,7 @@ test("guide/install-offline-edit-off", async ({ page }) => {
   await expect(banner(page)).toHaveText("Offline — ticks will sync later.");
   const edit = page.getByRole("button", { name: "Edit", exact: true });
   await expect(edit).toBeDisabled();
-  await page.evaluate(() => window.scrollBy(0, 420));
+  await page.evaluate(() => window.scrollBy(0, 450));
   await shot(page, "guide/install-offline-edit-off", [
     { target: page.getByRole("button", { name: /^Adjust/ }), label: 1 },
     { target: page.getByRole("button", { name: /^Cook/ }).first(), label: 2 },

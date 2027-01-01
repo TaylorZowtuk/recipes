@@ -28,6 +28,7 @@ vi.mock("./collection", () => ({
     value: {
       cards: shown.cards,
       canonical_ingredients: [],
+      wordings: [],
       kitchen_settings: { store_categories: [] },
     },
   }),

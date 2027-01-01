@@ -550,9 +550,32 @@ describe("an edit form, as an editor uses it", () => {
     ]);
   });
 
-  it("normalizes a wording as the Wording Cache does", () => {
-    expect(normalizeWording("  Salted   BUTTER, ")).toBe("salted butter");
-    expect(normalizeWording("(butter)")).toBe("butter");
+  // Includes the cases the API's test_models.py checks, so the two normalizations can't drift apart.
+  it.each([
+    ["  Salted   BUTTER, ", "salted butter"],
+    ["(butter)", "butter"],
+    ["Boneless Chicken Thighs", "boneless chicken thighs"],
+    ["  red   onion\t", "red onion"],
+    ['"fresh basil."', "fresh basil"],
+    ["salt, to taste", "salt, to taste"],
+    ["eggs", "eggs"],
+    ["▢ sea salt", "sea salt"],
+    ["☐ sea salt", "sea salt"],
+    ["• sea salt", "sea salt"],
+    ["sea salt ✓", "sea salt"],
+    ["✔\ufe0f sea salt", "sea salt"],
+    ["sea salt ✔\ufe0f", "sea salt"],
+    ["sea salt 1\ufe0f\u20e3", "sea salt 1"],
+    ["\u200bsea salt", "sea salt"],
+    ["cafe\u0301", "cafe\u0301"],
+    ["«sea salt»", "sea salt"],
+    ["salt & pepper", "salt & pepper"],
+    ["salt • pepper", "salt • pepper"],
+    ["▢", ""],
+    [" • ✓ ", ""],
+    ["?!", ""],
+  ])("normalizes the wording %j as the Wording Cache does", (name, wording) => {
+    expect(normalizeWording(name)).toBe(wording);
   });
 
   it("asks for a Canonical Ingredient once the name's wording changes, picking the current one", async () => {

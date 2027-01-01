@@ -72,7 +72,7 @@ Open the recipe. To an Editor, the recipe view is also the review screen.
 | 2 | Unchecked item (empty circle) | A Review Item with a fact that is not Confirmed. Select it to open its sheet. |
 | 3 | Flagged item (flag, tinted row) | A Review Item with an open Enrichment Issue. A **new** label marks a line whose Canonical Ingredient nobody confirmed yet. |
 | 4 | **Substitutions** "hidden until confirmed" | Each line's substitutions, as one Review Item for each line. Only Editors see this section. |
-| 5 | Review bar | What is left on this tab, and **Confirm N on this tab**. When only flagged items are left, it says "Tap a flagged item to settle it." The bar goes when the tab has nothing left. |
+| 5 | Review bar | What is left on this tab, **Confirm N on this tab**, and how many wordings that confirms, if any (see [Confirm](#confirm)). When only flagged items are left, it says "Tap a flagged item to settle it." The bar goes when the tab has nothing left. |
 
 A tick marks a Confirmed item. A line without facts or an open Enrichment Issue is not a Review Item
 and shows its text only. While a line is still to check, it offers no
@@ -105,7 +105,7 @@ example, an issue on a line with no match makes that line a Review Item, so that
 
 Select the item. Its sheet opens.
 
-![The sheet for "2 tbsp butter": Parse, Canonical Ingredient, Weight, Enrichment Issue, the new Canonical Ingredient note and the buttons](../images/guide/review-enrichment-flagged-sheet.png){ width="320" }
+![The sheet for "2 tbsp butter": Parse, Canonical Ingredient, Weight, Enrichment Issue, the new Canonical Ingredient note, the wording note and the buttons](../images/guide/review-enrichment-flagged-sheet.png){ width="320" }
 
 | # | Section | What it shows |
 | --- | --- | --- |
@@ -114,8 +114,29 @@ Select the item. Its sheet opens.
 | 3 | **Weight** | The density in g/ml, or grams per count, or "Stays in the written unit:" and the reason. Then the FDC food's id, dataset and FDC Snapshot release. |
 | 4 | **Enrichment Issue** | "before → after" (or "nothing" for an empty side), and the reason. |
 | 5 | New Canonical Ingredient note | "butter is a new Canonical Ingredient. Confirming adds butter for every recipe that uses it." |
-| 6 | **Edit** | Opens the edit form in the same sheet. |
-| 7 | **Confirm** or **Accept correction** | Confirms the item as one Confirm Batch. The label is **Accept correction** when an open issue proposes a correction. |
+| 6 | Wording note | What confirming the line does to its wording. See [The wording note](#the-wording-note). |
+| 7 | **Edit** | Opens the edit form in the same sheet. |
+| 8 | **Confirm** or **Accept correction** | Confirms the item as one Confirm Batch. The label is **Accept correction** when an open issue proposes a correction. |
+
+To close a sheet, select **Close**, press `++escape++` or select outside it.
+
+### The wording note
+
+Confirming a line can also confirm its *wording* (the line's name) in the
+[Wording Cache](../reference/glossary.md). The note says so before you confirm.
+**Accept correction** confirms the wording as **Confirm** does, so the note is the same for both.
+
+| Wording | The note says |
+| --- | --- |
+| Not Confirmed, and confirming the line confirms it | "Later recipes will always match “chicken thighs” to bone-in chicken thigh, even if you undo. If that isn’t always right, edit the name first." |
+| Not Confirmed, and confirming the line does not confirm it, or nothing is left to confirm | "“chicken thighs” isn’t Confirmed yet." |
+| Confirmed for the line's Canonical Ingredient | "“chicken thighs” is Confirmed as bone-in chicken thigh." |
+| Confirmed for another Canonical Ingredient | "“chicken thighs” is Confirmed as bone-in chicken thigh." If confirming the line confirms its match, the note adds "Confirming keeps boneless chicken thigh on this line only." |
+
+A line with no parse, no name or no match has no wording note. Nor do steps, substitutions and the Suggested
+Difficulty.
+
+### A step's sheet
 
 A step's sheet shows **Segments** and **Uses**:
 
@@ -127,8 +148,6 @@ A step's sheet shows **Segments** and **Uses**:
 | 2 | **Uses** | Each line the step uses and its Step Portion: 1 is all of the line, 0.5 is half. |
 | 3 | **Confirm** | Confirms the segments and the uses together. |
 
-To close a sheet, select **Close**, press `++escape++` or select outside it.
-
 ## Confirm
 
 You can confirm one item or all the unchecked items on a tab.
@@ -139,6 +158,10 @@ You can confirm one item or all the unchecked items on a tab.
 | **Accept correction** (in a flagged item's sheet) | Confirms the item and accepts each correction that an open issue proposes. The issue is resolved. | The correction ("margarine → butter") is right. | The same as **Confirm**. |
 | **Confirm N on this tab** (review bar) | Confirms every *unchecked* item on the tab. It never confirms a flagged item. | You read the whole tab and every unchecked item is right. | The same as **Confirm**, for each item. |
 | **Edit**, then **Save** | Saves your values as Confirmed. | Something is wrong. | Can reach other recipes. See [Edit a line](#edit-a-line). |
+
+When **Confirm N on this tab** confirms wordings too, the review bar says how many, such as "Also
+confirms 6 wordings for later recipes." Lines with the same wording count once. Flagged lines and
+wordings that are already Confirmed do not count.
 
 After a confirm, a toast says "Confirmed." with **Undo** (1):
 
