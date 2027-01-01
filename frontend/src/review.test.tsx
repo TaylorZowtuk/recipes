@@ -724,16 +724,18 @@ describe("the item sheet", () => {
     expect(markup("difficulty")).toContain('aria-label="Suggested difficulty: Prep 2 of 3');
   });
 
-  it("says which scale a temperature was read in only when the step states none", () => {
+  it("shows a temperature in °C, both of a pair, and the scale it was read in when the step states none", () => {
     const r = recipe();
     const s1 = r.facts.steps.s1;
     if (!s1?.segments) throw new Error("fixture");
     const segments = {
       ...s1.segments,
       segments: [
-        { t: "temperature" as const, c: 74, written: "165 degrees" },
-        { t: "temperature" as const, c: 180, written: "180 degrees" },
-        { t: "temperature" as const, c: 218, written: "425°F" },
+        { t: "temperature" as const, c: 74, second_c: null, written: "165 degrees" },
+        { t: "temperature" as const, c: 180, second_c: null, written: "180 degrees" },
+        { t: "temperature" as const, c: 218, second_c: null, written: "425°F" },
+        { t: "temperature" as const, c: 121, second_c: 135, written: "250-275°F" },
+        { t: "temperature" as const, c: 177, second_c: 191, written: "350 to 375 degrees" },
       ],
     };
     const shown = markup(
@@ -743,6 +745,8 @@ describe("the item sheet", () => {
     expect(shown).toContain("<li>“165 degrees” → 74 °C, read as °F</li>");
     expect(shown).toContain("<li>“180 degrees” → 180 °C, read as °C</li>");
     expect(shown).toContain("<li>“425°F” → 218 °C</li>");
+    expect(shown).toContain("<li>“250-275°F” → 121–135 °C</li>");
+    expect(shown).toContain("<li>“350 to 375 degrees” → 177–191 °C, read as °F</li>");
   });
 });
 

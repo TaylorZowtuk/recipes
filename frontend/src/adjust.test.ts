@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AdjustChoices,
   AS_WRITTEN,
+  assumedScale,
   BATCH_UNITS,
   type Batch,
   type BatchUnit,
@@ -508,28 +509,36 @@ describe("weightRefusal", () => {
 });
 
 describe("temperature", () => {
-  const oven = { t: "temperature", c: 218, written: "425°F" } as const;
+  const oven = { t: "temperature", c: 218, second_c: null, written: "425°F" } as const;
 
   it("shows it as written, in °C or in °F, to the nearest 5", () => {
     expect(temperature(oven, "written")).toBe("425°F");
     expect(temperature(oven, "metric")).toBe("220°C");
     expect(temperature(oven, "us")).toBe("425°F");
-    expect(temperature({ t: "temperature", c: 180, written: "180°C" }, "us")).toBe("355°F");
+    expect(temperature({ t: "temperature", c: 180, second_c: null, written: "180°C" }, "us")).toBe(
+      "355°F",
+    );
   });
 
   it("keeps a temperature already in the chosen system as written", () => {
-    expect(temperature({ t: "temperature", c: 63, written: "63°C" }, "metric")).toBe("63°C");
-    expect(temperature({ t: "temperature", c: 114.4, written: "238°F" }, "us")).toBe("238°F");
-    expect(temperature({ t: "temperature", c: 63, written: "63°C" }, "written")).toBe("63°C");
-    expect(temperature({ t: "temperature", c: 218, written: "425 degrees f" }, "us")).toBe(
-      "425 degrees f",
-    );
+    expect(
+      temperature({ t: "temperature", c: 63, second_c: null, written: "63°C" }, "metric"),
+    ).toBe("63°C");
+    expect(
+      temperature({ t: "temperature", c: 114.4, second_c: null, written: "238°F" }, "us"),
+    ).toBe("238°F");
+    expect(
+      temperature({ t: "temperature", c: 63, second_c: null, written: "63°C" }, "written"),
+    ).toBe("63°C");
+    expect(
+      temperature({ t: "temperature", c: 218, second_c: null, written: "425 degrees f" }, "us"),
+    ).toBe("425 degrees f");
   });
 
   it("names the scale one written with none was read in, and converts from that scale", () => {
     const shown = (c: number, written: string) =>
       (["written", "metric", "us"] as const).map((units) =>
-        temperature({ t: "temperature", c, written }, units),
+        temperature({ t: "temperature", c, second_c: null, written }, units),
       );
     expect(shown(74, "165 degrees")).toEqual(["165 degrees (°F)", "75°C", "165°F"]);
     expect(shown(180, "180 degrees")).toEqual(["180 degrees (°C)", "180°C", "355°F"]);
@@ -537,8 +546,88 @@ describe("temperature", () => {
   });
 
   it("keeps the number written with no scale exact in the scale it was read in", () => {
-    expect(temperature({ t: "temperature", c: 73, written: "163 degrees" }, "us")).toBe("163°F");
-    expect(temperature({ t: "temperature", c: 63, written: "63 degrees" }, "metric")).toBe("63°C");
+    expect(
+      temperature({ t: "temperature", c: 73, second_c: null, written: "163 degrees" }, "us"),
+    ).toBe("163°F");
+    expect(
+      temperature({ t: "temperature", c: 63, second_c: null, written: "63 degrees" }, "metric"),
+    ).toBe("63°C");
+  });
+
+  describe("of two numbers that share a scale", () => {
+    const shown = (c: number, second_c: number, written: string) =>
+      (["written", "metric", "us"] as const).map((units) =>
+        temperature({ t: "temperature", c, second_c, written }, units),
+      );
+
+    it.each([
+      [177, 191, "350-375°F", "175-190°C"],
+      [177, 191, "350–375°F", "175–190°C"],
+      [177, 191, "350 to 375 degrees F", "175 to 190°C"],
+      [177, 191, "350 and 375°F", "175 and 190°C"],
+      [177, 191, "350 or 375°F", "175 or 190°C"],
+      [218, 177, "425 to 350°F", "220 to 175°C"],
+      [177, 191, "350°-375°F", "175-190°C"],
+      [177, 191, "350 degrees to 375 degrees F", "175 to 190°C"],
+    ])(
+      "converts both of %d and %d °C, %s, and keeps the words between",
+      (c, second, written, metric) => {
+        expect(shown(c, second, written)).toEqual([written, metric, written]);
+      },
+    );
+
+    it("converts both of a °C pair to °F", () => {
+      expect(shown(180, 190, "180-190°C")).toEqual(["180-190°C", "180-190°C", "355-375°F"]);
+      expect(shown(220, 180, "220° to 180°C")).toEqual([
+        "220° to 180°C",
+        "220° to 180°C",
+        "430 to 355°F",
+      ]);
+    });
+
+    it("shows two that round to the same number once", () => {
+      expect(shown(174, 177, "345-350°F")).toEqual(["345-350°F", "175°C", "345-350°F"]);
+      expect(shown(63, 64, "63-64°C")).toEqual(["63-64°C", "63-64°C", "145°F"]);
+    });
+
+    it("names the scale a pair written with none was read in, and keeps its numbers exact there", () => {
+      expect(shown(177, 191, "350 to 375 degrees")).toEqual([
+        "350 to 375 degrees (°F)",
+        "175 to 190°C",
+        "350 to 375°F",
+      ]);
+      expect(shown(180, 190, "180 to 190 degrees")).toEqual([
+        "180 to 190 degrees (°C)",
+        "180 to 190°C",
+        "355 to 375°F",
+      ]);
+      expect(shown(73, 71, "163° or 159°")).toEqual([
+        "163° or 159° (°F)",
+        "75 or 70°C",
+        "163 or 159°F",
+      ]);
+      expect(shown(63, 66, "63°-66°")).toEqual(["63°-66° (°C)", "63-66°C", "145-150°F"]);
+    });
+  });
+
+  it("shows one stored without a second number as a single temperature", () => {
+    const stored = { t: "temperature", c: 218, written: "425°F" } as Parameters<
+      typeof temperature
+    >[0];
+    expect(temperature(stored, "written")).toBe("425°F");
+    expect(temperature(stored, "metric")).toBe("220°C");
+    expect(temperature({ ...stored, written: "425°" }, "us")).toBe("425°F");
+  });
+});
+
+describe("assumedScale", () => {
+  it("compares the first of two numbers with the stored °C", () => {
+    const scale = (c: number, second_c: number, written: string) =>
+      assumedScale({ t: "temperature", c, second_c, written });
+    expect(scale(177, 191, "350 to 375 degrees")).toBe("°F");
+    expect(scale(180, 190, "180 to 190 degrees")).toBe("°C");
+    expect(scale(218, 177, "425° to 350°")).toBe("°F");
+    expect(scale(177, 191, "350-375°F")).toBeUndefined();
   });
 });
 

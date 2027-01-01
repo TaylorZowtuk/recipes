@@ -91,7 +91,7 @@ function adjustRecipe(status: Recipe["status"] = "ready"): Recipe {
       ...stamp(true),
       segments: [
         { t: "text", v: "Heat the oven to " },
-        { t: "temperature", c: 218, written: "425°F" },
+        { t: "temperature", c: 218, second_c: null, written: "425°F" },
         { t: "text", v: "." },
       ],
     },

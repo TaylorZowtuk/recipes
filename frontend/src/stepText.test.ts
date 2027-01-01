@@ -150,7 +150,7 @@ describe("stepText", () => {
         "Roast ",
         { t: "duration", low_s: 4200, high_s: 4800, written: "70-80 minutes" },
         " at ",
-        { t: "temperature", c: 218, written: "425°F" },
+        { t: "temperature", c: 218, second_c: null, written: "425°F" },
         ".",
       ],
       {},
@@ -166,7 +166,7 @@ describe("stepText", () => {
 
   it("names the scale a temperature written with none was read in", () => {
     const rest = stepFacts(
-      ["Cook to ", { t: "temperature", c: 74, written: "165 degrees" }, "."],
+      ["Cook to ", { t: "temperature", c: 74, second_c: null, written: "165 degrees" }, "."],
       {},
     );
     const inUnits = (units: "written" | "metric" | "us") =>
@@ -176,6 +176,16 @@ describe("stepText", () => {
     expect(inUnits("us")).toBe("Cook to 165°F.");
   });
 
+  it("converts both of two temperatures that share a scale, around the words the step has", () => {
+    const pair = { t: "temperature", c: 177, second_c: 191, written: "350 and 375°F" } as const;
+    const bake = stepFacts(["Bake between ", pair, "."], {});
+    const inUnits = (units: "written" | "metric" | "us") =>
+      stepText(step, facts({}, bake), { scale: 1, units }).join("");
+    expect(inUnits("written")).toBe("Bake between 350 and 375°F.");
+    expect(inUnits("metric")).toBe("Bake between 175 and 190°C.");
+    expect(inUnits("us")).toBe("Bake between 350 and 375°F.");
+  });
+
   it("renders amounts and temperatures in the chosen units, with each line's tap", () => {
     const cup = parse({ quantity: { low: 1, high: 1 }, unit: "cup", name: "flour" });
     const flour = { parse: cup, match: null, substitutions: null, conversion: null };
@@ -183,7 +193,7 @@ describe("stepText", () => {
       [
         { t: "ingredient", ref: "i1", written: "the flour", portion: 1 },
         " at ",
-        { t: "temperature", c: 218, written: "425°F" },
+        { t: "temperature", c: 218, second_c: null, written: "425°F" },
       ],
       { i1: 1 },
     );
