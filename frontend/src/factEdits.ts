@@ -278,7 +278,7 @@ export function lineEdit(line: LineOf, draft: LineDraft): Built<LineEdit> {
   return { edit };
 }
 
-type Wordings = Pick<Collection, "canonical_ingredients" | "wordings">;
+export type Wordings = Pick<Collection, "canonical_ingredients" | "wordings">;
 
 // The wording's confirmed Wording Cache entry, when its Canonical Ingredient still exists.
 export function confirmedWording(collection: Wordings, wording: string) {

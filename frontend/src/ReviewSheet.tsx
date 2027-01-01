@@ -3,7 +3,7 @@ import { assumedScale } from "./adjust";
 import { decimal, formatAmount } from "./amount";
 import type { Collection, Recipe } from "./api/client";
 import { DifficultyMeters } from "./DifficultyMeters";
-import { lineName } from "./factEdits";
+import { confirmedWording, lineName, type Wordings } from "./factEdits";
 import { canEdit, ItemEditForm, type SaveEdit } from "./ItemEditForm";
 import { reviewCounts } from "./needsReview";
 import type { Mark, ReviewItem, ReviewTab } from "./review";
@@ -14,8 +14,10 @@ import {
   confirmLabel,
   editInOurVersion,
   itemRecipe,
+  lineWording,
   reviewLeft,
   uncheckedOn,
+  wordingsConfirmedOn,
 } from "./review";
 import { Sheet } from "./Sheet";
 import { useUnsavedInput } from "./unsavedInput";
@@ -74,17 +76,21 @@ export function ReviewButton({
 }
 
 // Above the tab bar: what is left to review on this tab, counted and worded as the card does; and
-// Confirm N on this tab, which takes every unchecked item and never a flagged one. Nothing shows
-// once the tab has nothing left.
+// Confirm N on this tab, which takes every unchecked item and never a flagged one, and how many
+// wordings that confirms for later recipes. Nothing shows once the tab has nothing left.
 export function ReviewBar({
   items,
   tab,
+  recipe,
+  collection,
   onConfirm,
   disabled = false,
   note,
 }: {
   items: Map<string, ReviewItem>;
   tab: ReviewTab;
+  recipe: Recipe;
+  collection: Wordings;
   onConfirm: (factIds: string[]) => void;
   disabled?: boolean;
   note?: ReactNode;
@@ -92,6 +98,7 @@ export function ReviewBar({
   const unchecked = uncheckedOn(items, tab);
   const left = reviewLeft(items, tab);
   if (left.unconfirmed === 0) return null;
+  const wordings = wordingsConfirmedOn(items, tab, recipe, collection);
   return (
     <div className="review-bar">
       <p className="review-bar-left">{reviewCounts(left)}</p>
@@ -106,6 +113,11 @@ export function ReviewBar({
         </button>
       ) : (
         <p className="review-bar-hint">Tap a flagged item to settle it.</p>
+      )}
+      {wordings > 0 && (
+        <p className="review-bar-wordings">
+          Also confirms {wordings} {wordings === 1 ? "wording" : "wordings"} for later recipes.
+        </p>
       )}
       {note}
     </div>
@@ -336,6 +348,37 @@ export function NewCanonicalNote({
   );
 }
 
+// Pinned with the sheet's buttons too: what the line's wording is Confirmed as in the Wording Cache,
+// if it is, and what confirming the line does to it.
+function WordingNote({
+  item,
+  recipe,
+  collection,
+}: {
+  item: ReviewItem;
+  recipe: Recipe;
+  collection: Wordings;
+}) {
+  const line = lineWording(item, recipe);
+  const nameOf = (id: string | undefined) =>
+    collection.canonical_ingredients.find((c) => c.id === id)?.name;
+  const canonical = nameOf(line?.canonicalId);
+  if (!line || !canonical) return null;
+  const wording = `“${line.wording}”`;
+  const cached = confirmedWording(collection, line.wording);
+  let said: string;
+  if (cached) {
+    said = `${wording} is Confirmed as ${nameOf(cached.canonical_id)}.`;
+    if (line.confirms && cached.canonical_id !== line.canonicalId)
+      said += ` Confirming keeps ${canonical} on this line only.`;
+  } else if (line.confirms) {
+    said = `Later recipes will always match ${wording} to ${canonical}, even if you undo. If that isn't always right, edit the name first.`;
+  } else {
+    said = `${wording} isn't Confirmed yet.`;
+  }
+  return <p className="wording-note">{said}</p>;
+}
+
 // What a Review Item is called in its sheet's title.
 function itemTitle(item: ReviewItem, recipe: Recipe) {
   const { owner, seen } = itemRecipe(item, recipe);
@@ -414,6 +457,7 @@ export function ItemSheet({
               {note}
               <div className="sheet-actions">
                 <NewCanonicalNote item={item} recipe={recipe} collection={collection} />
+                <WordingNote item={item} recipe={recipe} collection={collection} />
                 <button type="button" className="button button-secondary" onClick={close}>
                   Close
                 </button>

@@ -2,6 +2,7 @@ import { api, type Card, type Collection, type Recipe, type RecipeFacts } from "
 import type { components } from "./api/schema";
 import { reloadCollection, rememberRecipe } from "./collection";
 import { CHANGED_ELSEWHERE, CHANGED_NOT_REFRESHED, UNREACHABLE } from "./editRecipe";
+import { confirmedWording, normalizeWording, type Wordings } from "./factEdits";
 import { effective, type Version } from "./ourVersion";
 import type { ToastMessage } from "./Toast";
 import { type Answer, refusalMessage, versionedRefusal, type WriteRefusal } from "./writeOutcome";
@@ -215,6 +216,36 @@ export const uncheckedOn = (items: Map<string, ReviewItem>, tab: ReviewTab) =>
 
 export const confirmableOn = (items: Map<string, ReviewItem>, tab: ReviewTab) =>
   uncheckedOn(items, tab).flatMap((item) => item.factIds);
+
+// The wording a line's item has in the Wording Cache, from its name as parsed, with the Canonical
+// Ingredient it's matched to and whether confirming the item newly confirms that match, and so the
+// wording too. Undefined without a parse, a match or a name to look up.
+export function lineWording(item: ReviewItem, recipe: Recipe) {
+  if (item.kind !== "line") return undefined;
+  const { owner, seen } = itemRecipe(item, recipe);
+  const { parse, match } = seen.facts.ingredients[owner] ?? {};
+  const wording = parse ? normalizeWording(parse.name) : "";
+  if (!match || !wording) return undefined;
+  const confirms =
+    acceptable(item) &&
+    !match.confirmed &&
+    confirmedBy(item).some((path) => path.endsWith(".match"));
+  return { wording, canonicalId: match.canonical_id, confirms };
+}
+
+// How many wordings Confirm N on this tab newly confirms for later recipes, each counted once.
+export function wordingsConfirmedOn(
+  items: Map<string, ReviewItem>,
+  tab: ReviewTab,
+  recipe: Recipe,
+  collection: Wordings,
+): number {
+  const wordings = uncheckedOn(items, tab).flatMap((item) => {
+    const line = lineWording(item, recipe);
+    return line?.confirms && !confirmedWording(collection, line.wording) ? [line.wording] : [];
+  });
+  return new Set(wordings).size;
+}
 
 export type ReviewOutcome =
   | { kind: "confirmed"; recipe: Recipe; batch: string; ready: boolean }
