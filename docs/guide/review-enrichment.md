@@ -118,6 +118,8 @@ Select the item. Its sheet opens.
 | 7 | **Edit** | Opens the edit form in the same sheet. |
 | 8 | **Confirm** or **Accept correction** | Confirms the item as one Confirm Batch. The label is **Accept correction** when an open issue proposes a correction. |
 
+To close a sheet, select **Close**, press `++escape++` or select outside it.
+
 ### The wording note
 
 Confirming a line can also confirm its *wording* (the line's name) in the
@@ -145,8 +147,6 @@ A step's sheet shows **Segments** and **Uses**:
 | 1 | **Segments** | Each piece of the step's text. A quoted text piece stays as text. "the butter" → butter × 1 names a line and its Step Portion. "1 minute" → 60–60 s is a timer. A temperature shows in °C, with both values when two numbers share a scale: "250-275°F" → 121–135 °C. If the step gives no scale, the sheet also says which one enrichment chose: "200 degrees" → 93 °C, read as °F. |
 | 2 | **Uses** | Each line the step uses and its Step Portion: 1 is all of the line, 0.5 is half. |
 | 3 | **Confirm** | Confirms the segments and the uses together. |
-
-To close a sheet, select **Close**, press `++escape++` or select outside it.
 
 ## Confirm
 
