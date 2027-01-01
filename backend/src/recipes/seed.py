@@ -333,8 +333,8 @@ def _duration(low_s: int, high_s: int, written: str) -> DurationSegment:
     return DurationSegment(low_s=low_s, high_s=high_s, written=written)
 
 
-def _temperature(c: int, written: str) -> TemperatureSegment:
-    return TemperatureSegment(c=c, written=written)
+def _temperature(c: int, written: str, second_c: int | None = None) -> TemperatureSegment:
+    return TemperatureSegment(c=c, second_c=second_c, written=written)
 
 
 def _step_facts(*parts: str | Segment, uses: dict[str, float] | None = None) -> StepFacts:
@@ -984,8 +984,8 @@ RECIPES = [
             ),
             steps=_steps(
                 "Blanch the beans in salted boiling water for 3 minutes, then drain.",
-                "Melt the butter, add the garlic and cook 1 minute. Keep it warm in the oven at "
-                "200 degrees.",
+                "Melt the butter in an electric skillet at 250-275°F, add the garlic and cook "
+                "1 minute. Keep it warm in the oven at 200 degrees.",
                 "Toss in the beans and season.",
             ),
             recipe_yield=RecipeYield(text="Serves 4 as a side", servings=4, unit="servings"),
@@ -1048,6 +1048,8 @@ RECIPES = [
                 "s2": _step_facts(
                     "Melt ",
                     _ingredient("i2", "the butter"),
+                    " in an electric skillet at ",
+                    _temperature(121, "250-275°F", 135),
                     ", add ",
                     _ingredient("i3", "the garlic"),
                     " and cook ",

@@ -809,7 +809,7 @@ def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
     assert response.status_code == code, response.text
     if code == 200:
         step = fetch(editor_client, recipe.id)["facts"]["steps"]["s1"]
-        assert step["segments"]["segments"][1] == reading
+        assert step["segments"]["segments"][1] == {**reading, "second_c": None}
     else:
         assert response.json()["detail"] == "Step s1's 165 degrees isn't what code finds there"
         assert_nothing_written(editor_client, recipe)
@@ -821,7 +821,7 @@ def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
         ("Bake at 350 to ", ", then hold at 375 degrees.", 422),
         ("Bake at 350 to 375 degrees, then hold at ", ".", 200),
     ],
-    ids=["in a half-converted range", "on its own"],
+    ids=["part of a pair", "on its own"],
 )
 def test_an_unscaled_temperature_is_accepted_only_where_code_finds_it(
     editor_client: TestClient, api_store: Store, before: str, after: str, code: int
@@ -840,6 +840,42 @@ def test_an_unscaled_temperature_is_accepted_only_where_code_finds_it(
     assert response.status_code == code, response.text
     if code == 422:
         assert response.json()["detail"] == "Step s1's 375 degrees isn't what code finds there"
+        assert_nothing_written(editor_client, recipe)
+
+
+PAIR = {"t": "temperature", "c": 177, "second_c": 191, "written": "350-375°F"}
+SINGLE = {"t": "temperature", "c": 177, "written": "350°F"}
+
+
+@pytest.mark.parametrize(
+    ("segment", "code"),
+    [
+        (PAIR, 200),
+        ({**PAIR, "second_c": 190}, 422),
+        ({**PAIR, "second_c": None}, 422),
+        ({k: v for k, v in PAIR.items() if k != "second_c"}, 422),
+        (SINGLE, 200),
+        ({**SINGLE, "second_c": 191}, 422),
+    ],
+    ids=["pair", "changed", "null", "missing", "single", "single with a second"],
+)
+def test_a_pair_is_accepted_only_with_the_second_number_code_finds(
+    editor_client: TestClient, api_store: Store, segment: dict[str, Any], code: int
+) -> None:
+    steps = [Step(id="s1", text=f"Bake at {segment['written']}.")]
+    recipe = add(api_store, original=PENDING.original.model_copy(update={"steps": steps}))
+    segments = [{"t": "text", "v": "Bake at "}, segment, {"t": "text", "v": "."}]
+    facts = {**FACTS, "steps": {"s1": {"segments": {**LLM, "segments": segments}}}}
+
+    response = enrich(editor_client, recipe.id, facts)
+
+    assert response.status_code == code, response.text
+    if code == 200:
+        step = fetch(editor_client, recipe.id)["facts"]["steps"]["s1"]
+        assert step["segments"]["segments"][1] == {"second_c": None, **segment}
+    else:
+        detail = f"Step s1's {segment['written']} isn't what code finds there"
+        assert response.json()["detail"] == detail
         assert_nothing_written(editor_client, recipe)
 
 
