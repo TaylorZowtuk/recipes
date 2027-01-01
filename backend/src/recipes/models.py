@@ -411,10 +411,13 @@ class DurationSegment(Model):
 
 
 class TemperatureSegment(Model):
-    """A temperature written in a step, in whole degrees Celsius."""
+    """A temperature written in a step, in whole degrees Celsius, or two that share a scale:
+    "350-375°F", "425 to 350°F".
+    """
 
     t: Literal["temperature"] = "temperature"
     c: int
+    second_c: int | None = None  # the second of two, in the order written, so maybe the lower
     written: Line
 
 

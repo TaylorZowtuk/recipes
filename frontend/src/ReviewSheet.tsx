@@ -148,10 +148,12 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-// The scale a temperature was read in, for the editor to check, when the step states none.
-function readAs(segment: Parameters<typeof assumedScale>[0]) {
+// A temperature in °C, both of two that share a scale, and the scale it was read in, for the editor
+// to check, when the step states none.
+function celsius(segment: Parameters<typeof assumedScale>[0]) {
+  const { c, second_c } = segment;
   const scale = assumedScale(segment);
-  return scale ? `, read as ${scale}` : "";
+  return `${second_c == null ? c : `${c}–${second_c}`} °C${scale ? `, read as ${scale}` : ""}`;
 }
 
 // Where to settle a flagged Our Version step no confirm settles, which the sheet can't edit.
@@ -269,7 +271,7 @@ export function ItemDetail({
                     ? `“${segment.written}” → ${lineName(seen, segment.ref)} × ${segment.portion}`
                     : segment.t === "duration"
                       ? `“${segment.written}” → ${segment.low_s}–${segment.high_s} s`
-                      : `“${segment.written}” → ${segment.c} °C${readAs(segment)}`}
+                      : `“${segment.written}” → ${celsius(segment)}`}
               </li>
             ))}
           </ul>

@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     )
 
 # Recorded on each recipe enriched, so recipes enriched by an older version can be found.
-ENRICHMENT_VERSION = 9
+ENRICHMENT_VERSION = 10
 # The most Canonical Ingredients and FDC foods a line is offered.
 MAX_CANDIDATES = 8
 # The most doubts a line's answer may raise, so a steered model can't swell the recipe.
@@ -116,9 +116,11 @@ INSTRUCTIONS = (
     "ratio (how much of it stands in for 1 of the line's unit, above 0 and at most 10) and a "
     "short note. Leave out an offer that isn't really a substitute. "
     "For each step, keep by id each of its offers (a duration or temperature found in its text) "
-    "that the step means as one. A temperature written without a scale has two offers, told apart "
-    "by read_as: choose from the rest of the recipe, such as its other temperatures and its "
-    "units, and keep at most one, or neither when it isn't a temperature, such as an angle. "
+    "that the step means as one. A temperature offer may hold two numbers that share a scale "
+    '("350-375°F"), second_c the second: it is kept whole. A temperature written without a scale '
+    "has two offers, told apart by read_as: choose from the rest of the recipe, such as its other "
+    "temperatures and its units, and keep at most one, or neither when it isn't a temperature, "
+    "such as an angle. "
     "Give each place the step names an ingredient line as an "
     "ingredient: the line's ref, the whole phrase in the text that names it, copied exactly, "
     'with its amount, article and portion words ("1 tsp salt", "the tofu", "half the '
@@ -302,8 +304,9 @@ def _absent(value: object) -> bool:
     return value is None
 
 
-# What an editor confirmed, and the scale an unscaled temperature is read in, show only when they
-# are there, so a packet without them, and its offer_id, stay as they were.
+# What an editor confirmed, the scale an unscaled temperature is read in, and a pair's second
+# number show only when they are there, so a packet without them, and its offer_id, stay as they
+# were.
 KEPT = Field(default=None, exclude_if=_absent)
 
 
@@ -388,6 +391,7 @@ class OfferedTemperature(Strict):
     id: str
     t: Literal["temperature"] = "temperature"
     c: int
+    second_c: int | None = KEPT
     written: str
     read_as: Literal["°F", "°C"] | None = KEPT
 

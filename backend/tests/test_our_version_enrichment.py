@@ -306,6 +306,37 @@ def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
         assert stored(api_store, recipe.id) == recipe
 
 
+PAIR = {"t": "temperature", "c": 177, "second_c": 191, "written": "350-375°F"}
+SINGLE = {"t": "temperature", "c": 177, "written": "350°F"}
+
+
+@pytest.mark.parametrize(
+    ("segment", "code"),
+    [
+        (PAIR, 200),
+        ({**PAIR, "second_c": 190}, 422),
+        ({**PAIR, "second_c": None}, 422),
+        ({k: v for k, v in PAIR.items() if k != "second_c"}, 422),
+        (SINGLE, 200),
+        ({**SINGLE, "second_c": 191}, 422),
+    ],
+    ids=["pair", "changed", "null", "missing", "single", "single with a second"],
+)
+def test_a_pair_is_accepted_only_with_the_second_number_code_finds(
+    editor_client: TestClient, api_store: Store, segment: dict[str, Any], code: int
+) -> None:
+    recipe = with_s5(api_store, f"Roast at {segment['written']}.")
+    s5 = answer(text("Roast at "), segment, text("."))
+
+    response = enrich_ours(editor_client, recipe, {"s2": brown(), "s5": s5})
+
+    assert response.status_code == code, response.text
+    if code != 200:
+        detail = f"Step s5's {segment['written']} isn't what code finds there"
+        assert response.json()["detail"] == detail
+        assert stored(api_store, recipe.id) == recipe
+
+
 # Step Portions across the effective steps
 
 

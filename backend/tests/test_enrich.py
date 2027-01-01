@@ -233,7 +233,7 @@ def test_apply_writes_each_answered_lines_match_and_conversion_and_learns_its_wo
     assert failed == 0
     assert "Garlic Tofu → awaiting_review" in capsys.readouterr().out
     enriched = stored(editor_client, recipe.id)
-    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 9
+    assert enriched["enrichment_version"] == ENRICHMENT_VERSION == 10
     assert enriched["fdc_release"] == SNAPSHOT.release
     facts = enriched["facts"]["ingredients"]
     assert sorted(facts) == ["i1", "i2", "i3", "i4"]
@@ -347,6 +347,7 @@ def test_a_step_answered_with_nothing_is_stored_as_plain_text_to_review(
 
 
 UNSCALED = Step(id="s1", text="Cook until the middle is 165 degrees.")
+UNSCALED_PAIR = Step(id="s1", text="Bake at 350 to 375 degrees.")
 BOTH_KEPT = "s1: offers o1 and o2 both read 165 degrees: keep at most one"
 
 
@@ -368,7 +369,7 @@ def test_the_kept_reading_of_an_unscaled_temperature_is_stored(
     step = stored(editor_client, recipe.id)["facts"]["steps"]["s1"]
     assert step["segments"]["segments"] == [
         {"t": "text", "v": "Cook until the middle is "},
-        {"t": "temperature", "c": c, "written": "165 degrees"},
+        {"t": "temperature", "c": c, "second_c": None, "written": "165 degrees"},
         {"t": "text", "v": "."},
     ]
 
@@ -386,6 +387,51 @@ def test_an_answer_keeping_both_readings_of_a_temperature_is_refused_and_writes_
 
     assert f"Garlic Tofu → rejected, nothing written:\n  {BOTH_KEPT}\n" in capsys.readouterr().out
     assert [r.method for r in adapter.requests if r.method != "GET"] == []
+    assert stored(editor_client, recipe.id)["status"] == "pending"
+
+
+@pytest.mark.parametrize(
+    ("offer_id", "numbers"), [("o1", (177, 191)), ("o2", (350, 375))], ids=["as F", "as C"]
+)
+def test_the_kept_reading_of_an_unscaled_pair_is_stored_with_both_numbers(
+    editor_client: TestClient,
+    api_store: Store,
+    capsys: pytest.CaptureFixture[str],
+    offer_id: str,
+    numbers: tuple[int, int],
+) -> None:
+    recipe = with_steps(api_store, add(api_store, "Garlic Tofu"), [UNSCALED_PAIR])
+    send = through(api(editor_client))
+    answered = json.loads(answer_text(work_packet(send, capsys)))
+    answered["recipes"][0]["steps"] = [{"step_id": "s1", "keep": [offer_id]}]
+
+    assert apply(BASE_URL, send, SNAPSHOT, json.dumps(answered)) == 0
+
+    step = stored(editor_client, recipe.id)["facts"]["steps"]["s1"]
+    assert step["segments"]["segments"] == [
+        {"t": "text", "v": "Bake at "},
+        {
+            "t": "temperature",
+            "c": numbers[0],
+            "second_c": numbers[1],
+            "written": "350 to 375 degrees",
+        },
+        {"t": "text", "v": "."},
+    ]
+
+
+def test_an_answer_keeping_both_readings_of_a_pair_is_refused(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recipe = with_steps(api_store, add(api_store, "Garlic Tofu"), [UNSCALED_PAIR])
+    send = through(api(editor_client))
+    answered = json.loads(answer_text(work_packet(send, capsys)))
+    answered["recipes"][0]["steps"] = [{"step_id": "s1", "keep": ["o1", "o2"]}]
+
+    assert apply(BASE_URL, send, SNAPSHOT, json.dumps(answered)) == 1
+
+    both_kept = "s1: offers o1 and o2 both read 350 to 375 degrees: keep at most one"
+    assert both_kept in capsys.readouterr().out
     assert stored(editor_client, recipe.id)["status"] == "pending"
 
 
@@ -1748,7 +1794,12 @@ def test_our_version_keeps_either_reading_of_an_unscaled_temperature(
     assert apply(BASE_URL, send, SNAPSHOT, our_answer(offered, *steps)) == 0
 
     s5 = stored(editor_client, recipe.id)["our_version"]["facts"]["steps"]["s5"]
-    assert s5["segments"]["segments"][1] == {"t": "temperature", "c": c, "written": "165 degrees"}
+    assert s5["segments"]["segments"][1] == {
+        "t": "temperature",
+        "c": c,
+        "second_c": None,
+        "written": "165 degrees",
+    }
 
 
 def test_our_version_keeping_both_readings_of_a_temperature_is_refused_and_writes_nothing(
@@ -1768,3 +1819,25 @@ def test_our_version_keeping_both_readings_of_a_temperature_is_refused_and_write
     ) in capsys.readouterr().out
     assert [r.method for r in adapter.requests if r.method != "GET"] == []
     assert stored(editor_client, recipe.id)["our_version_status"] == "pending"
+
+
+def test_our_version_keeps_an_unscaled_pair_whole(
+    editor_client: TestClient, api_store: Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recipe = with_s5(api_store, "Roast at 350 to 375 degrees.")
+    send = through(api(editor_client))
+    offered = work_packet(send, capsys)
+    both = {"step_id": "s2"}, {"step_id": "s5", "keep": ["o1", "o2"]}
+    one = {"step_id": "s2"}, {"step_id": "s5", "keep": ["o1"]}
+
+    assert apply(BASE_URL, send, SNAPSHOT, our_answer(offered, *both)) == 1
+    assert "s5: offers o1 and o2 both read 350 to 375 degrees" in capsys.readouterr().out
+    assert apply(BASE_URL, send, SNAPSHOT, our_answer(offered, *one)) == 0
+
+    s5 = stored(editor_client, recipe.id)["our_version"]["facts"]["steps"]["s5"]
+    assert s5["segments"]["segments"][1] == {
+        "t": "temperature",
+        "c": 177,
+        "second_c": 191,
+        "written": "350 to 375 degrees",
+    }

@@ -160,7 +160,8 @@ In **Metric**, cups are not possible for a spoon line, so 6 tbsp stays **6 tbsp*
 
 ## Temperatures
 
-A temperature in a step stores its °C value and its words as written.
+A temperature in a step stores its °C value and its words as written. Two numbers that share a
+scale are one temperature, which stores both °C values.
 
 For a temperature written with its scale:
 
@@ -181,9 +182,20 @@ it as °F or °C from the rest of the recipe, and the app names the scale it was
 | 180 degrees | °C | **180 degrees (°C)** | **180°C** | **355°F** |
 
 The scale is not stored. If the stored °C value is the number written, the temperature was read as °C.
-If not, it was read as °F. In "350 to 375 degrees", the 350 has no degrees of its own, so the whole
-phrase stays as text: only half of it would convert. "350° to 375°" converts at both ends. See
-[the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
+If not, it was read as °F. See [the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
+
+Two numbers that share a scale both convert, each to the nearest 5. The joining words stay, and the
+scale shows once, at the end. If both numbers come out the same, it shows once:
+
+| Written | **As written** | **Metric** | **US** |
+| --- | --- | --- | --- |
+| 350-375°F | **350-375°F** | **175-190°C** | **350-375°F** |
+| 180-190°C | **180-190°C** | **180-190°C** | **355-375°F** |
+| 345-350°F | **345-350°F** | **175°C** | **345-350°F** |
+| 350 to 375 degrees, read as °F | **350 to 375 degrees (°F)** | **175 to 190°C** | **350 to 375°F** |
+
+For the wordings that count as two numbers with one scale, and those that do not, see
+[the decision](../adr/2026-12-31-two-numbers-that-share-a-scale-are-one-temperature.md).
 
 ## Ratio Recipes and Batch Size
 

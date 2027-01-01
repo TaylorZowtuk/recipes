@@ -122,6 +122,27 @@ test("a step's temperature with no scale names the one it was read in, as its re
   await expect(page.getByRole("dialog")).toContainText("“200 degrees” → 93 °C, read as °F");
 });
 
+test("a step's two temperatures that share a scale both follow the unit system, and its review sheet shows both", async ({
+  page,
+}) => {
+  await page.goto(BEANS_PATH);
+  await page.getByRole("tab", { name: "Steps" }).click();
+  await expect(step(page, 2)).toContainText("in an electric skillet at 250-275°F, add");
+  await choose(page, "Metric");
+  await expect(step(page, 2)).toContainText("in an electric skillet at 120-135°C, add");
+  await choose(page, "US");
+  await expect(step(page, 2)).toContainText("in an electric skillet at 250-275°F, add");
+
+  const signedIn = await page.request.post("/api/session", {
+    data: { credential: "fake:editor@example.com" },
+  });
+  expect(signedIn.ok(), "fake sign-in").toBe(true);
+  await page.goto(BEANS_PATH);
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  await page.getByRole("button", { name: /^Unchecked: Melt/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("“250-275°F” → 121–135 °C");
+});
+
 test("Metric shows a line in cups in ml and one in ounces in g", async ({ page }) => {
   await page.goto(OATS_PATH);
   const milk = line(page, "milk");

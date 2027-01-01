@@ -444,24 +444,38 @@ export function startingBatch(
 }
 
 // The scale a step's temperature was read in when its words state none ("165 degrees", "350°"):
-// °C when the stored °C is the number written, else °F. Undefined when they state a scale.
+// °C when the stored °C is the number written, the first of two, else °F. Undefined when they state
+// a scale.
 export function assumedScale({ c, written }: TemperatureSegment): "°F" | "°C" | undefined {
   if (/[fc]/i.test(written)) return undefined;
   return Number.parseFloat(written) === c ? "°C" : "°F";
 }
 
+// The first of two numbers that share a scale, its own degrees, the words between them, captured,
+// and the second number, captured: "350° to 375°F".
+const PAIR = /^\d+(?:\s*[°º]|\s+degrees?\b)?(\D+)(\d+)/i;
+
 // A step's temperature as written when it's already in the unit system's scale, else converted to
 // the nearest 5, as an oven dial reads. One written with no scale names the scale it was read in,
-// and in that scale shows its number exactly.
+// and in that scale shows its number exactly. Two that share a scale both convert, keep the words
+// between them, and show once when they come out the same.
 export function temperature(segment: TemperatureSegment, units: Units): string {
-  const { c, written } = segment;
-  const nearest5 = (value: number) => Math.round(value / 5) * 5;
+  const { c, second_c, written } = segment;
   const assumed = assumedScale(segment);
   const fahrenheit = assumed ? assumed === "°F" : /f/i.test(written);
-  if (units === "metric" && fahrenheit) return `${nearest5(c)}°C`;
-  if (units === "us" && !fahrenheit) return `${nearest5((c * 9) / 5 + 32)}°F`;
-  if (!assumed) return written;
-  return units === "written"
-    ? `${written} (${assumed})`
-    : `${Number.parseFloat(written)}${assumed}`;
+  const converts = units === (fahrenheit ? "metric" : "us");
+  if (!converts && !assumed) return written;
+  if (units === "written") return `${written} (${assumed})`;
+  const shown = (celsius: number, number: string) =>
+    converts
+      ? Math.round((units === "us" ? (celsius * 9) / 5 + 32 : celsius) / 5) * 5
+      : Number.parseFloat(number);
+  const scale = units === "us" ? "°F" : "°C";
+  const first = shown(c, written);
+  // A recipe cached before temperatures had a second number has no second_c.
+  const pair = second_c == null ? null : PAIR.exec(written);
+  if (second_c == null || !pair) return `${first}${scale}`;
+  const [, between = "", number = ""] = pair;
+  const second = shown(second_c, number);
+  return first === second ? `${first}${scale}` : `${first}${between}${second}${scale}`;
 }
