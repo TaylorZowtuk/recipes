@@ -780,6 +780,8 @@ def test_a_temperature_without_a_scale_is_read_in_each_scale(
     ("text", "expected"),
     [
         ("Bake at 350\u00b0 to 375.", []),
+        ("BAKE AT 350 DEGREES TO 375.", []),
+        ("Bake at 350\u00b0 \u2013 375.", []),
         ("Bake at 350 degrees - 375.", []),
         ("Bake at 350\u00b0-375.", []),
         ("Bake between 350\u00b0 and 375.", []),
@@ -826,6 +828,9 @@ def read(text: str) -> list[tuple[str, int, int | None]]:
         ("Bake at 345-350\u00b0F.", [("345-350\u00b0F", 174, 177)]),
         ("Bake at 180-190\u00b0C.", [("180-190\u00b0C", 180, 190)]),
         ("Chill to 2-4\u00b0C.", [("2-4\u00b0C", 2, 4)]),
+        ("Chill to 5-10\u00b0C.", [("5-10\u00b0C", 5, 10)]),
+        ("Cool to 40-20\u00b0C.", [("40-20\u00b0C", 40, 20)]),
+        ("Bake at 350-375\u00b0f.", [("350-375\u00b0f", 177, 191)]),
         ("BAKE BETWEEN 350 AND 375 DEGREES F.", [("350 AND 375 DEGREES F", 177, 191)]),
         (
             "Bake at 180-190\u00b0C (350-375\u00b0F).",
@@ -933,6 +938,9 @@ def test_a_pair_without_a_scale_is_found_among_other_words(
             [*both("350 degrees", 177, 350), ("180\u00b0C", 180)],
         ),
         ("Bake at 180 or 350\u00b0F.", [("350\u00b0F", 177)]),
+        ("BAKE AT 350 OR 180\u00b0C.", [("180\u00b0C", 180)]),
+        ("Bake at 400 or 200\u00b0C.", [("200\u00b0C", 200)]),
+        ("Bake at 350\u00b0-180\u00b0.", [*both("350\u00b0", 177, 350), *both("180\u00b0", 82, 180)]),
         ("Bake at 350-180\u00b0C.", [("180\u00b0C", 180)]),
         ("Bake at 350\u2013180\u00b0C.", [("180\u00b0C", 180)]),
         (

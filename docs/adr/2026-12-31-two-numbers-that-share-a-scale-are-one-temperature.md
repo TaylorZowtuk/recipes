@@ -6,8 +6,8 @@ Code read only the second number of "350-375°F". The first stayed plain text, s
 
 ### What a pair is
 
-- A pair is two whole numbers with one scale, written after the second. They are joined by a hyphen, an en dash, "to", "or", or "and" when "between" comes right before the first number. The first may have its own degree sign or "degrees" ("350°-375°F").
-- A pair is one offer and one temperature Segment. `written` runs from the first number to the end of the scale, so "between" stays in the text before it.
+- A pair is two whole numbers that share what is written after the second: a scale, or degrees with no scale. They are joined by a hyphen, an en dash, "to", "or", or "and" when "between" comes right before the first number. The first may have its own degree sign or "degrees" ("350°-375°F").
+- A pair is one offer and one temperature Segment. `written` runs from the first number to the end of the scale or degrees, so "between" stays in the text before it.
 - Two temperatures that each have a scale stay two: "350°F-375°F", "180°C (350°F)".
 - A pair with no scale ("350 to 375 degrees", "350° to 375°") is offered twice, read as °F and as °C. Each reading covers both numbers, and the model keeps at most one.
 - No part of a pair is offered alone.
@@ -30,7 +30,7 @@ These are found as they were before:
 
 - **A single-digit number before a three-digit one:** "gas mark 4 or 350°F". As a pair, **Metric** would show gas mark -15.
 - **One temperature in two scales,** joined by "or", or falling across a hyphen or an en dash: "350 degrees or 180°C", "180 or 350°F", "350° or 180°", "350-180°C". As a pair, the first would read 350 as °C. A rising range such as "200-400°F" is a pair, though 400°F is about 200°C. Code takes two numbers as one temperature when one read as °F is within 10 °C of the other read as °C.
-- **Three or more numbers:** "350, 375 or 400°F", "325 to 350 to 375°F".
+- **Three or more numbers:** "350, 375 or 400°F", "325 to 350 to 375°F". A number of two or more digits right before a comma or "and" counts as one of them, even when it is no temperature: "batches of 12, 350-375°F".
 - **A first number that is part of a decimal, a fraction, a number with a thousands comma or a negative:** "37.5-40°C", "-18 to 4°C". Code would read only its last digits, or lose its sign.
 - **Other joins:** an em dash, a minus sign, and "and" without "between".
 
@@ -43,7 +43,7 @@ These are found as they were before:
 
 ## Consequences
 
-- `ENRICHMENT_VERSION` goes up to 10. Recipes already stored aren't re-enriched: `enrich stale` lists them, and they keep a half-converted pair until they're re-enriched.
+- `ENRICHMENT_VERSION` goes up to 10. Recipes already stored aren't re-enriched: `enrich stale` lists them, and their pairs stay as stored, some half-converted, until they're re-enriched.
 - "between 345 and 350°F" shows "between 175°C" in **Metric**, because equal numbers show once and "between" is outside the Segment.
 - A list of three numbers with a scale still converts only the last.
 - A real choice of two temperatures that look like one in two scales, such as "180 or 350°F", isn't read as a pair. Few recipes offer a choice that far apart.

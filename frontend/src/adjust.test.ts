@@ -568,6 +568,8 @@ describe("temperature", () => {
       [177, 191, "350 or 375°F", "175 or 190°C"],
       [218, 177, "425 to 350°F", "220 to 175°C"],
       [177, 191, "350°-375°F", "175-190°C"],
+      [177, 191, "350º-375ºF", "175-190°C"],
+      [177, 191, "350 DEGREES TO 375 DEGREES F", "175 TO 190°C"],
       [177, 191, "350 degrees to 375 degrees F", "175 to 190°C"],
     ])(
       "converts both of %d and %d °C, %s, and keeps the words between",
