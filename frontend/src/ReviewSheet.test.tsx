@@ -233,17 +233,16 @@ describe("the line sheet's wording text", () => {
 });
 
 describe("the review bar's wordings", () => {
-  const line = (
-    r: Recipe,
-    c: Collection,
-    tab: "ingredients" | "steps" | "about" = "ingredients",
-  ) => {
+  type Tab = "ingredients" | "steps" | "about";
+  const bar = (r: Recipe, c: Collection, tab: Tab = "ingredients") => {
     const host = document.createElement("div");
     host.innerHTML = renderToStaticMarkup(
       <ReviewBar items={reviewOf(r)} tab={tab} recipe={r} collection={c} onConfirm={() => {}} />,
     );
-    return host.querySelector(".review-bar-wordings")?.textContent;
+    return host;
   };
+  const line = (r: Recipe, c: Collection, tab?: Tab) =>
+    bar(r, c, tab).querySelector(".review-bar-wordings")?.textContent;
   const named = (name: string) => thighs({ parse: parse(name) });
   const also = (wordings: string) => `Also confirms ${wordings} for later recipes.`;
 
@@ -282,5 +281,16 @@ describe("the review bar's wordings", () => {
     expect(line(all, withWordings(), "steps")).toBeUndefined();
     expect(line(all, withWordings(), "about")).toBeUndefined();
     expect(line(all, withWordings(["chicken thighs", BONE_IN, true]))).toBeUndefined();
+  });
+
+  it("describes the button only while it shows", () => {
+    const r = withLines({ i1: thighs() });
+    const shown = bar(r, withWordings());
+    const id = shown.querySelector("button")?.getAttribute("aria-describedby");
+    expect(id).toBeTruthy();
+    expect(shown.querySelector(".review-bar-wordings")?.id).toBe(id);
+    const zero = bar(r, withWordings(["chicken thighs", BONE_IN, true])).querySelector("button");
+    expect(zero).not.toBeNull();
+    expect(zero?.hasAttribute("aria-describedby")).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { assumedScale } from "./adjust";
 import { decimal, formatAmount } from "./amount";
 import type { Collection, Recipe } from "./api/client";
@@ -77,7 +77,8 @@ export function ReviewButton({
 
 // Above the tab bar: what is left to review on this tab, counted and worded as the card does; and
 // Confirm N on this tab, which takes every unchecked item and never a flagged one, and how many
-// wordings that confirms for later recipes. Nothing shows once the tab has nothing left.
+// wordings that confirms for later recipes, a line that also describes the button to a screen
+// reader. Nothing shows once the tab has nothing left.
 export function ReviewBar({
   items,
   tab,
@@ -95,6 +96,7 @@ export function ReviewBar({
   disabled?: boolean;
   note?: ReactNode;
 }) {
+  const wordingsId = useId();
   const unchecked = uncheckedOn(items, tab);
   const left = reviewLeft(items, tab);
   if (left.unconfirmed === 0) return null;
@@ -107,6 +109,7 @@ export function ReviewBar({
           type="button"
           className="button"
           disabled={disabled}
+          aria-describedby={wordings > 0 ? wordingsId : undefined}
           onClick={() => onConfirm(confirmableOn(items, tab))}
         >
           Confirm {unchecked.length} on this tab
@@ -115,7 +118,7 @@ export function ReviewBar({
         <p className="review-bar-hint">Tap a flagged item to settle it.</p>
       )}
       {wordings > 0 && (
-        <p className="review-bar-wordings">
+        <p id={wordingsId} className="review-bar-wordings">
           Also confirms {wordings} {wordings === 1 ? "wording" : "wordings"} for later recipes.
         </p>
       )}
