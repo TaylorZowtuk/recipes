@@ -105,7 +105,7 @@ Every module is in [`backend/src/recipes/`](../../backend/src/recipes/). Who use
 | [`edits.py`](../../backend/src/recipes/edits.py) | API | An Editor's edit of one Review Item, and how a line's new Canonical Ingredient or FDC food spreads to other recipes |
 | [`our_version.py`](../../backend/src/recipes/our_version.py) | API | Saving Our Version whole, editing one Our Version line, re-enrichment against Our Version, and building a line's text from its parse |
 | [`step_portions.py`](../../backend/src/recipes/step_portions.py) | API | Keeps each line's Step Portions across the effective steps at most 1, and flags Our Version steps that pass it |
-| [`offers.py`](../../backend/src/recipes/offers.py) | API, CLI | The numbers, durations and temperatures found in a step's text, which the Work Packet offers and the API checks Segments against |
+| [`offers.py`](../../backend/src/recipes/offers.py) | API, CLI | The numbers, durations and temperatures found in a step's text (a temperature without a scale as both °F and °C), which the Work Packet offers and the API checks Segments against |
 | [`fdc.py`](../../backend/src/recipes/fdc.py) | API, CLI | The FDC Snapshot: load on first use, search, convert a portion to a density or grams per count. `python -m recipes.fdc build` rebuilds it |
 | [`groq.py`](../../backend/src/recipes/groq.py) | API | Asks Groq which Store Category an Extra belongs in: the app's only runtime LLM call |
 | [`backup.py`](../../backend/src/recipes/backup.py) | Lambda, API, CLI | The Backup Snapshot handler, the presigned links for `backup pull`, and the `backup pull` CLI |

@@ -720,6 +720,149 @@ def test_durations_and_temperatures_are_found_in_a_steps_text(
     assert all(text[start:].startswith(s.written) for start, s in find_offers(text))
 
 
+def both(written: str, fahrenheit: int, celsius: int) -> list[tuple[str, int]]:
+    """What finds an unscaled temperature: its \u00b0F reading, then its \u00b0C reading."""
+    return [(written, fahrenheit), (written, celsius)]
+
+
+def temperatures(text: str) -> list[tuple[str, int]]:
+    return [(s.written, s.c) for _, s in find_offers(text) if s.t == "temperature"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Cook until the middle is 165 degrees.", both("165 degrees", 74, 165)),
+        ("Bake at 350 degrees for 20 minutes.", both("350 degrees", 177, 350)),
+        ("Bake at 350\u00b0.", both("350\u00b0", 177, 350)),
+        ("Bake at 350 \u00ba until golden.", both("350 \u00ba", 177, 350)),
+        ("Bake at 350 Degrees.", both("350 Degrees", 177, 350)),
+        ("Bake in a 350 degree oven.", both("350 degree", 177, 350)),
+        ("Bake at 350\u00b0 fan.", both("350\u00b0", 177, 350)),
+        ("Bake at 350\u00b0 (convection).", both("350\u00b0", 177, 350)),
+        ("Cook to 145\u00b0 for medium.", both("145\u00b0", 63, 145)),
+        ("Heat the oven to 350\u00b0 and 12 muffin cups.", both("350\u00b0", 177, 350)),
+        ("Heat the oven to 350 degrees.", both("350 degrees", 177, 350)),
+        ("Cook 20 minutes to 165 degrees.", both("165 degrees", 74, 165)),
+        ("Cook 20 minutes or 165 degrees.", both("165 degrees", 74, 165)),
+        ("Bake at 350\u00b0 - 20 minutes.", both("350\u00b0", 177, 350)),
+        (
+            "Bake at 350\u00b0/180\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("180\u00b0", 82, 180)],
+        ),
+        (
+            "Bake at 350 degrees (180\u00b0C).",
+            [*both("350 degrees", 177, 350), ("180\u00b0C", 180)],
+        ),
+        # Both numbers have their own degrees, so both convert.
+        (
+            "Reduce the oven from 425 degrees to 350 degrees.",
+            [*both("425 degrees", 218, 425), *both("350 degrees", 177, 350)],
+        ),
+        (
+            "Bake at 350\u00b0 to 375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350\u00b0 - 375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350\u00b0-375\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("375\u00b0", 191, 375)],
+        ),
+        (
+            "Bake at 350 degrees\u2013375 degrees.",
+            [*both("350 degrees", 177, 350), *both("375 degrees", 191, 375)],
+        ),
+        (
+            "Bake between 350 degrees and 375 degrees.",
+            [*both("350 degrees", 177, 350), *both("375 degrees", 191, 375)],
+        ),
+        (
+            "Bake at 350 degrees or 325 degrees convection.",
+            [*both("350 degrees", 177, 350), *both("325 degrees", 163, 325)],
+        ),
+        (
+            "Cook to 165 degrees or 74\u00b0C.",
+            [*both("165 degrees", 74, 165), ("74\u00b0C", 74)],
+        ),
+        (
+            "Bake at 350 degrees or 180\u00b0C.",
+            [*both("350 degrees", 177, 350), ("180\u00b0C", 180)],
+        ),
+        ("Bake at 350\u00b0 or 180C.", [*both("350\u00b0", 177, 350), ("180C", 180)]),
+        ("Bake at 350\u00b0 to 375\u00b0F.", [*both("350\u00b0", 177, 350), ("375\u00b0F", 191)]),
+        ("Bake at 350\u00b0F to 375\u00b0.", [("350\u00b0F", 177), *both("375\u00b0", 191, 375)]),
+        ("Bake at 350\u00b0F-375\u00b0.", [("350\u00b0F", 177), *both("375\u00b0", 191, 375)]),
+        ("Cook to 165 degrees F.", [("165 degrees F", 74)]),
+        ("Bake at 350\u00b0F.", [("350\u00b0F", 177)]),
+    ],
+)
+def test_a_temperature_without_a_scale_is_read_in_each_scale(
+    text: str, expected: list[tuple[str, int]]
+) -> None:
+    assert temperatures(text) == expected
+    assert all(text[start:].startswith(s.written) for start, s in find_offers(text))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Bake at 350 to 375 degrees.", []),
+        ("Bake at 350-375 degrees.", []),
+        ("Bake at 350 \u2013 375\u00b0.", []),
+        ("Bake at 350\u00b0 to 375.", []),
+        ("Bake at 350 degrees - 375.", []),
+        ("Bake at 350\u00b0-375.", []),
+        ("Bake between 350 and 375 degrees.", []),
+        ("Bake between 350\u00b0 and 375.", []),
+        ("Bake at 350 or 375 degrees.", []),
+        ("Bake at 350, 375 or 400 degrees.", []),
+        ("Bake at 325 to 350 to 375 degrees.", []),
+        ("-18 degrees is cold enough.", []),
+        ("Freeze at -18 degrees.", []),
+        ("Chill to -18 degrees.", []),
+        ("Freeze at \u221218 degrees.", []),
+        ("Freeze at \u201318 degrees.", []),
+        ("Bake at 350\u2014375 degrees.", []),
+        ("Bake at 350\u2212375 degrees.", []),
+        ("BAKE AT 350 TO 375 DEGREES.", []),
+        ("Cool to 37.5 degrees.", []),
+        ("Cool to 37,5\u00b0.", []),
+        ("Tilt it 1/2 degrees.", []),
+        ("Tilt it 1\u00bd degrees.", []),
+        ("Bake in a 350-degree oven.", []),
+    ],
+)
+def test_a_range_with_one_bare_number_a_negative_or_a_fraction_is_not_read(
+    text: str, expected: list[tuple[str, int]]
+) -> None:
+    assert temperatures(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bake at 180 degrees centigrade.",
+        "Bake at 180\u00b0 Centigrade.",
+        "Bake at 180 degrees celcius.",
+        "Bake at 350 degrees Farenheit.",
+        "Bake at 350 degrees Farhenheit.",
+        "Bake at 350 degrees (F).",
+        "Bake at 350 degrees \u00b0F.",
+        "Bake at 350\u00b0 (F).",
+        "Bake at 180\u00b0 (Celsius).",
+        "Bake at 350 degrees-F.",
+        "Bake at 350 to 375 degrees (F).",
+        "Bake at 180 degrees centigrade to 200 degrees centigrade.",
+        "Bake at 350\u00b0 (F) to 375\u00b0 (F).",
+    ],
+)
+def test_a_temperature_whose_scale_code_cant_read_is_left_as_text(text: str) -> None:
+    assert temperatures(text) == []
+
+
 STEPS = (
     "Heat the glimmer oil to 350\u00b0F.",
     "Fry the quill eggs and snorp garlic for 8-10 minutes, then add half the salt.",
@@ -756,6 +899,35 @@ def test_the_packet_offers_each_step_its_durations_temperatures_and_default_uses
         ("i4", 1.0),
     ]
     assert rest.default_uses == []
+
+
+def test_the_packet_says_which_scale_each_reading_of_an_unscaled_temperature_is_in() -> None:
+    unscaled = work(recipe(steps=("Bake at 350 degrees for 20 minutes.", "Bake at 350\u00b0F.")))
+    packet = unscaled.packet()
+    (offered,) = packet.recipes
+
+    assert [[o.model_dump() for o in s.offers] for s in offered.steps] == [
+        [
+            {
+                "id": "o1",
+                "t": "temperature",
+                "c": 177,
+                "written": "350 degrees",
+                "read_as": "\u00b0F",
+            },
+            {
+                "id": "o2",
+                "t": "temperature",
+                "c": 350,
+                "written": "350 degrees",
+                "read_as": "\u00b0C",
+            },
+            {"id": "o3", "t": "duration", "low_s": 1200, "high_s": 1200, "written": "20 minutes"},
+        ],
+        [{"id": "o1", "t": "temperature", "c": 177, "written": "350\u00b0F"}],
+    ]
+    assert "read_as" in packet.instructions
+    assert "keep at most one, or neither when it isn't a temperature" in packet.instructions
 
 
 def test_the_steps_offers_are_part_of_the_offer_id() -> None:

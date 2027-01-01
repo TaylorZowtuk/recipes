@@ -7,6 +7,7 @@ importing the parser.
 import math
 import re
 import unicodedata
+from typing import Literal
 
 from recipes.models import DurationSegment, TemperatureSegment
 
@@ -36,6 +37,25 @@ TEMPERATURE = re.compile(
     r"(?<![\w.])(?P<degrees>\d+)"
     r"(?:(?:\s*[°º]\s*|\s+(?i:degrees?)\s+)(?P<scale>(?i:[FC]))(?i:ahrenheit|elsius)?|(?P<bare>[FC]))\b",
 )
+# A whole number of degrees with no scale after it: "350°", "165 degrees". Not a decimal, a
+# fraction or a negative: a hyphen, en dash or minus sign may touch it only in a range, "350°-375°".
+# Nor one whose scale is written in a way TEMPERATURE doesn't read, which has only one reading:
+# "350° (F)", "350 degrees °F", "180 degrees centigrade".
+UNSCALED = re.compile(
+    r"(?<![\w.])(?<!(?<![\w°º])[-\u2013\u2212])(?<!\d[,/])"
+    r"(?P<degrees>\d+)(?:\s*[°º]|\s+(?i:degrees?)\b)"
+    r"(?![\s(°º-]*(?i:[FC]\b|fahr|farh?en|cel[sc]ius|centigrade))",
+)
+# Two numbers that may be a temperature range, and whether each has degrees or a scale of its own:
+# "350 to 375 degrees", "350° - 375", "between 350° and 375°". The high end is only looked ahead
+# to, so it can be the low end of the next: "350, 375 or 400".
+OWN_DEGREES = r"(?:\s*[°º]|\s+degrees?\b)(?:\s*[FC](?:ahrenheit|elsius)?\b)?|(?-i:[FC])\b"
+TEMPERATURE_RANGE = re.compile(
+    rf"(?P<between>\bbetween\s+)?(?<!\d)(?P<low>\d+)(?P<low_degrees>{OWN_DEGREES})?"
+    r"\s*(?:[-\u2013\u2014\u2212]|to|or|(?(between)and|(?!)))\s*"
+    rf"(?=(?P<high>\d+)(?P<high_degrees>{OWN_DEGREES})?)",
+    re.IGNORECASE,
+)
 
 
 def number_value(match: re.Match[str]) -> float | None:
@@ -60,9 +80,43 @@ def _step_number(text: str) -> float | None:
 type Found = tuple[int, DurationSegment | TemperatureSegment]
 
 
+def _celsius(fahrenheit: int) -> int:
+    return math.floor((fahrenheit - 32) * 5 / 9 + 0.5)
+
+
+def read_as(segment: TemperatureSegment) -> Literal["°F", "°C"] | None:
+    """The scale an unscaled temperature is read in, °C when its number is its degrees Celsius,
+    or None for one written with its scale.
+    """
+    match = UNSCALED.fullmatch(segment.written)
+    if match is None:
+        return None
+    return "°C" if segment.c == int(match["degrees"]) else "°F"
+
+
+def _unscaled(text: str, durations: set[int]) -> list[Found]:
+    """Both readings, °F then °C, of each unscaled temperature, but for one whose range's other end
+    is a bare number, since only half of the range would convert. A number that starts a duration
+    is no range's high end: "350° - 20 minutes".
+    """
+    half: set[int] = set()
+    for match in TEMPERATURE_RANGE.finditer(text):
+        if not match["low_degrees"]:
+            half.add(match.start("high"))
+        if not match["high_degrees"] and match.start("high") not in durations:
+            half.add(match.start("low"))
+    return [
+        (match.start(), TemperatureSegment(c=c, written=match[0]))
+        for match in UNSCALED.finditer(text)
+        if match.start() not in half
+        for c in (_celsius(int(match["degrees"])), int(match["degrees"]))
+    ]
+
+
 def find_offers(text: str) -> list[Found]:
     """The durations and temperatures written in a step's text, in the order they're written:
-    a duration as a range of seconds, a temperature in whole degrees Celsius.
+    a duration as a range of seconds, a temperature in whole degrees Celsius, twice when it's
+    written without a scale: read as °F, then as °C.
     """
     found: list[Found] = []
     for match in DURATION.finditer(text):
@@ -79,16 +133,19 @@ def find_offers(text: str) -> list[Found]:
                 ),
             )
         )
+    found += _unscaled(text, {start for start, _ in found})
     for match in TEMPERATURE.finditer(text):
         degrees = int(match["degrees"])
-        celsius = (degrees - 32) * 5 / 9 if (match["scale"] or match["bare"]) in "Ff" else degrees
-        found.append(
-            (match.start(), TemperatureSegment(c=math.floor(celsius + 0.5), written=match[0]))
-        )
+        celsius = _celsius(degrees) if (match["scale"] or match["bare"]) in "Ff" else degrees
+        found.append((match.start(), TemperatureSegment(c=celsius, written=match[0])))
     found.sort(key=lambda each: each[0])
-    # Neither pattern overlaps itself, but keep the first should one overlap the other.
+    # Keep the first of two finds that overlap, but both readings of one unscaled temperature.
     kept: list[Found] = []
     for start, segment in found:
-        if not kept or start >= kept[-1][0] + len(kept[-1][1].written):
+        if (
+            not kept
+            or start >= kept[-1][0] + len(kept[-1][1].written)
+            or (start, segment.written) == (kept[-1][0], kept[-1][1].written)
+        ):
             kept.append((start, segment))
     return kept

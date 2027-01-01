@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { assumedScale } from "./adjust";
 import { decimal, formatAmount } from "./amount";
 import type { Collection, Recipe } from "./api/client";
 import { DifficultyMeters } from "./DifficultyMeters";
@@ -147,6 +148,12 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+// The scale a temperature was read in, for the editor to check, when the step states none.
+function readAs(segment: Parameters<typeof assumedScale>[0]) {
+  const scale = assumedScale(segment);
+  return scale ? `, read as ${scale}` : "";
+}
+
 // Where to settle a flagged Our Version step no confirm settles, which the sheet can't edit.
 export const EDIT_IN_OUR_VERSION =
   "Only an edit settles this: change the step in Edit, under Our Version.";
@@ -262,7 +269,7 @@ export function ItemDetail({
                     ? `“${segment.written}” → ${lineName(seen, segment.ref)} × ${segment.portion}`
                     : segment.t === "duration"
                       ? `“${segment.written}” → ${segment.low_s}–${segment.high_s} s`
-                      : `“${segment.written}” → ${segment.c} °C`}
+                      : `“${segment.written}” → ${segment.c} °C${readAs(segment)}`}
               </li>
             ))}
           </ul>

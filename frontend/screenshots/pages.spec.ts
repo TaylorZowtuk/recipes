@@ -465,6 +465,13 @@ const pages: Shot[] = [
     tab: "Steps",
   },
   {
+    name: "recipe-steps-temperature",
+    path: REVIEW_RECIPE,
+    ready: "Garlic Butter Green Beans",
+    loaded: "side",
+    tab: "Steps",
+  },
+  {
     name: "recipe-steps-timer",
     path: "/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu",
     ready: "Sesame Noodles with Crispy Tofu",
@@ -599,6 +606,16 @@ const pages: Shot[] = [
     tab: "About",
     click: [/Suggested difficulty/, "Edit"],
     shows: "Cleanup",
+  },
+  {
+    name: "recipe-review-step-sheet",
+    path: REVIEW_RECIPE,
+    ready: "Garlic Butter Green Beans",
+    loaded: "3 to check, incl. 1 flagged",
+    editor: true,
+    tab: "Steps",
+    click: /^Unchecked: Melt/,
+    shows: "“200 degrees” → 93 °C, read as °F",
   },
   {
     name: "recipe-review-ready-toast",

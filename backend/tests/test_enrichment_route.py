@@ -794,6 +794,55 @@ def test_step_facts_that_dont_fit_the_recipe_are_refused(
     assert fetch(editor_client, recipe.id)["status"] == "pending"
 
 
+@pytest.mark.parametrize(("c", "code"), [(74, 200), (165, 200), (100, 422)])
+def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
+    editor_client: TestClient, api_store: Store, c: int, code: int
+) -> None:
+    steps = [Step(id="s1", text="Cook to 165 degrees.")]
+    recipe = add(api_store, original=PENDING.original.model_copy(update={"steps": steps}))
+    reading = {"t": "temperature", "c": c, "written": "165 degrees"}
+    segments = [{"t": "text", "v": "Cook to "}, reading, {"t": "text", "v": "."}]
+    facts = {**FACTS, "steps": {"s1": {"segments": {**LLM, "segments": segments}}}}
+
+    response = enrich(editor_client, recipe.id, facts)
+
+    assert response.status_code == code, response.text
+    if code == 200:
+        step = fetch(editor_client, recipe.id)["facts"]["steps"]["s1"]
+        assert step["segments"]["segments"][1] == reading
+    else:
+        assert response.json()["detail"] == "Step s1's 165 degrees isn't what code finds there"
+        assert_nothing_written(editor_client, recipe)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "code"),
+    [
+        ("Bake at 350 to ", ", then hold at 375 degrees.", 422),
+        ("Bake at 350 to 375 degrees, then hold at ", ".", 200),
+    ],
+    ids=["in a half-converted range", "on its own"],
+)
+def test_an_unscaled_temperature_is_accepted_only_where_code_finds_it(
+    editor_client: TestClient, api_store: Store, before: str, after: str, code: int
+) -> None:
+    steps = [Step(id="s1", text="Bake at 350 to 375 degrees, then hold at 375 degrees.")]
+    recipe = add(api_store, original=PENDING.original.model_copy(update={"steps": steps}))
+    segments = [
+        {"t": "text", "v": before},
+        {"t": "temperature", "c": 191, "written": "375 degrees"},
+        {"t": "text", "v": after},
+    ]
+    facts = {**FACTS, "steps": {"s1": {"segments": {**LLM, "segments": segments}}}}
+
+    response = enrich(editor_client, recipe.id, facts)
+
+    assert response.status_code == code, response.text
+    if code == 422:
+        assert response.json()["detail"] == "Step s1's 375 degrees isn't what code finds there"
+        assert_nothing_written(editor_client, recipe)
+
+
 @pytest.mark.parametrize("fact_id", ["s1.segments", "s4.uses"])
 def test_an_issue_on_a_steps_fact_is_accepted(
     editor_client: TestClient, api_store: Store, fact_id: str

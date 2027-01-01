@@ -107,6 +107,19 @@ def pending(store: Store, facts: RecipeFacts = FACTS) -> Recipe:
     return enriched(store, status="pending", step_facts={}, facts=facts)
 
 
+def with_s5(store: Store, text: str) -> Recipe:
+    """The pending stew, with this text for the step Our Version adds."""
+    recipe = pending(store)
+    ours = recipe.our_version
+    assert ours is not None
+    s5 = ours.steps.add[0].model_copy(update={"text": text})
+    steps = ours.steps.model_copy(update={"add": [s5]})
+    store.update_recipe(
+        recipe.model_copy(update={"our_version": ours.model_copy(update={"steps": steps})})
+    )
+    return stored(store, recipe.id)
+
+
 def open_issues(recipe: Recipe) -> dict[str, str]:
     return {i.fact_id: i.reason for i in recipe.issues if i.status == "open"}
 
@@ -277,6 +290,22 @@ def test_a_step_enrich_already_segmented_is_refused(
     assert "s5 isn't an Our Version step waiting for enrich" in response.json()["detail"]
 
 
+@pytest.mark.parametrize(("c", "code"), [(74, 200), (165, 200), (100, 422)])
+def test_either_reading_of_an_unscaled_temperature_is_accepted_and_no_other(
+    editor_client: TestClient, api_store: Store, c: int, code: int
+) -> None:
+    recipe = with_s5(api_store, "Roast to 165 degrees.")
+    reading = {"t": "temperature", "c": c, "written": "165 degrees"}
+    s5 = answer(text("Roast to "), reading, text("."))
+
+    response = enrich_ours(editor_client, recipe, {"s2": brown(), "s5": s5})
+
+    assert response.status_code == code, response.text
+    if code != 200:
+        assert response.json()["detail"] == "Step s5's 165 degrees isn't what code finds there"
+        assert stored(api_store, recipe.id) == recipe
+
+
 # Step Portions across the effective steps
 
 
@@ -307,15 +336,7 @@ def test_answering_two_steps_that_share_a_line_stores_the_later_at_whats_left(
     editor_client: TestClient, api_store: Store
 ) -> None:
     rest = answer(text("Rest the "), beef(0.75), text(" for ten minutes."))
-    recipe = pending(api_store)
-    ours = recipe.our_version
-    assert ours is not None
-    s5 = ours.steps.add[0].model_copy(update={"text": "Rest the beef for ten minutes."})
-    texts = ours.steps.model_copy(update={"add": [s5]})
-    api_store.update_recipe(
-        recipe.model_copy(update={"our_version": ours.model_copy(update={"steps": texts})})
-    )
-    recipe = stored(api_store, recipe.id)
+    recipe = with_s5(api_store, "Rest the beef for ten minutes.")
 
     response = enrich_ours(editor_client, recipe, {"s2": brown(0.75), "s5": rest})
 

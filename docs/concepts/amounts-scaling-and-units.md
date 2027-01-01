@@ -162,6 +162,8 @@ In **Metric**, cups are not possible for a spoon line, so 6 tbsp stays **6 tbsp*
 
 A temperature in a step stores its °C value and its words as written.
 
+For a temperature written with its scale:
+
 | Choice | Rule |
 | --- | --- |
 | **As written** | The words as written. |
@@ -169,6 +171,19 @@ A temperature in a step stores its °C value and its words as written.
 | **US** | As written if in °F. If in °C, converted to °F and rounded to the nearest 5. |
 
 Example: 425°F shows as **220°C** in **Metric** (425°F is 218°C, and 218 rounds to 220).
+
+Some steps give a temperature without a scale, such as "165 degrees" or "350°". Enrichment then reads
+it as °F or °C from the rest of the recipe, and the app names the scale it was read in:
+
+| Written | Read as | **As written** | **Metric** | **US** |
+| --- | --- | --- | --- | --- |
+| 165 degrees | °F | **165 degrees (°F)** | **75°C** | **165°F** |
+| 180 degrees | °C | **180 degrees (°C)** | **180°C** | **355°F** |
+
+The scale is not stored. If the stored °C value is the number written, the temperature was read as °C.
+If not, it was read as °F. In "350 to 375 degrees", the 350 has no degrees of its own, so the whole
+phrase stays as text: only half of it would convert. "350° to 375°" converts at both ends. See
+[the decision](../adr/2026-12-31-unscaled-temperatures-are-offered-in-both-scales.md).
 
 ## Ratio Recipes and Batch Size
 

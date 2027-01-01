@@ -77,8 +77,13 @@ A new unit system resets every line that you tapped to its own unit.
 | --- | --- | --- | --- |
 | 425°F | 425°F | 220°C | 425°F |
 | 200°C | 200°C | 200°C | 390°F |
+| 165 degrees, read as °F | 165 degrees (°F) | 75°C | 165°F |
+| 180 degrees, read as °C | 180 degrees (°C) | 180°C | 355°F |
 
 A converted temperature is rounded to the nearest 5, as an oven dial shows it.
+
+When a step gives no scale, enrichment chooses °F or °C from the rest of the recipe. **As written**
+shows that choice in brackets.
 
 ## Version
 

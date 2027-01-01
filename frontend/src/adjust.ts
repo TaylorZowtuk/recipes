@@ -443,12 +443,25 @@ export function startingBatch(
   return original.default_batch ?? undefined;
 }
 
-// A step's temperature as written when it's already in the unit system's scale (an F scale is
-// °F, any other °C, as the API reads it), else converted to the nearest 5, as an oven dial reads.
-export function temperature({ c, written }: TemperatureSegment, units: Units): string {
+// The scale a step's temperature was read in when its words state none ("165 degrees", "350°"):
+// °C when the stored °C is the number written, else °F. Undefined when they state a scale.
+export function assumedScale({ c, written }: TemperatureSegment): "°F" | "°C" | undefined {
+  if (/[fc]/i.test(written)) return undefined;
+  return Number.parseFloat(written) === c ? "°C" : "°F";
+}
+
+// A step's temperature as written when it's already in the unit system's scale, else converted to
+// the nearest 5, as an oven dial reads. One written with no scale names the scale it was read in,
+// and in that scale shows its number exactly.
+export function temperature(segment: TemperatureSegment, units: Units): string {
+  const { c, written } = segment;
   const nearest5 = (value: number) => Math.round(value / 5) * 5;
-  const fahrenheit = /f/i.test(written);
+  const assumed = assumedScale(segment);
+  const fahrenheit = assumed ? assumed === "°F" : /f/i.test(written);
   if (units === "metric" && fahrenheit) return `${nearest5(c)}°C`;
   if (units === "us" && !fahrenheit) return `${nearest5((c * 9) / 5 + 32)}°F`;
-  return written;
+  if (!assumed) return written;
+  return units === "written"
+    ? `${written} (${assumed})`
+    : `${Number.parseFloat(written)}${assumed}`;
 }

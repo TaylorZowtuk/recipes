@@ -216,7 +216,7 @@ are fixed:
 | `01K7SEED000000000000000004` | Tomato Lentil Soup | Ready. Its only Difficulty is enrichment's suggestion. | Suggested Difficulty, Grocery List aggregation |
 | `01K7SEED000000000000000005` | Grandma-Style Slow-Simmered Beef and Barley Stew … | Pending (enrichment not run). Long title, no photo. | "Enrichment pending", long titles |
 | `01K7SEED000000000000000006` | Smoky Taco Seasoning | Ready. A Ratio Recipe in parts, from a spreadsheet Source. No Batch Size by default. | Batch Size, Ratio Recipes |
-| `01K7SEED000000000000000007` | Garlic Butter Green Beans | Awaiting Review: a new Canonical Ingredient (butter), a conversion, an open Enrichment Issue, a Confirmed substitute (unsalted butter). | Review, Review Items, editing facts, Needs Review |
+| `01K7SEED000000000000000007` | Garlic Butter Green Beans | Awaiting Review: a new Canonical Ingredient (butter), a conversion, an open Enrichment Issue, a Confirmed substitute (unsalted butter), a temperature without a scale (200 degrees, read as °F). | Review, Review Items, editing facts, Needs Review |
 | `01K7SEED000000000000000008` | Everyday Seasoning Salt | Ready. A measured Ratio Recipe with a default Batch Size of 3 tbsp. | Batch Size with a default |
 
 A recipe page's path is `/recipes/<id>/<slug>`, for example
