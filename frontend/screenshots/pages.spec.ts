@@ -7,7 +7,8 @@ import { expect, test } from "@playwright/test";
 // that path on the local API's fake web in Add a recipe, made unique to the project. `click` presses
 // the button with that name last (or each of a list, in order), such as Edit, without saving anything, and `shows` is text that
 // shows once it has. `stubConfirm` answers a review confirm as if it made the recipe Ready, writing
-// nothing, since every project shares the seeded recipe. `stubWeek` answers every week with a
+// nothing, since every project shares the seeded recipe. `stubMatch` matches the seeded recipe's
+// unchecked garlic line, which has no match, to garlic in the recipe the page loads. `stubWeek` answers every week with a
 // fixed plan (WEEK_PLAN, or the one given) and stops the clock on a Wednesday, since every project
 // shares the weeks too. `staples` marks those Canonical Ingredients Pantry Staples in the
 // Collection the page loads, writing nothing, and `expand` opens the disclosure with that summary
@@ -32,6 +33,7 @@ type Shot = {
   click?: string | RegExp | (string | RegExp)[];
   shows?: string;
   stubConfirm?: boolean;
+  stubMatch?: boolean;
   stubWeek?: boolean | typeof WEEK_PLAN;
   staples?: string[];
   expand?: string;
@@ -549,6 +551,15 @@ const pages: Shot[] = [
     editor: true,
   },
   {
+    name: "recipe-review-wordings",
+    path: REVIEW_RECIPE,
+    ready: "Garlic Butter Green Beans",
+    loaded: "3 to check, incl. 1 flagged",
+    editor: true,
+    stubMatch: true,
+    shows: "Also confirms 1 wording for later recipes.",
+  },
+  {
     name: "recipe-review-sheet",
     path: REVIEW_RECIPE,
     ready: "Garlic Butter Green Beans",
@@ -676,6 +687,22 @@ for (const shot of pages) {
         await route.fulfill({
           json: { recipe, confirm_batch: "01K7SHOT00000000000000000B", ready: true },
         });
+      });
+    }
+    if (shot.stubMatch) {
+      await page.route("**/api/v/recipes/01K7SEED000000000000000007/**", async (route) => {
+        const response = await route.fetch();
+        const recipe = await response.json();
+        recipe.facts.ingredients.i3.match = {
+          provenance: "llm",
+          confidence: 0.9,
+          estimated: false,
+          confirmed: false,
+          canonical_id: "01K7SEED0000000000000000C7",
+          fdc_id: 169230,
+          portion_id: 84480,
+        };
+        await route.fulfill({ response, json: recipe });
       });
     }
     if (shot.stubWeek) {
