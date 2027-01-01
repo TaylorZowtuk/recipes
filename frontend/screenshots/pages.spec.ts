@@ -472,6 +472,14 @@ const pages: Shot[] = [
     tab: "Steps",
   },
   {
+    name: "recipe-steps-temperature-metric",
+    path: REVIEW_RECIPE,
+    ready: "Garlic Butter Green Beans",
+    loaded: "side",
+    tab: "Steps",
+    click: [/^Adjust/, "Metric", "Done"],
+  },
+  {
     name: "recipe-steps-timer",
     path: "/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu",
     ready: "Sesame Noodles with Crispy Tofu",
