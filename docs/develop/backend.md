@@ -376,7 +376,7 @@ Design rules (see the [enrichment pipeline ADR](../adr/2026-09-26-enrichment-pip
   line, durations and temperatures found in a step ([`offers.py`](../../backend/src/recipes/offers.py)), and
   where a step names a line. The model writes no number except a Step Portion, a substitute's ratio and a
   Suggested Difficulty. A temperature without a scale is offered as °F and as °C, and the model keeps at
-  most one.
+  most one. Two numbers that share a scale ("350-375°F") are one offer.
 - **The CLI sends only FDC ids** (`fdc_id`, `portion_id`) and the `fdc_release` it read. The API builds
   each conversion and each substitute's numbers from its own FDC Snapshot, and refuses another release.
 - **Every Original line id is stable.** Facts are keyed by line and step id, never by position.

@@ -195,7 +195,7 @@ flowchart LR
     line --> match["match<br/>canonical_id, fdc_id, portion_id"]
     line --> conv["conversion<br/>fdc_id, density or grams per count,<br/>refused, per_100g"]
     line --> subs["substitutions<br/>items: wording, canonical_id,<br/>ratio, note, fdc numbers"]
-    step["Step s2"] --> seg["segments<br/>text, ingredient (ref, portion),<br/>duration (low_s, high_s),<br/>temperature (c)"]
+    step["Step s2"] --> seg["segments<br/>text, ingredient (ref, portion),<br/>duration (low_s, high_s),<br/>temperature (c, second_c)"]
     step --> uses["uses<br/>[{ref, portion}]"]
 ```
 
@@ -205,7 +205,7 @@ flowchart LR
 | `MatchFact` | `canonical_id`, `fdc_id` (every match has a food: the closest when none fits), `portion_id` |
 | `ConversionFact` | `fdc_id`, `dataset` (`foundation`, `sr_legacy`), `release`, `density_g_per_ml`, `grams_per_count`, `count_unit`, `refused` (why it does not convert), `per_100g` (`kcal`, `protein_g`, `fat_g`, `carbs_g`, `sodium_mg`) |
 | `SubstitutionsFact` | `items`: up to 5 of `{wording, canonical_id, ratio (over 0, at most 10), note, fdc_id, portion_id, fdc}` (`fdc` holds the numbers). Only Our Version holds an empty list |
-| `SegmentsFact` | `segments`: in order, together exactly the step's text. `{t: "text", v}`, `{t: "ingredient", ref, written, portion}`, `{t: "duration", low_s, high_s, written}`, `{t: "temperature", c, written}`. When `written` has no scale, `c` equal to its number means it was read as °C, otherwise °F |
+| `SegmentsFact` | `segments`: in order, together exactly the step's text. `{t: "text", v}`, `{t: "ingredient", ref, written, portion}`, `{t: "duration", low_s, high_s, written}`, `{t: "temperature", c, second_c, written}`. `second_c` is the second of two numbers that share a scale ("350-375°F"), in whole °C and not always the higher; null for a single temperature. When `written` has no scale, `c` equal to its first number means it was read as °C, otherwise °F |
 | `UsesFact` | `uses`: `[{ref, portion}]`. Across all steps, a line's portions add up to at most 1 |
 | `DifficultyFact` | `prep`, `cook`, `cleanup` |
 

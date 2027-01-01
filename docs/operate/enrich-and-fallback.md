@@ -208,7 +208,7 @@ Review.
 | Part | Holds |
 | --- | --- |
 | `fdc_release`, `store_categories`, `families` | Shared by every recipe |
-| `recipes[]` | Each Pending recipe: its `offer_id`, each line with its parse, the numbers a quantity can be read as, candidate Canonical Ingredients and FDC foods with portions, offered substitutes; each step with the durations and temperatures code found in it (`o1`, `o2`…) and default uses. A temperature without a scale has two offers, `read_as` °F and °C |
+| `recipes[]` | Each Pending recipe: its `offer_id`, each line with its parse, the numbers a quantity can be read as, candidate Canonical Ingredients and FDC foods with portions, offered substitutes; each step with the durations and temperatures code found in it (`o1`, `o2`…) and default uses. A temperature without a scale has two offers, `read_as` °F and °C. Two numbers that share a scale ("350-375°F") are one offer, with the second in `second_c` |
 | `our_versions[]` | Each Ready recipe whose Our Version Status is Pending: its edited and added steps without Segments, the effective lines with their parses, and `context_steps` (read only) |
 | `instructions` | How to answer |
 

@@ -1,5 +1,7 @@
 # A temperature written without a scale is offered as °F and as °C, and the model picks one
 
+Superseded in part by [Two numbers that share a scale are one temperature, and both convert](2026-12-31-two-numbers-that-share-a-scale-are-one-temperature.md): "350 to 375 degrees" and "350° to 375°" are each one temperature with two numbers, offered once as °F and once as °C, and a temperature Segment also holds the second number. Everything else here stands.
+
 Code found a temperature in a step only when its scale was written: "350°F", "180 degrees C". A step that says "cook to 165 degrees" offered nothing, so the number stayed plain text. It didn't follow the Metric/US choice, and nothing told a reader which scale it meant (TaylorZowtuk/recipes#211). The rest of the recipe usually makes the scale plain, but reading that takes judgment.
 
 ## Decision
