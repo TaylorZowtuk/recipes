@@ -105,9 +105,14 @@ test("guide/review-enrichment-flagged-sheet", async ({ page }) => {
         target: detail(page, "Enrichment Issue"),
         label: 4,
       },
-      { target: dialog.locator(".sheet-actions .review-note"), label: 5 },
-      { target: dialog.getByRole("button", { name: "Edit" }), label: 6 },
-      { target: dialog.getByRole("button", { name: "Accept correction" }), label: 7 },
+      {
+        target: dialog.locator(".sheet-actions .review-note"),
+        label: 5,
+        corner: "bottom-right",
+      },
+      { target: dialog.locator(".wording-note"), label: 6, corner: "bottom-right" },
+      { target: dialog.getByRole("button", { name: "Edit" }), label: 7 },
+      { target: dialog.getByRole("button", { name: "Accept correction" }), label: 8 },
     ],
     { element: dialog, padding: 0 },
   );
