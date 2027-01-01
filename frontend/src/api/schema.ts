@@ -3069,11 +3069,14 @@ export interface components {
         };
         /**
          * TemperatureSegment
-         * @description A temperature written in a step, in whole degrees Celsius.
+         * @description A temperature written in a step, in whole degrees Celsius, or two that share a scale:
+         *     "350-375°F", "425 to 350°F".
          */
         "TemperatureSegment-Input": {
             /** C */
             c: number;
+            /** Second C */
+            second_c?: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3084,11 +3087,14 @@ export interface components {
         };
         /**
          * TemperatureSegment
-         * @description A temperature written in a step, in whole degrees Celsius.
+         * @description A temperature written in a step, in whole degrees Celsius, or two that share a scale:
+         *     "350-375°F", "425 to 350°F".
          */
         "TemperatureSegment-Output": {
             /** C */
             c: number;
+            /** Second C */
+            second_c: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

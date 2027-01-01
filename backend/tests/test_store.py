@@ -225,6 +225,18 @@ def test_adding_a_recipe_writes_its_card_and_bumps_the_collection(store: Store) 
     assert store.collection_version() == before + 1
 
 
+def test_a_temperature_stored_without_a_second_number_loads_as_a_single_one(store: Store) -> None:
+    added = store.add_recipe(RECIPES[0])
+    response: Any = store.client.get_item(TableName=store.table, Key=recipe_key(added.id))
+    item = response["Item"]
+    segments = item["facts"]["M"]["steps"]["M"]["s1"]["M"]["segments"]["M"]["segments"]["L"]
+    (temperature,) = (s["M"] for s in segments if s["M"]["t"]["S"] == "temperature")
+    del temperature["second_c"]
+    store.client.put_item(TableName=store.table, Item=item)
+
+    assert store.get_recipe(added.id) == added
+
+
 def test_updating_a_recipe_bumps_its_version_its_card_and_the_collection(store: Store) -> None:
     added = store.add_recipe(RECIPES[0])
     before = store.collection_version()
