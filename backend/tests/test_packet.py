@@ -842,6 +842,9 @@ def read(text: str) -> list[tuple[str, int, int | None]]:
         ("Bake at gas mark 4 or 350-375\u00b0F.", [("350-375\u00b0F", 177, 191)]),
         ("Bake at gas mark 4-5, 350-375\u00b0F.", [("350-375\u00b0F", 177, 191)]),
         ("Smoke at 200 to 100\u00b0C.", [("200 to 100\u00b0C", 200, 100)]),
+        # 200°F is about 100°C, and 400°F about 200°C, but a rising range is no second scale.
+        ("Smoke at 100-200\u00b0F.", [("100-200\u00b0F", 38, 93)]),
+        ("Grill at 200\u2013400\u00b0F.", [("200\u2013400\u00b0F", 93, 204)]),
         # Two temperatures that each have a scale.
         ("Bake at 350\u00b0F-375\u00b0F.", [("350\u00b0F", 177, None), ("375\u00b0F", 191, None)]),
         ("Bake at 350F to 375F.", [("350F", 177, None), ("375F", 191, None)]),

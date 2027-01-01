@@ -114,8 +114,12 @@ def read_as(segment: TemperatureSegment) -> Literal["°F", "°C"] | None:
     return "°C" if segment.c == int(number[0]) else "°F"
 
 
-def _in_two_scales(first: int, second: int) -> bool:
-    """Whether two numbers are one temperature in °F and in °C, either way round."""
+def _in_two_scales(first: int, join: str, second: int) -> bool:
+    """Whether two joined numbers are one temperature in °F and in °C, either way round after "or".
+    After a dash only falling numbers are, "350-180°C", since "200-400°F" is a range.
+    """
+    if join.lower() != "or" and (join not in "-\u2013" or first < second):
+        return False
     return any(
         abs(_celsius(fahrenheit) - celsius) <= SAME_TEMPERATURE
         for fahrenheit, celsius in ((first, second), (second, first))
@@ -141,7 +145,7 @@ def _pairs(text: str, durations: set[int]) -> list[Found]:
         if (
             start in listed
             or (not scale and match.start("second") in joined)
-            or (match["join"].lower() in {"-", "\u2013", "or"} and _in_two_scales(first, second))
+            or _in_two_scales(first, match["join"], second)
         ):
             continue
         fahrenheit = (_celsius(first), _celsius(second))

@@ -29,7 +29,7 @@ Code read only the second number of "350-375°F". The first stayed plain text, s
 These are found as they were before:
 
 - **A single-digit number before a three-digit one:** "gas mark 4 or 350°F". As a pair, **Metric** would show gas mark -15.
-- **One temperature in two scales,** joined by "or", a hyphen or an en dash: "350 degrees or 180°C", "180 or 350°F", "350° or 180°". As a pair, the first would read 350 as °C. Code takes two numbers as one temperature when one read as °F is within 10 °C of the other read as °C.
+- **One temperature in two scales,** joined by "or", or falling across a hyphen or an en dash: "350 degrees or 180°C", "180 or 350°F", "350° or 180°", "350-180°C". As a pair, the first would read 350 as °C. A rising range such as "200-400°F" is a pair, though 400°F is about 200°C. Code takes two numbers as one temperature when one read as °F is within 10 °C of the other read as °C.
 - **Three or more numbers:** "350, 375 or 400°F", "325 to 350 to 375°F".
 - **A first number that is part of a decimal, a fraction, a number with a thousands comma or a negative:** "37.5-40°C", "-18 to 4°C". Code would read only its last digits, or lose its sign.
 - **Other joins:** an em dash, a minus sign, and "and" without "between".
