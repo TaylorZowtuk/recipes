@@ -139,8 +139,8 @@ describe("the line sheet's wording text", () => {
     [...sheet(r, c).querySelectorAll(".sheet-actions button")].map((b) => b.textContent);
 
   const WILL =
-    "Later recipes will always match “chicken thighs” to bone-in chicken thigh, even if you undo. If that isn't always right, edit the name first.";
-  const NOT_YET = "“chicken thighs” isn't Confirmed yet.";
+    "Later recipes will always match “chicken thighs” to bone-in chicken thigh, even if you undo. If that isn’t always right, edit the name first.";
+  const NOT_YET = "“chicken thighs” isn’t Confirmed yet.";
   const AS_BONE_IN = "“chicken thighs” is Confirmed as bone-in chicken thigh.";
   const KEEPS = `${AS_BONE_IN} Confirming keeps boneless chicken thigh on this line only.`;
 

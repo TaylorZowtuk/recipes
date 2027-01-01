@@ -372,9 +372,9 @@ function WordingNote({
     if (line.confirms && cached.canonical_id !== line.canonicalId)
       said += ` Confirming keeps ${canonical} on this line only.`;
   } else if (line.confirms) {
-    said = `Later recipes will always match ${wording} to ${canonical}, even if you undo. If that isn't always right, edit the name first.`;
+    said = `Later recipes will always match ${wording} to ${canonical}, even if you undo. If that isn’t always right, edit the name first.`;
   } else {
-    said = `${wording} isn't Confirmed yet.`;
+    said = `${wording} isn’t Confirmed yet.`;
   }
   return <p className="wording-note">{said}</p>;
 }
