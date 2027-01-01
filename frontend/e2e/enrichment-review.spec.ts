@@ -217,9 +217,13 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   const path = `peach-cobbler-${attempt(testInfo)}`;
   const id = await addRecipe(page, path);
   const rice = `cooked rice ${attempt(testInfo)}`;
+  const data = enrichment(rice);
+  // Names of this attempt's own, so no other test has Confirmed their wordings.
+  data.facts.ingredients.i2.parse.name = `olive oil ${attempt(testInfo)}`;
+  data.facts.ingredients.i3.parse.name = `kosher salt ${attempt(testInfo)}`;
   const enriched = await page.request.put(`/api/recipes/${id}/enrichment`, {
     headers: SERVICE_TOKEN,
-    data: enrichment(rice),
+    data,
   });
   expect(enriched.status(), await enriched.text()).toBe(200);
   expect(await statusOf(page, id)).toBe("awaiting_review");
@@ -243,6 +247,7 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   const ingredients = page.getByRole("tabpanel", { name: /^Ingredients/ });
   // The bar counts this tab as the card counts the recipe.
   await expect(ingredients).toContainText("3 to check, incl. 1 flagged");
+  await expect(ingredients).toContainText("Also confirms 2 wordings for later recipes.");
   await ingredients.getByRole("button", { name: "Confirm 2 on this tab" }).click();
   await expect(toast(page, "Confirmed.")).toBeVisible();
   // The button is gone, so focus moves to the tab rather than dropping to the page.
@@ -265,6 +270,12 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   await expect(sheet).toContainText(
     `${rice} is a new Canonical Ingredient. Confirming adds ${rice} for every recipe that uses it.`,
   );
+  // And what accepting does to its wording, which Undo won't reverse.
+  const wording = sheet.locator(".wording-note");
+  await expect(wording).toBeInViewport({ ratio: 1 });
+  await expect(wording).toHaveText(
+    `Later recipes will always match “${rice}” to ${rice}, even if you undo. If that isn’t always right, edit the name first.`,
+  );
   await sheet.getByRole("button", { name: "Accept correction" }).click();
   await expect(sheet).toBeHidden();
   await expect(toast(page, "Confirmed.")).toBeVisible();
@@ -278,8 +289,9 @@ test("an editor adds a recipe, then reviews it to Ready", async ({ page }, testI
   await expect(flagged).toBeVisible();
   await expect(tab("Ingredients", 1)).toBeVisible();
 
-  // Accepted again, the tab has nothing left to check.
+  // The wording stays Confirmed. Accepted again, the tab has nothing left to check.
   await flagged.click();
+  await expect(wording).toHaveText(`“${rice}” is Confirmed as ${rice}.`);
   await sheet.getByRole("button", { name: "Accept correction" }).click();
   await expect(ingredients.getByRole("button", { name: /^Confirmed: cooked rice/ })).toBeVisible();
   await expect(tab("Ingredients")).toBeVisible();
