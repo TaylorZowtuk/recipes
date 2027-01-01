@@ -940,7 +940,10 @@ def test_a_pair_without_a_scale_is_found_among_other_words(
         ("Bake at 180 or 350\u00b0F.", [("350\u00b0F", 177)]),
         ("BAKE AT 350 OR 180\u00b0C.", [("180\u00b0C", 180)]),
         ("Bake at 400 or 200\u00b0C.", [("200\u00b0C", 200)]),
-        ("Bake at 350\u00b0-180\u00b0.", [*both("350\u00b0", 177, 350), *both("180\u00b0", 82, 180)]),
+        (
+            "Bake at 350\u00b0-180\u00b0.",
+            [*both("350\u00b0", 177, 350), *both("180\u00b0", 82, 180)],
+        ),
         ("Bake at 350-180\u00b0C.", [("180\u00b0C", 180)]),
         ("Bake at 350\u2013180\u00b0C.", [("180\u00b0C", 180)]),
         (
