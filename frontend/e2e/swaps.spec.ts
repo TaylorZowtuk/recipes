@@ -43,6 +43,8 @@ test("swap the milk for yogurt, see the kcal follow, and find it reset on return
 test("the time line with a Stated Time and uncounted ingredients fits the page", async ({
   page,
 }) => {
+  // Narrow enough that the line has to wrap to fit.
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu");
   await expect(kcal(page)).toHaveText(
     /^30 min · ≈ \d+ kcal per serving, \d+ ingredients not counted$/,

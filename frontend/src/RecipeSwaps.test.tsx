@@ -321,12 +321,17 @@ describe("swaps", () => {
   });
 
   it("clears the swaps when Adjust switches the version, and the nutrition follows the version", () => {
-    open(withOurVersion());
+    const recipe = withOurVersion();
+    // Our Version measures the salt, with no weight for it, so it warns too.
+    const ours = recipe.our_version!;
+    ours.ingredients.edit.c = { text: "1 tsp salt", component: null };
+    ours.facts.ingredients.c = { ...recipe.facts.ingredients.c!, parse: parse("salt", 1, "tsp") };
+    open(recipe);
     // 200 g flour and 4 × 50 g eggs, serving 2.
-    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 1 ingredient not counted");
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 2 ingredients not counted");
     tap("Swap flour for oat flour");
     expect(lineName()).toBe("oat flour");
-    expect(heroTime()).toBe("45 min · ≈ 450 kcal per serving, 1 ingredient not counted");
+    expect(heroTime()).toBe("45 min · ≈ 450 kcal per serving, 2 ingredients not counted");
     tap("Adjust");
     tap("Original");
     expect(lineName()).toBe("flour");
@@ -336,7 +341,7 @@ describe("swaps", () => {
     expect(button("Swap flour for rice flour").textContent).toBe("⇄ Swap");
     tap("Our Version");
     expect(lineName()).toBe("flour");
-    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 1 ingredient not counted");
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 2 ingredients not counted");
     expect(nutrition()[0]).toBe("Calories ≈ 250 kcal");
   });
 
