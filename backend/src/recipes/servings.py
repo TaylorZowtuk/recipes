@@ -31,7 +31,12 @@ def servings_in(text: str) -> float | None:
         return _middle(count)
     for match in _SERVINGS.finditer(text):
         if count := _COUNT.fullmatch(match[1] or match[2]):
-            return _middle(count)
+            servings = _middle(count)
+            # "2 cookies = 1 serving" also says what a serving is, so "1 serving" after another
+            # number isn't the recipe's count.
+            if match[2] and servings == 1 and re.search(_DIGITS, text[: match.start()]):
+                continue
+            return servings
     return None
 
 

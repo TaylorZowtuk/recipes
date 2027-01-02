@@ -39,6 +39,11 @@ from recipes.servings import servings_in
         ("1 serving = 2 tacos, 6 servings", 6),
         ("4 TO 6 servings", 5),
         ("Serves 1\u00bd, 6 servings", 6),
+        ("1 cake = 8 servings", 8),
+        ("Yield = 1 serving", 1),
+        ("1 serving (1 cup)", 1),
+        ("2 tacos = 1 serving, 6 servings", 6),
+        ("12 cookies, serves 1", 1),
     ],
 )
 def test_a_bare_number_or_one_beside_a_serving_word_is_servings(text: str, servings: float) -> None:
@@ -89,6 +94,12 @@ def test_a_bare_number_or_one_beside_a_serving_word_is_servings(text: str, servi
         "12 muffins (1 serving each)",
         "1 serving size 2 cups",
         "2 loaves, 8 servings each",
+        "24 cookies (2 cookies = 1 serving)",
+        "24 cookies (2 cookies is 1 serving)",
+        "24 cookies, 2 = 1 serving",
+        "24 cookies, 1 serving per cookie",
+        "24 cookies, 1 serving equals 2",
+        "1 serving equals 2 cookies",
     ],
 )
 def test_any_other_wording_gives_no_servings(text: str) -> None:
