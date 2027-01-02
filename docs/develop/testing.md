@@ -137,6 +137,7 @@ Under `make e2e` and `make dev`, `PoliteFetcher` is replaced by `FakeWebsite`
 | `/blocked/…` | 403: a waiting Queued Ingest |
 | `/robots-denied/…` | robots.txt refuses it: a Queued Ingest that needs its page |
 | `/no-recipe/…` | A page with no recipe: a waiting Queued Ingest |
+| `/no-servings/<slug>` | The same recipe page, whose yield, "1 large pot", gives no servings |
 | `/photos/<name>.png` | A generated placeholder photo (`-square` 800×800, `-wide` 1600×900, else 1200×800) |
 | `/photos/missing/…` | 404 |
 

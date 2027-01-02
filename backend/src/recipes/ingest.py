@@ -29,6 +29,7 @@ from recipes.models import (
     Step,
     WebsiteSource,
 )
+from recipes.servings import servings_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -425,16 +426,26 @@ def _optional(field: Callable[[], object]) -> str | None:
     return (value.strip() or None) if isinstance(value, str) else None
 
 
+_JUST_A_NUMBER = re.compile(r"[\d.,]+")
+
+
 def _yield(value: object) -> RecipeYield | None:
-    """The yield as written. Its servings only when it's a bare number, else enrichment's job."""
-    if isinstance(value, list) and value:
-        value = cast("list[object]", value)[0]
-    if isinstance(value, int) and not isinstance(value, bool):
-        return RecipeYield(text=str(value), servings=value)
-    if isinstance(value, str) and value.strip():
-        servings = int(value) if value.strip().isdigit() else None
-        return RecipeYield(text=value, servings=servings)
-    return None
+    """The yield as written, with the servings its text gives. From a list, the first entry that
+    isn't just a number, or the first if they all are.
+    """
+    entries = cast("list[object]", value) if isinstance(value, list) else [value]
+    texts = [
+        str(entry)
+        for entry in entries
+        if isinstance(entry, str | int | float) and not isinstance(entry, bool)
+    ]
+    texts = [text for text in texts if text.strip()]
+    if not texts:
+        return None
+    text = next((t for t in texts if not _JUST_A_NUMBER.fullmatch(t.strip())), texts[0])
+    # Built first, so a text past its limit is refused before it's searched.
+    recipe_yield = RecipeYield(text=text)
+    return recipe_yield.model_copy(update={"servings": servings_in(text)})
 
 
 def _stated_time(value: object) -> StatedTime | None:

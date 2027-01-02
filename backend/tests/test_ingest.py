@@ -157,7 +157,7 @@ def test_parsing_captures_the_original_as_written() -> None:
     assert original.steps[0].text == "Warm the dashi until it steams."
     assert original.recipe_yield is not None
     assert original.recipe_yield.text == "Serves 4"
-    assert original.recipe_yield.servings is None
+    assert original.recipe_yield.servings == 4
     assert original.stated_times.prep == StatedTime(text="PT10M", seconds=600)
     assert original.stated_times.cook == StatedTime(text="about 20 minutes", seconds=None)
     assert original.stated_times.total == StatedTime(text="PT1H15M", seconds=4500)
@@ -208,8 +208,12 @@ def test_a_recipe_past_an_originals_limits_is_no_recipe() -> None:
     assert (type(failed.value), failed.value.reason) == (IngestFailed, "no_recipe")
 
 
-def recipe_page(image: object = None, og_images: tuple[str, ...] = ()) -> str:
-    """A minimal synthetic recipe page with `image` in its JSON-LD and `og_images` as og:image."""
+def recipe_page(
+    image: object = None, og_images: tuple[str, ...] = (), recipe_yield: object = None
+) -> str:
+    """A minimal synthetic recipe page with `image` and `recipe_yield` in its JSON-LD and
+    `og_images` as og:image.
+    """
     recipe: dict[str, object] = {
         "@context": "https://schema.org",
         "@type": "Recipe",
@@ -219,6 +223,8 @@ def recipe_page(image: object = None, og_images: tuple[str, ...] = ()) -> str:
     }
     if image is not None:
         recipe["image"] = image
+    if recipe_yield is not None:
+        recipe["recipeYield"] = recipe_yield
     metas = "".join(f'<meta property="og:image" content="{url}">' for url in og_images)
     return (
         f"<!doctype html><html><head>{metas}"
@@ -227,6 +233,50 @@ def recipe_page(image: object = None, og_images: tuple[str, ...] = ()) -> str:
 
 
 PAGE_URL = "https://plateful.test/recipes/garlic-rice"
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "servings"),
+    [
+        ("6", "6", 6),
+        (6, "6", 6),
+        (6.0, "6.0", 6),
+        ("6.0", "6.0", 6),
+        ("4 to 6", "4 to 6", 5),
+        ("4\u20136", "4\u20136", 5),
+        ("6 servings", "6 servings", 6),
+        (" Serves 6 ", " Serves 6 ", 6),
+        ("6 Servings (5 cups of sauce)", "6 Servings (5 cups of sauce)", 6),
+        ("4 to 6 servings", "4 to 6 servings", 5),
+        ("Serves 4-6", "Serves 4-6", 5),
+        ("4-5 servings", "4-5 servings", 4.5),
+        ("24 cookies", "24 cookies", None),
+        ("5 cups", "5 cups", None),
+        ("0", "0", None),
+        (0, "0", None),
+        ("\u00b2", "\u00b2", None),
+        (["4", "4 to 6"], "4 to 6", 5),
+        (["6", "6 servings"], "6 servings", 6),
+        (["24", "24 cookies"], "24 cookies", None),
+        (["24 cookies", "6 servings"], "24 cookies", None),
+        ([4, "Serves 4"], "Serves 4", 4),
+        (["", "  ", "Serves 4"], "Serves 4", 4),
+        (["6", "8"], "6", 6),
+    ],
+)
+def test_a_yield_is_kept_as_written_with_its_servings(
+    value: object, text: str, servings: float | None
+) -> None:
+    recipe_yield = parse(recipe_page(recipe_yield=value), PAGE_URL).original.recipe_yield
+
+    assert recipe_yield is not None
+    assert (recipe_yield.text, recipe_yield.servings) == (text, servings)
+    assert type(recipe_yield.servings) is type(servings)
+
+
+@pytest.mark.parametrize("value", ["", " ", [], ["", " "], {"value": 6}, True])
+def test_a_yield_with_no_text_or_number_is_left_out(value: object) -> None:
+    assert parse(recipe_page(recipe_yield=value), PAGE_URL).original.recipe_yield is None
 
 
 @pytest.mark.parametrize(

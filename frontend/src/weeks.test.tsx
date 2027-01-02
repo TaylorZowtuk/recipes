@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => {
       plans: {
         "2026-11-23": {
           // SCHEMA_VERSION, which vi.hoisted runs before the imports to read.
-          schema_version: 2,
+          schema_version: 3,
           week_start: "2026-11-23",
           days: [[], [], [], [], [], [], []],
           grocery_ticks: ["c:garlic|count:2"],
