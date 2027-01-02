@@ -194,8 +194,9 @@ Nutrition per serving:
 
 !!! note
     In the seeded example, only the tahini line has a Confirmed conversion, so most lines are
-    **Not counted**, the estimate is low and the header says `8 ingredients not counted`. An Editor improves the estimate by confirming
-    conversions in [Review enrichment](review-enrichment.md).
+    **Not counted**, the estimate is low and the header says `8 ingredients not counted`. An
+    Editor improves the estimate by confirming conversions in
+    [Review enrichment](review-enrichment.md).
 
 ## Our Version markers
 
