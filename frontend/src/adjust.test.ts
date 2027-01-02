@@ -162,6 +162,13 @@ describe("Metric", () => {
     expect(show(line(2.2046226, "lb", "mass"), "metric")).toBe("1 kg");
   });
 
+  it("reads the plural and spelled-out measures the API knows", () => {
+    expect(show(line(2, "tsps", "volume"), "written", 3)).toBe("2 tbsp");
+    expect(show(line(8, "tbsps", "volume"), "written", 2)).toBe("1 cup");
+    expect(show(line(1, "fluid ounce", "volume"), "metric")).toBe("30 ml");
+    expect(show(line(2, "fluid ounces", "volume"), "metric")).toBe("59 ml");
+  });
+
   it("converts cups, fl oz, pints, quarts and gallons to ml, and l from 1000 ml", () => {
     expect(show(line(1, "cup", "volume"), "metric")).toBe("237 ml");
     expect(show(line(2, "floz", "volume"), "metric")).toBe("59 ml");

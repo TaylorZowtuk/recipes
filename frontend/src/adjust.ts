@@ -95,10 +95,10 @@ add("volume", "ml|milliliter|milliliters|millilitre|millilitres|cc|cm3", 1, true
 add("volume", "cl|centiliter|centiliters|centilitre|centilitres", 10, true);
 add("volume", "dl|deciliter|deciliters|decilitre|decilitres", 100, true);
 add("volume", "l|liter|liters|litre|litres", 1000, true);
-add("volume", "tsp|teaspoon|teaspoons", TSP, false);
-add("volume", "tbsp|tablespoon|tablespoons", TBSP, false);
+add("volume", "tsp|tsps|teaspoon|teaspoons", TSP, false);
+add("volume", "tbsp|tbsps|tablespoon|tablespoons", TBSP, false);
 add("volume", "cup|cups", CUP, false);
-add("volume", "floz|fl oz|fl", CUP / 8, false);
+add("volume", "floz|fl oz|fl|fluid ounce|fluid ounces", CUP / 8, false);
 add("volume", "pt|pint|pints", 2 * CUP, false);
 add("volume", "qt|quart|quarts", 4 * CUP, false);
 add("volume", "gal|gallon|gallons", 16 * CUP, false);

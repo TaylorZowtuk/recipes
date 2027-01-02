@@ -237,8 +237,8 @@ VOLUME_UNITS = frozenset(
     | {"litre", "litres", "cl", "centiliter", "centiliters", "centilitre", "centilitres"}
     | {"dl", "deciliter", "deciliters", "decilitre", "decilitres", "cc", "cm3"}
     | {"tsp", "tsps", "teaspoon", "teaspoons", "cup", "cups"}
-    | {"tbsp", "tbsps", "tbs", "tablespoon", "tablespoons"}
-    | {"floz", "fl oz", "fl", "fluid ounce", "fluid ounces", "pt", "pts", "pint", "pints"}
+    | {"tbsp", "tbsps", "tablespoon", "tablespoons"}
+    | {"floz", "fl oz", "fl", "fluid ounce", "fluid ounces", "pt", "pint", "pints"}
     | {"qt", "quart", "quarts", "gal", "gallon", "gallons", "jig"}
 )
 

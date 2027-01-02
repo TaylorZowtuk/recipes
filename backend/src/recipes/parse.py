@@ -36,13 +36,15 @@ PART = re.compile(
     (?P<part>parts?)\b(?![-\u2010-\u2015]|\s+skim\b)""",
     re.IGNORECASE | re.VERBOSE,
 )
-# A mass or volume right after an amount, whatever its capitals: "1 Tbsp", "14-Oz", "4 Fl. Oz.".
+# A mass or volume, whatever its capitals, that starts the line ("Cup milk") or follows an amount
+# ("1 Tbsp", "14-Oz", "4 Fl. Oz.") and any packing ("1 firmly packed Cup", "1 (packed) Cup").
 # Not "T", "t" or "Ts", whose case the parser reads, nor "Cups" in "3 Peanut Butter Cups".
 MEASURES = "|".join(sorted(MASS_UNITS | VOLUME_UNITS, key=len, reverse=True))
 MEASURE = re.compile(
-    rf"(?P<amount>(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|an?)\b)[\s-]*)"
-    rf"(?P<unit>{MEASURES.replace('fl oz', r'fl\.?\s+oz')})\b",
-    re.IGNORECASE,
+    rf"""(?P<before>^|(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|eleven|twelve|fifteen|an?)\b)[\s-]*
+    (?:\(?(?:(?:firmly|lightly|loosely)\s+)?packed\)?\s+)?)
+    (?P<unit>{MEASURES.replace("fl oz", r"fl\.?\s+oz").replace(" ", r"\s+")})\b""",
+    re.IGNORECASE | re.VERBOSE,
 )
 
 # A text that one pair of brackets wraps whole: "(minced)", "(peeled (and diced))". Not
@@ -62,7 +64,7 @@ def parse_line(text: str) -> ParseFact:
     # The parser keeps "N dozen" as an amount only when "dozen" is lowercase, and knows "Tbsp" as
     # a measure only as "tbsp". Lowercasing them leaves every character at its place in the line.
     lowered = MEASURE.sub(
-        lambda found: found["amount"] + found["unit"].lower(), DOZEN_WORD.sub("dozen", read_as)
+        lambda found: found["before"] + found["unit"].lower(), DOZEN_WORD.sub("dozen", read_as)
     )
     parsed = parse_ingredient(lowered, separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is

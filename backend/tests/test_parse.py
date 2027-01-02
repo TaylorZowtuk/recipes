@@ -426,17 +426,34 @@ def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
         ("1½Cups milk", (1.5, 1.5), "cup", "volume", "milk"),
         ("One Cup milk", (1, 1), "cup", "volume", "milk"),
         ("1/2-Cup milk", (0.5, 0.5), "cup", "volume", "milk"),
+        ("A Cup milk", (1, 1), "cup", "volume", "milk"),
+        ("Twelve Ounces beef", (12, 12), "oz", "mass", "beef"),
+        ("Eleven Cups milk", (11, 11), "cup", "volume", "milk"),
+        ("Fifteen Ounces beans", (15, 15), "oz", "mass", "beans"),
         ("4 Fl Oz milk", (4, 4), "floz", "volume", "milk"),
         ("4 Fl. Oz. milk", (4, 4), "floz", "volume", "milk"),
+        ("1 Fluid Ounce rum", (1, 1), "floz", "volume", "rum"),
         ("2 Fluid Ounces rum", (2, 2), "floz", "volume", "rum"),
+        ("2 Tbs oil", (2, 2), "tbsp", "volume", "oil"),
+        ("2 Pts cream", (2, 2), "pt", "volume", "cream"),
         ("1 Litre milk", (1, 1), "l", "volume", "milk"),
         ("1 Oz cheese", (1, 1), "oz", "mass", "cheese"),
+        ("An Ounce cheese", (1, 1), "oz", "mass", "cheese"),
         ("1 Lb beef", (1, 1), "lb", "mass", "beef"),
         ("1 Kg flour", (1, 1), "kg", "mass", "flour"),
         # Two amounts in different measures are one amount, in the first's.
         ("1 Tbsp plus 1 Tsp salt", (4 / 3, 4 / 3), "tbsp", "volume", "salt"),
         ("1 Cup plus 2 Tbsp flour", (1.125, 1.125), "cup", "volume", "flour"),
         ("1 Lb 2 Oz beef", (1.125, 1.125), "lb", "mass", "beef"),
+        # How the measure is packed, between its amount and it.
+        ("1 packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
+        ("1/2 packed Cup basil", (0.5, 0.5), "cup", "volume", "basil"),
+        ("1 firmly packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
+        ("1 (packed) Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 Loosely Packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        # A measure starting the line is one of it.
+        ("Cup milk", (1, 1), "cup", "volume", "milk"),
+        ("Tbsp olive oil", (1, 1), "tbsp", "volume", "olive oil"),
         # All capitals, and the one-letter spellings whose case tells them apart.
         ("2 TBSP olive oil", (2, 2), "tbsp", "volume", "olive oil"),
         ("1 T olive oil", (1, 1), "tbsp", "volume", "olive oil"),
@@ -460,6 +477,7 @@ def test_a_measures_capitals_dont_change_how_it_is_read(
         ("1 Pound cake (or angel cake)", 1, None, "count", "Pound cake"),
         ("2 slices Pound Cake", 2, "slices", "count", "Pound Cake"),
         ("3 Reese's Peanut Butter Cups", 3, None, "count", "Reese's Peanut Butter Cups"),
+        ("3 Peanut Butter Cups", 3, None, "count", "Peanut Butter Cups"),
         ("1 Cup Pound Cake crumbs", 1, "cup", "volume", "Pound Cake crumbs"),
     ],
 )
@@ -470,6 +488,20 @@ def test_a_measures_word_in_the_name_keeps_its_capitals(
 
     assert fact.quantity == Quantity(low=quantity, high=quantity)
     assert (fact.unit, fact.unit_kind, fact.name) == (unit, kind, name)
+
+
+@pytest.mark.parametrize(
+    ("line", "lowercase", "name"),
+    [
+        ("Pound cake, sliced", "pound cake, sliced", "Pound cake"),
+        ("Pound Cake", "pound Cake", "Pound Cake"),
+        ("Cup Noodles", "cup Noodles", "Noodles"),
+    ],
+)
+def test_a_line_starting_with_a_measures_word_reads_as_its_lowercase_spelling(
+    line: str, lowercase: str, name: str
+) -> None:
+    assert parse_line(line) == parse_line(lowercase).model_copy(update={"name": name})
 
 
 @pytest.mark.parametrize(
