@@ -1,10 +1,10 @@
 # Edit a recipe
 
-Change a recipe's household data: its Difficulty, its Tags, its servings, its Preview Photo and
-Focal Point, and its Our Version. You can also delete the recipe.
+Change a recipe's household data: its Preview Photo and Focal Point, its Difficulty, its servings,
+its Tags, and its Our Version. You can also delete the recipe.
 
 !!! info "Editors only"
-    Visitors see the Difficulty, Tags and photo, but no **Edit** button.
+    Visitors see the photo, Difficulty and Tags, but no **Edit** button.
 
 The Original (the recipe as captured) never changes. Everything on this page is the household's own
 data, kept next to the Original. To check enrichment's facts, see
@@ -28,15 +28,15 @@ choice as you change it.
 
 ## The edit form
 
-![The edit form: the photo choices, the Focal Point, Difficulty, Tags and Servings](../images/guide/edit-a-recipe-form.png){ width="320" }
+![The edit form: the photo choices, the Focal Point, Difficulty, Servings and Tags](../images/guide/edit-a-recipe-form.png){ width="320" }
 
 | # | Field | What it does |
 | --- | --- | --- |
 | 1 | **Photo** | Choose **No photo** or one of the recipe's Candidate Photos ("1 photo", "3 photos"). |
 | 2 | Focal Point | Drag on the photo, or use the arrow keys, to choose the point that the round crop keeps in view. The small plate shows the crop. |
 | 3 | **Difficulty** | Rate **Prep**, **Cook** and **Cleanup** from 1 (easy) to 3 (hard), or **Clear Difficulty**. |
-| 4 | **Tags** | Type the Tags, separated with commas. |
-| 5 | **Servings** | Optional. Type how many servings the recipe makes. A Ratio Recipe does not show this field. |
+| 4 | **Servings** | Optional. Type how many servings the recipe makes. A Ratio Recipe does not show this field. |
+| 5 | **Tags** | Type the Tags, separated with commas. |
 
 Under these fields is **Our Version**, for a recipe that is enriched. See [Our Version](our-version.md).
 
@@ -76,6 +76,25 @@ The Focal Point affects only how this recipe's photo is cropped on its Card and 
     that an Editor confirmed in review shows on the Card without the **Suggested** label, but this
     field stays empty. See [Difficulty](../concepts/difficulty.md).
 
+### Servings
+
+Nutrition per serving divides the recipe's nutrition by its servings. Set them here when the Source
+gives none, or gives the wrong number.
+
+| Option | What it does | What it changes elsewhere |
+| --- | --- | --- |
+| Type a whole number from 1 to 1000 | Sets the recipe's own servings, in place of the Original's. | **Nutrition per serving** and the kcal in the header use it, in both the Original and Our Version. |
+| Clear the field | Removes the recipe's own servings. | The estimate goes back to the Original's servings. If the Original gives none, there is no estimate. |
+| Type anything else | Not allowed. | The save stops with "Servings must be a whole number from 1 to 1000, or empty.", under **Save**. |
+
+While the field is empty, the hint says "Optional. The Original gives N servings.", or just
+"Optional." when the Original gives none. The Original's servings come from its Yield: "Serves 6"
+gives 6, "4 to 6 servings" gives 5 (the middle of the range), and "24 cookies" gives none.
+
+!!! note "The Yield does not change"
+    The **Yield** on the **About** tab stays as the Source wrote it. Servings do not scale the recipe
+    or change the Grocery List.
+
 ### Tags
 
 Type the Tags as one line, separated with commas: `side, weeknight`.
@@ -90,24 +109,6 @@ A Tag appears on the recipe header, on its Card (up to four Tags), as a chip on 
 and in the **Filters** sheet. A Tag that no recipe uses any more goes from the chips and the
 Filters sheet. See [Browse the Collection](collection.md).
 
-### Servings
-
-Nutrition per serving divides the recipe's nutrition by its servings. Set them here when the Source
-gives none, or gives the wrong number.
-
-| Option | What it does | What it changes elsewhere |
-| --- | --- | --- |
-| Type a whole number from 1 to 1000 | Sets the recipe's own servings, in place of the Original's. | **Nutrition per serving** and the kcal in the header use it, in both the Original and Our Version. |
-| Clear the field | Removes the recipe's own servings. | The estimate goes back to the Original's servings. If the Original gives none, there is no estimate. |
-
-While the field is empty, a hint says which servings the Original gives, if any. The Original's
-servings come from its Yield: "Serves 6" gives 6, "4 to 6 servings" gives 5 (the middle of the
-range), and "24 cookies" gives none.
-
-!!! note "The Yield does not change"
-    The **Yield** on the **About** tab stays as the Source wrote it. Servings do not scale the recipe
-    or change the Grocery List.
-
 ## Save or cancel
 
 The edit form is a Draft. Nothing is sent until you save.
@@ -116,7 +117,7 @@ The edit form is a Draft. Nothing is sent until you save.
 
 | # | Control | What it does |
 | --- | --- | --- |
-| 1 | **Save N changes** | Saves every change in one write. N counts the parts you changed: Photo (with its Focal Point), Difficulty, Tags, Servings and Our Version. It is off while N is 0. |
+| 1 | **Save N changes** | Saves every change in one write. N counts the parts you changed: Photo (with its Focal Point), Difficulty, Servings, Tags and Our Version. It is off while N is 0. |
 | 2 | **Cancel** | Discards the Draft. Leaving the page also discards it. |
 | 3 | **Delete recipe** | Deletes the recipe, after a confirmation. |
 
@@ -142,8 +143,8 @@ recipe's Source again: to fix a recipe that was captured badly, delete it and ad
 | --- | --- | --- | --- | --- | --- | --- |
 | Photo, Focal Point | Yes | Header | No | Card photo | No | No |
 | Difficulty | Yes | Header | No | No | Can remove the Suggested Difficulty item | No |
-| Tags | Yes | Header | No | No | No | Spelling of a shared Tag |
 | Servings | No | Nutrition per serving, kcal in the header | No | No | No | No |
+| Tags | Yes | Header | No | No | No | Spelling of a shared Tag |
 | Our Version | No | Lines, steps, note | Yes (effective lines) | Yes (effective lines) | Can add items | Only through a fixed wording; see [Facts and how changes propagate](../concepts/facts-and-propagation.md) |
 | Delete | Gone | Gone | The recipe's entries list it as not Ready | Gone | Gone | No |
 

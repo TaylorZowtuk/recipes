@@ -146,7 +146,7 @@ Every file is in [`frontend/src/`](../../frontend/src/). Each `x.ts` has its tes
 | Recipe | `RecipeScreen.tsx`, `recipeComponents.ts`, `StepPieces.tsx`, `stepText.ts`, `amount.ts`, `nutrition.ts` | A recipe's header, Ingredients, Steps and About, Components, amounts in steps, Nutrition per serving |
 | Adjust | `AdjustSheet.tsx`, `adjust.ts`, `BatchSize.tsx` | The Adjust choices: version, scale, units, Batch Size |
 | Cooking | `CookingMode.tsx`, `cookingMode.ts`, `TimerDock.tsx`, `timers.ts`, `timerSound.ts`, `wakeLock.ts`, `stepTicks.ts`, `swaps.ts`, `RecipeSwaps.test.tsx` | Cooking mode, Timers, the alarm sound, the screen wake lock, Step ticks, swaps |
-| Edit a recipe | `RecipeEditor.tsx`, `RecipeFields.tsx`, `editRecipe.ts` | The Edit sheet's Draft: Difficulty, Tags, Servings, Preview Photo and Focal Point, delete |
+| Edit a recipe | `RecipeEditor.tsx`, `RecipeFields.tsx`, `editRecipe.ts` | The Edit sheet's Draft: Preview Photo and Focal Point, Difficulty, Servings, Tags, delete |
 | Our Version | `OurVersionEditor.tsx`, `ourVersionDraft.ts`, `ourVersion.ts` | The Our Version editor and `effective` (the overlay on the Original) |
 | Review | `ReviewSheet.tsx`, `ItemEditForm.tsx`, `review.ts`, `factEdits.ts` | Review Items, confirm, Confirm Batches and undo, the edit forms for a line, step, substitute and Difficulty |
 | Add a recipe | `AddRecipeScreen.tsx`, `addRecipe.ts`, `PhotoPicker.test.tsx` | Ingest, Queued Ingests, paste the page, Candidate Photos |

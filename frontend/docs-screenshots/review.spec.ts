@@ -318,7 +318,8 @@ test("guide/edit-a-recipe-form", async ({ page }) => {
       { target: form.locator(".photo-options"), label: 1 },
       { target: form.getByRole("slider", { name: "Focal Point" }), label: 2 },
       { target: form.locator(".difficulty-field"), label: 3, corner: "top-right" },
-      { target: page.getByLabel("Tags"), label: 4 },
+      { target: page.getByLabel("Servings"), label: 4 },
+      { target: page.getByLabel("Tags"), label: 5 },
     ],
     { element: form.locator(".review-fields") },
   );

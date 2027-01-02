@@ -315,5 +315,5 @@ See [Install and use offline](install-and-offline.md).
 - [Add a recipe and check it](../getting-started/add-and-validate-a-recipe.md) (tutorial)
 - [Recipe lifecycle](../concepts/recipe-lifecycle.md)
 - [Favorite Sites](favorite-sites.md)
-- [Edit a recipe](edit-a-recipe.md): change the Preview Photo, Difficulty and Tags, or delete a recipe
+- [Edit a recipe](edit-a-recipe.md): change the Preview Photo, Difficulty, servings and Tags, or delete a recipe
 - [Bulk import](../operate/bulk-import.md): add many recipes at once
