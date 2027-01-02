@@ -25,7 +25,16 @@ from test_enrichment_review import (
     stored,
     uses,
 )
-from test_review_edits import PORK, beef_line, edit, line_edit, numbers, other
+from test_review_edits import (
+    COMMENTS,
+    PORK,
+    REMARK,
+    beef_line,
+    edit,
+    line_edit,
+    numbers,
+    other,
+)
 
 from recipes import api, our_version
 from recipes.edits import EDITOR_KEPT
@@ -722,6 +731,146 @@ def test_resaving_an_unchanged_line_keeps_its_facts_and_reaches_no_other_recipe(
     assert ours["facts"]["ingredients"]["i10"] == added
     assert ours["ingredients"] == first["our_version"]["ingredients"]
     assert stored(api_store, sharing.id) == sharing
+
+
+def remarked(store: Store) -> Recipe:
+    """The stew, Ready, with REMARK as its beef line's comment and a step using that line."""
+    facts = FACTS.model_copy(deep=True)
+    facts.ingredients["i1"].parse = parse("stewing beef", comment=REMARK)
+    facts.steps["s1"] = StepFacts(uses=uses(uses=[{"ref": "i1", "portion": 1}]))
+    return ready(store, facts)
+
+
+def remarked_ours(client: TestClient, store: Store) -> Recipe:
+    """That stew with Our Version editing the beef line (i1) and adding tomatoes (i10), each with
+    REMARK as its comment.
+    """
+    draft = lines(edit={"i1": line()}, add=[tomatoes(comment=REMARK)])
+    return saved_ok(client, store, remarked(store).id, {"ingredients": draft})
+
+
+def resaved(
+    client: TestClient, store: Store, recipe: Recipe, line_id: str, **fields: Any
+) -> Recipe:
+    """Our Version of `remarked_ours` saved again, with the fields changed on one of its lines."""
+    changed = {line_id: fields}
+    draft = lines(
+        edit={"i1": line(**changed.get("i1", {}))},
+        add=[tomatoes(id="i10", canonical=None, **changed.get("i10", {}))],
+    )
+    return saved_ok(client, store, recipe.id, {"ingredients": draft})
+
+
+def ours_line(recipe: Recipe, line_id: str) -> tuple[str, dict[str, Any]]:
+    """The text and facts of a line Our Version edits or adds."""
+    ours = recipe.our_version
+    assert ours is not None
+    texts = {i: edited.text for i, edited in ours.ingredients.edit.items()}
+    texts |= {added.id: added.text for added in ours.ingredients.add}
+    return texts[line_id], ours.facts.ingredients[line_id].model_dump(mode="json")
+
+
+def remark(comment: str | None) -> str:
+    """The comment as a line's text ends with it."""
+    return f", {comment}" if comment else ""
+
+
+@pytest.mark.parametrize(("sent", "comment"), COMMENTS)
+def test_editing_an_original_line_in_our_version_keeps_clears_or_replaces_its_comment(
+    editor_client: TestClient, api_store: Store, sent: dict[str, Any], comment: str | None
+) -> None:
+    recipe = remarked(api_store)
+
+    draft = {"ingredients": lines(edit={"i1": line(**sent)})}
+    saved = saved_ok(editor_client, api_store, recipe.id, draft)
+
+    text, facts = ours_line(saved, "i1")
+    assert facts["parse"]["comment"] == comment
+    assert editors(facts["parse"])
+    assert text == f"450 g stewing beef{remark(comment)}"
+    assert (facts["match"]["canonical_id"], facts["match"]["fdc_id"]) == (BEEF.id, 1001)
+    assert saved.issues == []
+    assert saved.facts == recipe.facts
+
+
+@pytest.mark.parametrize(
+    ("line_id", "written"),
+    [("i1", "450 g stewing beef"), ("i10", "2 can diced tomatoes, drained")],
+    ids=["edited", "added"],
+)
+@pytest.mark.parametrize("how", ["save", "review"])
+@pytest.mark.parametrize(("sent", "comment"), COMMENTS)
+def test_a_comment_only_edit_of_an_our_version_line_is_saved(  # noqa: PLR0913 - its cases
+    editor_client: TestClient,
+    api_store: Store,
+    *,
+    line_id: str,
+    written: str,
+    how: str,
+    sent: dict[str, Any],
+    comment: str | None,
+) -> None:
+    before = remarked_ours(editor_client, api_store)
+    text, facts = ours_line(before, line_id)
+    assert (text, facts["parse"]["comment"]) == (f"{written}, {REMARK}", REMARK)
+
+    if how == "save":
+        after = resaved(editor_client, api_store, before, line_id, **sent)
+    else:
+        same = line() if line_id == "i1" else tomatoes(canonical=None)
+        body = line_edit(f"our_version.{line_id}", **same, **sent)
+        response = edit(editor_client, before, **body)
+        assert response.status_code == 200, response.text
+        after = stored(api_store, before.id)
+
+    text, changed = ours_line(after, line_id)
+    assert changed["parse"]["comment"] == comment
+    assert editors(changed["parse"])
+    assert text == f"{written}{remark(comment)}"
+    assert (changed["match"], changed["conversion"]) == (facts["match"], facts["conversion"])
+    assert after.issues == []
+    other_id = "i10" if line_id == "i1" else "i1"
+    assert ours_line(after, other_id) == ours_line(before, other_id)
+    if how == "save" and not sent:
+        assert changed == facts
+
+
+@pytest.mark.parametrize(
+    ("line_id", "text"),
+    [
+        ("i1", "3 g stewing beef, or to taste"),
+        ("i10", "3 can diced tomatoes, drained, or to taste"),
+    ],
+    ids=["edited", "added"],
+)
+def test_changing_another_field_of_an_our_version_line_keeps_an_omitted_comment(
+    editor_client: TestClient, api_store: Store, line_id: str, text: str
+) -> None:
+    before = remarked_ours(editor_client, api_store)
+
+    quantity = {"low": 3, "high": 3}
+    after = resaved(editor_client, api_store, before, line_id, quantity=quantity)
+
+    shown, facts = ours_line(after, line_id)
+    assert (shown, facts["parse"]["comment"]) == (text, REMARK)
+
+
+@pytest.mark.parametrize(
+    ("sent", "comment"),
+    [({}, None), ({"comment": " "}, None), ({"comment": " for topping "}, "for topping")],
+    ids=["omitted", "blank", "given"],
+)
+def test_a_line_our_version_adds_takes_its_comment(
+    editor_client: TestClient, api_store: Store, sent: dict[str, Any], comment: str | None
+) -> None:
+    recipe = ready(api_store)
+
+    draft = {"ingredients": lines(add=[tomatoes(**sent)])}
+    text, facts = ours_line(saved_ok(editor_client, api_store, recipe.id, draft), "i10")
+
+    assert facts["parse"]["comment"] == comment
+    assert editors(facts["parse"])
+    assert text == f"2 can diced tomatoes, drained{remark(comment)}"
 
 
 def refused(part: str, item_id: str, msg: str) -> list[dict[str, str]]:

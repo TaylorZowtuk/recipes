@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from recipes import fdc
 from recipes.models import (
@@ -74,6 +74,11 @@ CONFIRMED_BY = "editor"
 EDITOR_KEPT = "kept in the written unit by an editor"
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_LABEL)]
+# A line's comment as an edit gives it, trimmed: a blank one is none.
+Comment = Annotated[
+    Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_LABEL)] | None,
+    AfterValidator(lambda comment: comment or None),
+]
 
 
 class ExistingCanonical(BaseModel):
@@ -100,13 +105,15 @@ class LineFields(BaseModel):
     portion (none chosen is allowed), and, if given, its new Canonical Ingredient and whether it
     keeps its written unit (true) or converts to a weight (false). No quantity means no amount, as
     in "to taste". A line that has or gets a Canonical Ingredient needs an FDC food; a line with
-    none has no match, and so no food.
+    none has no match, and so no food. A null or blank comment clears the line's; leaving it out
+    keeps it.
     """
 
     quantity: Quantity | None
     unit: Label | None
     name: Name
     preparation: Label | None
+    comment: Comment = None
     fdc_id: int | None
     portion_id: int | None
     canonical: CanonicalChoice | None = None
@@ -492,6 +499,7 @@ def edited_line(
     if renamed and line.match and not edit.canonical:
         # Keeping the match would confirm the old Canonical Ingredient for the new wording.
         raise HTTPException(422, "Changing the wording needs a Canonical Ingredient choice")
+    old_comment = old_parse.comment if old_parse else None
     line.parse = new_by_editor(
         ParseFact,
         now,
@@ -501,7 +509,7 @@ def edited_line(
         name=edit.name,
         short_name=old_parse.short_name if old_parse and old_parse.name == edit.name else None,
         preparation=edit.preparation,
-        comment=old_parse.comment if old_parse else None,
+        comment=edit.comment if "comment" in edit.model_fields_set else old_comment,
         optional=old_parse.optional if old_parse else False,
     )
     current, picked = line.match, (edit.fdc_id, edit.portion_id)
