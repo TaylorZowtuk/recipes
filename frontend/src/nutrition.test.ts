@@ -19,6 +19,7 @@ describe("perServing", () => {
     expect(perServingOf(servings(2))).toEqual({
       ...nutrients(175, 16, 10, 20.5, 120),
       notCounted: ["salt", "milk"],
+      uncountedAmounts: 1,
     });
   });
 
@@ -86,6 +87,22 @@ describe("perServing", () => {
     expect(perServingOf(recipe)?.notCounted).toEqual(["salt", "milk"]);
   });
 
+  it("counts the lines left out that have an amount, optional ones too, or none known", () => {
+    const recipe = servings(2);
+    const lines = recipe.facts.ingredients;
+    lines.d!.conversion = conversion(true, { density_g_per_ml: 1 });
+    expect(perServingOf(recipe)).toMatchObject({ notCounted: ["salt"], uncountedAmounts: 0 });
+    lines.b!.conversion = { ...lines.b!.conversion!, confidence: 0.5 };
+    expect(perServingOf(recipe)?.uncountedAmounts).toBe(1);
+    lines.c!.parse = null;
+    expect(perServingOf(recipe)?.uncountedAmounts).toBe(2);
+    delete lines.d;
+    expect(perServingOf(recipe)).toMatchObject({
+      notCounted: ["eggs", "salt to taste", "1 cup milk"],
+      uncountedAmounts: 3,
+    });
+  });
+
   it("names a line with no parse by its text", () => {
     const recipe = servings(1);
     recipe.facts.ingredients.c = {
@@ -127,10 +144,12 @@ describe("perServing", () => {
         edited_at: "2026-11-02T00:00:00Z",
       },
     });
-    expect(perServingOf(recipe, "original")?.kcal).toBe(175);
+    recipe.facts.ingredients.b!.conversion!.confirmed = false;
+    expect(perServingOf(recipe, "original")).toMatchObject({ kcal: 100, uncountedAmounts: 2 });
     expect(perServingOf(recipe)).toEqual({
       ...nutrients(50, 5, 2.5, 10, 25),
       notCounted: ["salt", "milk"],
+      uncountedAmounts: 1,
     });
   });
 

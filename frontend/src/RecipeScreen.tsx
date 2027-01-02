@@ -338,9 +338,14 @@ const BLOCKED_REVIEW = "You’re offline. Review the recipe once you’re back o
 const UNDO_OFFLINE = "You’re offline. Undo once you’re back online.";
 const STEPS_TAB = 1;
 
-// A serving's kcal as the time line and a swap's announcement give it, or null with no estimate.
-const kcalPerServing = (nutrition: PerServing | null) =>
-  nutrition?.kcal == null ? null : `≈ ${Math.round(nutrition.kcal)} kcal per serving`;
+// A serving's kcal as the time line and a swap's announcement give it, with how many lines that
+// have an amount it leaves out, or null with no estimate.
+function kcalPerServing(nutrition: PerServing | null): string | null {
+  if (nutrition?.kcal == null) return null;
+  const kcal = `≈ ${Math.round(nutrition.kcal)} kcal per serving`;
+  const left = nutrition.uncountedAmounts;
+  return left ? `${kcal}, ${left} ${left === 1 ? "ingredient" : "ingredients"} not counted` : kcal;
+}
 
 // What a swap or swap back says: the line's name and its substitute, with the kcal per serving
 // the recipe has with `swaps` made.

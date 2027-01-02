@@ -27,6 +27,7 @@ describe("applySwaps", () => {
     expect(perServing(original, swapped)).toEqual({
       ...nutrients(225, 9, 6.5, 60.5, 70),
       notCounted: ["salt", "milk"],
+      uncountedAmounts: 1,
     });
     expect(facts.ingredients.a?.parse?.name).toBe("flour");
   });
@@ -71,10 +72,10 @@ describe("applySwaps", () => {
     expect(line.parse?.name).toBe("celery salt");
     expect(line.parse?.quantity).toBeNull();
     expect(line.conversion).toBeNull();
-    expect(perServing(original, applySwaps(facts, { c: "celery salt" }))?.notCounted).toEqual([
-      "celery salt",
-      "milk",
-    ]);
+    expect(perServing(original, applySwaps(facts, { c: "celery salt" }))).toMatchObject({
+      notCounted: ["celery salt", "milk"],
+      uncountedAmounts: 1,
+    });
   });
 
   it("keeps a line an editor kept in its written unit that way, counting the substitute", () => {
@@ -97,9 +98,12 @@ describe("applySwaps", () => {
     };
     const kept = milk(EDITOR_KEPT, "oat milk");
     expect(kept.view).toMatchObject({ amount: "¾ cup", reason: KEPT });
-    expect(kept.nutrition?.notCounted).toEqual(["salt"]);
+    expect(kept.nutrition).toMatchObject({ notCounted: ["salt"], uncountedAmounts: 0 });
     expect(kept.nutrition).toEqual(milk(null, "oat milk").nutrition);
-    expect(milk(EDITOR_KEPT, "soy milk").nutrition?.notCounted).toEqual(["salt", "soy milk"]);
+    expect(milk(EDITOR_KEPT, "soy milk").nutrition).toMatchObject({
+      notCounted: ["salt", "soy milk"],
+      uncountedAmounts: 1,
+    });
   });
 
   it("ignores an unconfirmed substitution, an unknown wording and a line with none", () => {

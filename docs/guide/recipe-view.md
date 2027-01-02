@@ -32,7 +32,7 @@ gets a new title, the app corrects the address in place. A link with an old titl
 | 1 | Plate | The Preview Photo, cut to a circle around its Focal Point. With no Preview Photo, the Empty Plate with the title's first letter. |
 | 2 | Source site | The website's name. Only a website Source has one. A spreadsheet Source shows nothing here. |
 | 3 | Title | The recipe's title, as captured. |
-| 4 | Time and energy line | The Stated Time, then `≈ N kcal per serving`. Either part can be missing. |
+| 4 | Time and energy line | The Stated Time, then `≈ N kcal per serving`, with a warning if the estimate leaves out ingredients that have an amount. Either part can be missing. |
 | 5 | Difficulty | Three meters (**Prep**, **Cook**, **Cleanup**) and **Total N/9**. See [Difficulty](../concepts/difficulty.md). |
 | 6 | Tags | Every Tag of the recipe, in stored order. |
 | 7 | **Adjust** | Opens the Adjust sheet. See [Adjust a recipe](adjust.md). |
@@ -45,6 +45,7 @@ gets a new title, the app corrects the address in place. A link with an old titl
 | --- | --- | --- |
 | Stated Time, for example `30 min` or `1 hr 45 min` | The Source's total time. If there is no total, prep + cook (only when the Source gives both). Rounded to the minute. | The Source gives no total, and does not give both prep and cook. |
 | `≈ N kcal per serving` | The Nutrition per serving estimate (see [The About tab](#the-about-tab)). It changes when you swap an ingredient or change the version. It does **not** change with the scale. | The recipe has no servings, is a Ratio Recipe, is Pending, or no line can be weighed. |
+| `, N ingredients not counted` | How many lines with an amount the estimate leaves out, so the real number is probably higher. Optional lines count here too, and so does a line that Plateful could not read, because its amount is unknown. It changes with a swap or the version, and **not** with the scale. | Every line with an amount is counted, or there is no kcal. A line with no amount, such as "salt, to taste", gives no warning. |
 
 ### The Plate and the Focal Point
 
@@ -172,7 +173,7 @@ If an Editor removes a step, its tick does nothing. Step IDs are never reused.
 | --- | --- | --- |
 | 1 | Facts | **Prep**, **Cook** and **Total** Stated Times, and **Yield**, as the Source wrote them. A time in the ISO form (`PT1H15M`) shows as `1 hr 15 min`. |
 | 2 | **Nutrition per serving** | **Calories**, **Protein**, **Fat**, **Carbs** and **Sodium**, each marked `≈`. A nutrient that a counted line does not know is left out. |
-| 3 | **Not counted:** | The lines the estimate leaves out: no amount, or no trusted weight. |
+| 3 | **Not counted:** | The lines the estimate leaves out: no amount, or no trusted weight. The header's warning can give a smaller number, because it does not include lines with no amount. |
 | 4 | **Source** | A link to where the recipe came from (website, or spreadsheet entry). It opens in a new tab. |
 
 Other rows can show in the facts list:
@@ -193,7 +194,7 @@ Nutrition per serving:
 
 !!! note
     In the seeded example, only the tahini line has a Confirmed conversion, so most lines are
-    **Not counted** and the estimate is low. An Editor improves the estimate by confirming
+    **Not counted**, the estimate is low and the header says `8 ingredients not counted`. An Editor improves the estimate by confirming
     conversions in [Review enrichment](review-enrichment.md).
 
 ## Our Version markers

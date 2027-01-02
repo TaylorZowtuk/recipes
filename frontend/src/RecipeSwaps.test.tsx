@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Card, Recipe } from "./api/client";
 import { nutrients, parse, riceFlour, servings, substitutions } from "./nutrition.fixtures";
 import { RecipeScreen } from "./RecipeScreen";
-import { stamp } from "./review.fixtures";
+import { conversion, stamp } from "./review.fixtures";
 
 // Per-serving nutrition and swaps on the recipe page, tapped through in a DOM. The recipe serves 2:
 // 200 g flour with a Confirmed substitute (¾ as much rice flour), 2 eggs, salt and unweighed milk.
@@ -165,14 +165,14 @@ const nutrition = () =>
 describe("nutrition per serving", () => {
   it("shows the kcal on the hero's time line", () => {
     open();
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
   });
 
   it("shows the kcal alone without a time, and none without servings or while Pending", () => {
     card.stated_seconds = null;
     try {
       open();
-      expect(heroTime()).toBe("≈ 175 kcal per serving");
+      expect(heroTime()).toBe("≈ 175 kcal per serving, 1 ingredient not counted");
     } finally {
       card.stated_seconds = 2700;
     }
@@ -198,13 +198,38 @@ describe("nutrition per serving", () => {
     expect(host.querySelector(".nutrition")).toBeNull();
   });
 
+  it("warns on the time line how many lines with an amount, or none known, aren't counted", () => {
+    const recipe = serving(2);
+    const lines = recipe.facts.ingredients;
+    lines.d!.conversion = { ...lines.d!.conversion!, confirmed: true };
+    open(recipe);
+    // Only the salt, which has no amount, is left out.
+    expect(heroTime()).toMatch(/^45 min · ≈ \d+ kcal per serving$/);
+    expect(host.querySelector(".nutrition-not-counted")?.textContent).toBe("Not counted: salt");
+    act(() => root?.unmount());
+    host.remove();
+    const more = serving(2);
+    more.facts.ingredients.c!.parse = null;
+    open(more);
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 2 ingredients not counted");
+  });
+
+  it("warns of nothing when the kcal is unknown", () => {
+    const recipe = serving(2);
+    const a = recipe.facts.ingredients.a!;
+    a.conversion = { ...a.conversion!, per_100g: { ...a.conversion!.per_100g, kcal: null } };
+    open(recipe);
+    expect(heroTime()).toBe("45 min");
+    expect(nutrition()[0]).toBe("Protein ≈ 16 g");
+  });
+
   it("doesn't change with the scale, though the amounts do", () => {
     open();
     const about = nutrition();
     tap("Adjust");
     tap("2×");
     expect(lineAmount()).toBe("400 g");
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
     expect(nutrition()).toEqual(about);
   });
 
@@ -259,11 +284,11 @@ describe("swaps", () => {
     expect(lineName()).toBe("rice flour");
     expect(lineAmount()).toBe("150 g");
     expect(step()).toMatch(/Whisk in 150 g rice flour\.$/);
-    expect(heroTime()).toBe("45 min · ≈ 225 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 225 kcal per serving, 1 ingredient not counted");
     tap("Swap back to flour");
     expect(lineName()).toBe("flour");
     expect(step()).toMatch(/Whisk in 200 g flour\.$/);
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
     expect(buttons().filter((b) => named(b).startsWith("Swap"))).toEqual([]);
   });
 
@@ -273,13 +298,13 @@ describe("swaps", () => {
     expect(lineName()).toBe("rice flour");
     expect(lineAmount()).toBe("150 g");
     expect(step()).toBe("Whisk in 150 g rice flour.");
-    expect(heroTime()).toBe("45 min · ≈ 225 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 225 kcal per serving, 1 ingredient not counted");
     expect(nutrition()[0]).toBe("Calories ≈ 225 kcal");
     tap("Swap back to flour");
     expect(lineName()).toBe("flour");
     expect(lineAmount()).toBe("200 g");
     expect(step()).toBe("Whisk in 200 g flour.");
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
   });
 
   it("shows a swapped-in substitute's note after the line it replaces, when it has one", () => {
@@ -298,20 +323,20 @@ describe("swaps", () => {
   it("clears the swaps when Adjust switches the version, and the nutrition follows the version", () => {
     open(withOurVersion());
     // 200 g flour and 4 × 50 g eggs, serving 2.
-    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 1 ingredient not counted");
     tap("Swap flour for oat flour");
     expect(lineName()).toBe("oat flour");
-    expect(heroTime()).toBe("45 min · ≈ 450 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 450 kcal per serving, 1 ingredient not counted");
     tap("Adjust");
     tap("Original");
     expect(lineName()).toBe("flour");
     expect(step()).toBe("Whisk in 200 g flour.");
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
     expect(nutrition()[0]).toBe("Calories ≈ 175 kcal");
     expect(button("Swap flour for rice flour").textContent).toBe("⇄ Swap");
     tap("Our Version");
     expect(lineName()).toBe("flour");
-    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 250 kcal per serving, 1 ingredient not counted");
     expect(nutrition()[0]).toBe("Calories ≈ 250 kcal");
   });
 
@@ -321,9 +346,36 @@ describe("swaps", () => {
     expect(region?.getAttribute("aria-live")).toBe("polite");
     expect(region?.textContent).toBe("");
     tap("Swap flour for rice flour");
-    expect(region?.textContent).toBe("Swapped flour for rice flour. ≈ 225 kcal per serving");
+    expect(region?.textContent).toBe(
+      "Swapped flour for rice flour. ≈ 225 kcal per serving, 1 ingredient not counted",
+    );
     tap("Swap back to flour");
-    expect(region?.textContent).toBe("Swapped back to flour. ≈ 175 kcal per serving");
+    expect(region?.textContent).toBe(
+      "Swapped back to flour. ≈ 175 kcal per serving, 1 ingredient not counted",
+    );
+  });
+
+  it("warns of a substitute that can't be counted, in the time line and the announcement", () => {
+    const recipe = serving(2);
+    const fdc = { ...riceFlour.fdc, density_g_per_ml: null, refused: "no weight" };
+    const d = recipe.facts.ingredients.d!;
+    d.conversion = conversion(true, { density_g_per_ml: 1 });
+    d.substitutions = {
+      ...substitutions(true),
+      items: [{ ...riceFlour, wording: "soy milk", fdc }],
+    };
+    open(recipe);
+    const region = host.querySelector(".swap-announcement");
+    const before = heroTime();
+    expect(before).toMatch(/kcal per serving$/);
+    tap("Swap milk for soy milk");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
+    expect(region?.textContent).toBe(
+      "Swapped milk for soy milk. ≈ 175 kcal per serving, 1 ingredient not counted",
+    );
+    tap("Swap back to milk");
+    expect(heroTime()).toBe(before);
+    expect(`45 min · ${region?.textContent?.replace("Swapped back to milk. ", "")}`).toBe(before);
   });
 
   it("keeps the chosen substitute when a newer recipe reorders the substitutes", () => {
@@ -340,7 +392,7 @@ describe("swaps", () => {
     tap("Swap flour for rice flour");
     load(withFlourSubstitutes(["oat flour"]));
     expect(lineName()).toBe("flour");
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
     expect(button("Swap flour for oat flour").textContent).toBe("⇄ Swap");
   });
 
@@ -348,13 +400,13 @@ describe("swaps", () => {
     open();
     const region = host.querySelector(".swap-announcement");
     tap("Swap flour for rice flour");
-    const said = "Swapped flour for rice flour. ≈ 225 kcal per serving";
+    const said = "Swapped flour for rice flour. ≈ 225 kcal per serving, 1 ingredient not counted";
     expect(region?.textContent).toBe(said);
     // The eggs' numbers change, as when an editor confirms another line.
     const newer = serving(2);
     newer.facts.ingredients.b!.conversion!.per_100g = nutrients(300, 12, 10, 1, 140);
     load(newer);
-    expect(heroTime()).not.toBe("45 min · ≈ 225 kcal per serving");
+    expect(heroTime()).not.toBe("45 min · ≈ 225 kcal per serving, 1 ingredient not counted");
     expect(region?.textContent).toBe(said);
   });
 
@@ -384,7 +436,7 @@ describe("swaps", () => {
     act(() => go(`/recipes/${other.id}/synthetic-other-beans`));
     act(() => go(`/recipes/${card.id}/synthetic-test-beans`));
     expect(lineName()).toBe("flour");
-    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving");
+    expect(heroTime()).toBe("45 min · ≈ 175 kcal per serving, 1 ingredient not counted");
   });
 });
 
