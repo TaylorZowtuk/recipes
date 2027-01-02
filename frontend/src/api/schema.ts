@@ -375,9 +375,9 @@ export interface paths {
         head?: never;
         /**
          * Patch Recipe
-         * @description Apply an editor's Tags, Difficulty, Preview Photo and Our Version changes to the recipe at
-         *     `body.version`, with its card, in one write. A recipe Awaiting Review with nothing left to
-         *     review is Ready.
+         * @description Apply an editor's Tags, Difficulty, servings, Preview Photo and Our Version changes to the
+         *     recipe at `body.version`, with its card, in one write. A recipe Awaiting Review with nothing
+         *     left to review is Ready.
          *
          *     Our Version is saved whole: its edited and added lines take the editor's facts, Confirmed with
          *     provenance `editor`, built as a Review line edit builds them, with text built from them; a line
@@ -2475,6 +2475,8 @@ export interface components {
             ready_batch: string | null;
             /** Schema Version */
             schema_version: number;
+            /** Servings */
+            servings: number | null;
             /** Source */
             source: components["schemas"]["WebsiteSource-Output"] | components["schemas"]["SpreadsheetSource-Output"];
             /**
@@ -2496,7 +2498,7 @@ export interface components {
          */
         RecipeEdit: {
             /** Operations */
-            operations: (components["schemas"]["SetTags"] | components["schemas"]["SetDifficulty"] | components["schemas"]["SetPreview"] | components["schemas"]["SetOurVersion"] | components["schemas"]["RemoveOurVersion"])[];
+            operations: (components["schemas"]["SetTags"] | components["schemas"]["SetDifficulty"] | components["schemas"]["SetServings"] | components["schemas"]["SetPreview"] | components["schemas"]["SetOurVersion"] | components["schemas"]["RemoveOurVersion"])[];
             /** Version */
             version: number;
         };
@@ -2782,6 +2784,19 @@ export interface components {
              */
             op: "set_preview";
             preview: components["schemas"]["Preview"] | null;
+        };
+        /**
+         * SetServings
+         * @description Set the servings used in place of the Original's, or go back to the Original's with null.
+         */
+        SetServings: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_servings";
+            /** Servings */
+            servings: number | null;
         };
         /** SetSiteAddress */
         SetSiteAddress: {
