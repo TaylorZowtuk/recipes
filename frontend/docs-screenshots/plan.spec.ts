@@ -528,6 +528,8 @@ test.describe("guide/week-plan", () => {
     await page.goto(`/recipes/${SOUP}/tomato-lentil-soup`);
     const button = page.getByRole("button", { name: "Add to a day" });
     await expect(button).toBeVisible();
+    // The button clear of the tab bar.
+    await page.evaluate(() => window.scrollBy(0, 60));
     await shot(page, "guide/week-plan-recipe-button", [{ target: button, label: 1 }]);
   });
 

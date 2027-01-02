@@ -6,7 +6,11 @@ type Nutrient = "kcal" | "protein_g" | "fat_g" | "carbs_g" | "sodium_mg";
 const NUTRIENTS: Nutrient[] = ["kcal", "protein_g", "fat_g", "carbs_g", "sodium_mg"];
 
 // A serving's nutrients, each null when unknown, and the lines left out, by name.
-export type PerServing = Record<Nutrient, number | null> & { notCounted: string[] };
+// `uncountedAmounts` is how many of those have an amount, or may have one: no parse to tell.
+export type PerServing = Record<Nutrient, number | null> & {
+  notCounted: string[];
+  uncountedAmounts: number;
+};
 
 type Recipe = {
   ingredients: { id: string; text: string }[];
@@ -40,12 +44,14 @@ export function perServing(original: Recipe, facts: RecipeFacts): PerServing | n
     sodium_mg: 0,
   };
   const notCounted: string[] = [];
+  let uncountedAmounts = 0;
   for (const { id, text } of original.ingredients) {
     const line = facts.ingredients[id];
     const quantity = line?.parse?.quantity;
     const per = line && grams(line);
     if (!line?.conversion || !quantity || !per) {
       notCounted.push(line?.parse?.name ?? text);
+      if (quantity || !line?.parse) uncountedAmounts++;
       continue;
     }
     const weight = ((quantity.low + quantity.high) / 2) * per;
@@ -61,5 +67,5 @@ export function perServing(original: Recipe, facts: RecipeFacts): PerServing | n
   const each = Object.fromEntries(
     NUTRIENTS.map((n) => [n, totals[n] === null ? null : (totals[n] as number) / servings]),
   ) as Record<Nutrient, number | null>;
-  return { ...each, notCounted };
+  return { ...each, notCounted, uncountedAmounts };
 }

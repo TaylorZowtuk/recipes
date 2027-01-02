@@ -793,15 +793,16 @@ h1:focus {
   overflow-wrap: anywhere;
 }
 
+/* The clock flows with the text, so it stays beside the time when the line wraps. */
 .hero-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  text-wrap: balance;
 }
 
 .hero-time svg {
   width: 18px;
   height: 18px;
+  margin-right: 6px;
+  vertical-align: -4px;
 }
 
 .tabs {

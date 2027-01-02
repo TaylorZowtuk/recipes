@@ -65,6 +65,8 @@ async function tickSteps(page: Page, recipeId: string, stepIds: string[]) {
 
 test("guide/recipe-view-header", async ({ page }) => {
   await open(page, NOODLES, "firm tofu");
+  // Adjust and Cook clear of the tab bar.
+  await page.evaluate(() => window.scrollBy(0, 10));
   await shot(page, "guide/recipe-view-header", [
     { target: page.locator(".plate-hero"), label: 1 },
     { target: page.locator(".hero-site"), label: 2 },
@@ -74,7 +76,7 @@ test("guide/recipe-view-header", async ({ page }) => {
     { target: hero(page).getByRole("list", { name: "Tags" }), label: 6 },
     { target: adjustButton(page), label: 7 },
     { target: cookButton(page), label: 8 },
-    { target: page.getByRole("tablist", { name: "Recipe" }), label: 9 },
+    { target: page.locator(".places"), label: 9 },
   ]);
 });
 

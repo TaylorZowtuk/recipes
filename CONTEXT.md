@@ -232,7 +232,7 @@ A recipe shown full-screen, one step at a time, for cooking from: its effective 
 _Avoid_: Cook view, step-by-step mode
 
 **Nutrition per serving**:
-A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate. A Ratio Recipe has none, even at a Batch Size.
+A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate. Beside the kcal, the recipe's header and a swap's announcement say how many lines aren't counted, leaving out those parsed with no amount ("salt, to taste"). A Ratio Recipe has none, even at a Batch Size.
 _Avoid_: Macros, nutrition facts
 
 **Confidence Threshold**:
