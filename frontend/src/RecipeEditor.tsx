@@ -20,6 +20,7 @@ import {
   DifficultyField,
   PAUSED,
   PhotoPicker,
+  ServingsField,
   TagsField,
   useEditBlock,
   useMounted,
@@ -58,9 +59,10 @@ export function focusEditHeading() {
   document.getElementById(EDIT_HEADING)?.focus({ preventScroll: true });
 }
 
-// Edit: the draft's Difficulty, Tags, Preview Photo and, once the recipe isn't Pending, Our
-// Version, saved together in one PATCH at the recipe's version. Delete removes the recipe after a confirm. A conflict on either reloads the
-// Collection and leaves Edit, showing the newer recipe.
+// Edit: the draft's Difficulty, servings (not a Ratio Recipe's), Tags, Preview Photo and, once the
+// recipe isn't Pending, Our Version, saved together in one PATCH at the recipe's version. Delete
+// removes the recipe after a confirm. A conflict on either reloads the Collection and leaves Edit,
+// showing the newer recipe.
 export function RecipeEditor({
   recipe,
   title,
@@ -168,6 +170,13 @@ export function RecipeEditor({
             difficulty={draft.difficulty}
             onChange={(difficulty) => change({ difficulty })}
           />
+          {recipe.original.amounts !== "ratio" && (
+            <ServingsField
+              servings={draft.servings}
+              originalServings={recipe.original.yield?.servings}
+              onChange={(servings) => change({ servings })}
+            />
+          )}
           <TagsField tags={draft.tags} onChange={(tags) => change({ tags })} />
           {ours && (
             <OurVersionFields

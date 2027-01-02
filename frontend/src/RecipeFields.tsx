@@ -2,13 +2,14 @@ import { type PointerEvent, useEffect, useRef } from "react";
 import type { DifficultyChoice } from "./addRecipe";
 import type { Difficulty, Image, Preview } from "./api/client";
 import { useSync } from "./collection";
+import { parseServings } from "./editRecipe";
 import { useOnline } from "./online";
 import { Plate } from "./Plate";
 import { cardImageUrl, type Focal, focalAt, focalStep, imageUrl } from "./photo";
 import { editBlock } from "./writeOutcome";
 
 // The fields an editor sets on a recipe, shared by Add a recipe's review and the recipe page's
-// Edit: Difficulty, Tags and the Preview Photo with its Focal Point.
+// Edit: Difficulty, Tags and the Preview Photo with its Focal Point. Only Edit sets servings.
 
 export const PAUSED = "Editing is paused.";
 
@@ -73,6 +74,40 @@ export function DifficultyField({
         </button>
       )}
     </fieldset>
+  );
+}
+
+// The editor's servings as typed. While there are none, the hint says what the Original gives.
+// A text input, since a number input reports unusable text as empty, which would clear them.
+export function ServingsField({
+  servings,
+  originalServings,
+  onChange,
+}: {
+  servings: string;
+  originalServings: number | null | undefined;
+  onChange: (servings: string) => void;
+}) {
+  return (
+    <>
+      <label htmlFor="recipe-servings">Servings</label>
+      <p id="recipe-servings-hint" className="field-hint">
+        Optional.
+        {!servings.trim() &&
+          originalServings &&
+          ` The Original gives ${originalServings} ${originalServings === 1 ? "serving" : "servings"}.`}
+      </p>
+      <input
+        id="recipe-servings"
+        className="text-input"
+        inputMode="numeric"
+        aria-describedby="recipe-servings-hint"
+        aria-invalid={parseServings(servings) === undefined}
+        autoComplete="off"
+        value={servings}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </>
   );
 }
 
