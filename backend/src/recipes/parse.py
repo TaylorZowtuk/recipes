@@ -9,7 +9,7 @@ from ingredient_parser import parse_ingredient
 from ingredient_parser.dataclasses import CompositeIngredientAmount, IngredientAmount
 from pint import Unit
 
-from recipes.models import MAX_LABEL, ParseFact, Quantity
+from recipes.models import MASS_UNITS, MAX_LABEL, VOLUME_UNITS, ParseFact, Quantity
 from recipes.offers import VULGAR
 
 OPTIONAL = re.compile(r"\boptional\b|\bgarnish\b|\bto serve\b", re.IGNORECASE)
@@ -27,13 +27,22 @@ BULLETS = "\N{BULLET}\N{TRIANGULAR BULLET}\N{HYPHEN BULLET}\N{BULLET OPERATOR}\N
 UNREAD_AMOUNT_CONFIDENCE = 0.5
 # A name stating an alternative: "olive oil or butter", "lemon juice (or white vinegar)".
 ALTERNATIVE = re.compile(r"\bor\b", re.IGNORECASE)
+NUMBER_WORDS = "one|two|three|four|five|six|seven|eight|nine|ten"
 # "part" or "parts" after a line's leading amount ("1 part cumin", "1 to 2 parts gin"), which the
 # parser takes into the name. Not in "part-skim" or "part skim", which name the food.
 PART = re.compile(
-    rf"""(?P<amount>(?:[\d.{VULGAR}]|(?:one|two|three|four|five|six|seven|eight|nine|ten)\b)
-    (?:[\d{VULGAR}\u2044./\-\u2013\s]|\b(?:to|or|and|one|two|three|four|five|six|seven|eight|nine|ten)\b)*)
+    rf"""(?P<amount>(?:[\d.{VULGAR}]|(?:{NUMBER_WORDS})\b)
+    (?:[\d{VULGAR}\u2044./\-\u2013\s]|\b(?:to|or|and|{NUMBER_WORDS})\b)*)
     (?P<part>parts?)\b(?![-\u2010-\u2015]|\s+skim\b)""",
     re.IGNORECASE | re.VERBOSE,
+)
+# A mass or volume right after an amount, whatever its capitals: "1 Tbsp", "14-Oz", "4 Fl. Oz.".
+# Not "T", "t" or "Ts", whose case the parser reads, nor "Cups" in "3 Peanut Butter Cups".
+MEASURES = "|".join(sorted(MASS_UNITS | VOLUME_UNITS, key=len, reverse=True))
+MEASURE = re.compile(
+    rf"(?P<amount>(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|an?)\b)[\s-]*)"
+    rf"(?P<unit>{MEASURES.replace('fl oz', r'fl\.?\s+oz')})\b",
+    re.IGNORECASE,
 )
 
 # A text that one pair of brackets wraps whole: "(minced)", "(peeled (and diced))". Not
@@ -45,12 +54,17 @@ def parse_line(text: str) -> ParseFact:
     """The parser's reading of one line. Its confidence is the lowest of the parser's own
     confidences in the parts it filled: the name, the amount, the preparation and the remarks.
     A "part" or "parts" after the leading amount is the unit, and isn't given to the parser.
+    A measure is read the same whatever its capitals, and the name keeps the line's own.
     """
     line = unmarked(text) or text  # the parser fails on an empty line
     part = PART.match(line)
     read_as = f"{part['amount'].rstrip(' -\u2013')} {line[part.end() :]}" if part else line
-    # The parser keeps "N dozen" as an amount only when "dozen" is lowercase.
-    parsed = parse_ingredient(DOZEN_WORD.sub("dozen", read_as), separate_names=False)
+    # The parser keeps "N dozen" as an amount only when "dozen" is lowercase, and knows "Tbsp" as
+    # a measure only as "tbsp". Lowercasing them leaves every character at its place in the line.
+    lowered = MEASURE.sub(
+        lambda found: found["amount"] + found["unit"].lower(), DOZEN_WORD.sub("dozen", read_as)
+    )
+    parsed = parse_ingredient(lowered, separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is
     # the one the line counts in. Any amount that isn't a number is kept as written in the remarks.
     read = [(a, _amount(a)) for a in parsed.amount]
@@ -61,10 +75,13 @@ def parse_line(text: str) -> ParseFact:
     if ALTERNATIVE.search(name):
         # The parser splits the alternatives apart, completing a shared part ("vegetable stock",
         # "chicken stock"). The first is the name; the line's text keeps the rest.
-        alternatives = parse_ingredient(DOZEN_WORD.sub("dozen", read_as)).name
+        alternatives = parse_ingredient(lowered).name
         if alternatives:
             name = alternatives[0].text
             confidences.extend(alternative.confidence for alternative in alternatives)
+    start = lowered.find(name)
+    if start >= 0:  # the name as the line writes it: "Pound cake"
+        name = read_as[start : start + len(name)]
     if parsed.preparation:
         confidences.append(parsed.preparation.confidence)
     # The line's remarks are the parser's comment, unbracketed, then its purpose ("for frying").
