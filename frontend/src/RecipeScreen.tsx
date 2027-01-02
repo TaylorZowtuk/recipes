@@ -130,7 +130,8 @@ function RecipePage() {
   const [swaps, setSwaps] = useState<Swaps>({});
   const swapped = shown && (pending ? shown.facts : applySwaps(shown.facts, swaps));
   // A Pending recipe has no Facts to estimate from.
-  const nutrition = shown && swapped && !pending ? perServing(shown.original, swapped) : null;
+  const nutrition =
+    shown && swapped && !pending ? perServing(shown.original, swapped, ready.servings) : null;
   const kcal = kcalPerServing(nutrition);
   // The last swap or swap back, read out with the kcal it gave, since neither moves focus. It's
   // written once per swap, so a later change to the kcal doesn't read it out again.
@@ -139,7 +140,7 @@ function RecipePage() {
     const { [lineId]: _, ...rest } = swaps;
     const next = wording === null ? rest : { ...rest, [lineId]: wording };
     setSwaps(next);
-    if (shown) setSwapSaid(swapAnnouncement(shown, lineId, wording, next));
+    if (shown) setSwapSaid(swapAnnouncement(shown, lineId, wording, next, ready.servings));
   };
   const cookOpener = useRef<HTMLButtonElement>(null);
 
@@ -349,11 +350,12 @@ function swapAnnouncement(
   lineId: string,
   wording: string | null,
   swaps: Swaps,
+  editorServings: number | null,
 ): string {
   const was = shown.facts.ingredients[lineId]?.parse?.name;
   return [
     wording === null ? `Swapped back to ${was}.` : `Swapped ${was} for ${wording}.`,
-    kcalPerServing(perServing(shown.original, applySwaps(shown.facts, swaps))),
+    kcalPerServing(perServing(shown.original, applySwaps(shown.facts, swaps), editorServings)),
   ]
     .filter(Boolean)
     .join(" ");

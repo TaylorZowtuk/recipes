@@ -1459,8 +1459,14 @@ h1:focus {
   margin: 0;
 }
 
-.review-form .difficulty-field {
+.review-form .difficulty-field,
+.review-form #recipe-servings {
   margin-bottom: calc(var(--space) * 4);
+}
+
+/* Nearer the field than the Tags below it. */
+#recipe-servings-problem {
+  margin-top: calc(var(--space) * -2);
 }
 
 .review-form .rating {

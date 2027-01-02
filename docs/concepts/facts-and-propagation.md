@@ -224,7 +224,7 @@ So everything you confirm or correct survives re-enrichment.
 | Recipe view, Cooking mode | The version that **Adjust** shows (Our Version by default). |
 | Grocery List | Ready recipes only, always Our Version's effective lines. One Grocery Item per Canonical Ingredient; a line with none goes under "Other". See [Grocery aggregation](grocery-aggregation.md). |
 | Fridge | Ready recipes only, the effective lines' Canonical Ingredients and their Confirmed substitutes. See [Fridge matching](fridge-matching.md). |
-| Nutrition per serving | The version shown, with swaps. Only lines whose conversion is Confirmed with a confidence of at least 0.8. |
+| Nutrition per serving | The version shown, with swaps. Only lines whose conversion is Confirmed with a confidence of at least 0.8. Divided by the Editor's servings if set, else the Original's. |
 | Needs Review | Every Review Item, the Original's and Our Version's. |
 
 ## Related

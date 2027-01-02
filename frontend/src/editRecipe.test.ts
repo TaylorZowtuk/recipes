@@ -13,6 +13,7 @@ import {
   RATE_ALL,
   SAVED_NOT_REFRESHED,
   saveLabel,
+  UNREACHABLE,
 } from "./editRecipe";
 import { ourDraftOf, removeItem } from "./ourVersionDraft";
 
@@ -37,6 +38,7 @@ describe("draftOf", () => {
   it("starts from the recipe as it is, Tags as one comma-separated line", () => {
     expect(draftOf(recipe())).toEqual({
       difficulty: { prep: 1, cook: 2, cleanup: 3 },
+      servings: "",
       tags: "weeknight, rice",
       preview: { image_id: "img1", focal_x: 0.5, focal_y: 0.5 },
       ours: ourDraftOf(recipe()),
@@ -144,6 +146,45 @@ describe("changeCount and draftOperations", () => {
     const draft = edited(r, { difficulty: { prep: 2 } });
     expect(changeCount(r, draft)).toBe(1);
     expect(draftOperations(r, draft)).toBeUndefined();
+  });
+});
+
+describe("servings", () => {
+  const given = recipe();
+  given.original.yield = { text: "Serves 4 to 5", servings: 4.5, unit: null };
+
+  it("start as the editor's, never the Original's", () => {
+    expect(draftOf(recipe({ servings: 6 })).servings).toBe("6");
+    expect(draftOf(given).servings).toBe("");
+    expect(draftOperations(given, edited(given, { tags: "soup" }))).toEqual([
+      { op: "set_tags", tags: ["soup"] },
+    ]);
+  });
+
+  it.each(["1", "6", " 1000 "])("are sent when set to %j", (servings) => {
+    const draft = edited(given, { servings });
+    expect(changeCount(given, draft)).toBe(1);
+    expect(draftOperations(given, draft)).toEqual([
+      { op: "set_servings", servings: Number(servings) },
+    ]);
+  });
+
+  it("are sent as null when cleared, and not at all when unchanged", () => {
+    const r = recipe({ servings: 6 });
+    expect(draftOperations(r, edited(r, { servings: " " }))).toEqual([
+      { op: "set_servings", servings: null },
+    ]);
+    expect(changeCount(r, edited(r, { servings: "06" }))).toBe(0);
+    expect(draftOperations(r, edited(r, { servings: "06" }))).toEqual([]);
+  });
+
+  it.each(["0", "1001", "4.5", "-2", "1e2", "four"])("block the save as %j", (servings) => {
+    const r = recipe({ servings: 6 });
+    const draft = edited(r, { servings });
+    expect(changeCount(r, draft)).toBe(1);
+    expect(draftOperations(r, draft)).toBeUndefined();
+    // The field says why, so Save has nothing to add, not even an earlier save's problem.
+    expect(editing({ draft, problem: UNREACHABLE }, { type: "incomplete" })).toEqual({ draft });
   });
 });
 

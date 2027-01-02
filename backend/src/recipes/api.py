@@ -80,6 +80,7 @@ from recipes.models import (
     Dataset,
     Difficulty,
     DurationSegment,
+    EditorServings,
     Effective,
     Enrichment,
     EnrichmentIssue,
@@ -294,6 +295,13 @@ class SetDifficulty(BaseModel):
     difficulty: Difficulty | None
 
 
+class SetServings(BaseModel):
+    """Set the servings used in place of the Original's, or go back to the Original's with null."""
+
+    op: Literal["set_servings"]
+    servings: EditorServings | None
+
+
 class SetPreview(BaseModel):
     """Show one of the recipe's images as its Preview Photo, or none with null."""
 
@@ -313,7 +321,7 @@ class RemoveOurVersion(BaseModel):
 
 
 Operation = Annotated[
-    SetTags | SetDifficulty | SetPreview | SetOurVersion | RemoveOurVersion,
+    SetTags | SetDifficulty | SetServings | SetPreview | SetOurVersion | RemoveOurVersion,
     Field(discriminator="op"),
 ]
 OUR_VERSION_OPS = {"set_our_version", "remove_our_version"}
@@ -1277,9 +1285,9 @@ def _check_our_steps(body: OurVersionEnrichment, shown: Effective) -> None:
 def patch_recipe(
     recipe_id: Annotated[Ulid, Path()], body: RecipeEdit, store: StoreDep, snapshot: SnapshotDep
 ) -> Recipe:
-    """Apply an editor's Tags, Difficulty, Preview Photo and Our Version changes to the recipe at
-    `body.version`, with its card, in one write. A recipe Awaiting Review with nothing left to
-    review is Ready.
+    """Apply an editor's Tags, Difficulty, servings, Preview Photo and Our Version changes to the
+    recipe at `body.version`, with its card, in one write. A recipe Awaiting Review with nothing
+    left to review is Ready.
 
     Our Version is saved whole: its edited and added lines take the editor's facts, Confirmed with
     provenance `editor`, built as a Review line edit builds them, with text built from them; a line
@@ -1306,11 +1314,10 @@ def patch_recipe(
                 changes["tags"] = _tags(operation.tags, store, editing=recipe.id)
             case SetDifficulty():
                 changes["difficulty"] = operation.difficulty
+            case SetServings():
+                changes["servings"] = operation.servings
             case SetPreview():
-                preview = operation.preview
-                if preview and preview.image_id not in {image.id for image in recipe.images}:
-                    raise HTTPException(422, "The preview shows one of the recipe's images")
-                changes["preview"] = preview
+                changes["preview"] = _preview(operation.preview, recipe)
             case SetOurVersion():
                 now = datetime.now(UTC)
                 saved = our_version.save(store, recipe, operation.our_version, snapshot, now)
@@ -1338,6 +1345,13 @@ def patch_recipe(
     if len(edited.model_dump_json().encode()) > MAX_RECIPE_BYTES:
         raise HTTPException(422, f"An edited recipe is at most {MAX_RECIPE_BYTES} bytes as JSON")
     return _save_edit(store, edited, saved.edits if saved else [])
+
+
+def _preview(preview: Preview | None, recipe: Recipe) -> Preview | None:
+    """The edit's preview, or a 422 when it isn't of one of the recipe's images."""
+    if preview and preview.image_id not in {image.id for image in recipe.images}:
+        raise HTTPException(422, "The preview shows one of the recipe's images")
+    return preview
 
 
 def _check_our_version(recipe: Recipe, version: int) -> None:

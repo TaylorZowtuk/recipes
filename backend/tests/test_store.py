@@ -12,6 +12,7 @@ from recipes.models import (
     EnrichmentIssue,
     QueuedIngest,
     RecipeFacts,
+    RecipeYield,
     SourceGuard,
     StatedTime,
     StatedTimes,
@@ -286,6 +287,23 @@ def test_unchanged_fields_may_be_reserved_words(store: Store) -> None:
 
     assert saved.version == 2
     assert store.get_recipe(added.id) == saved
+
+
+def test_a_yields_fractional_servings_are_stored(store: Store) -> None:
+    recipe_yield = RecipeYield(text="4-5 servings", servings=4.5)
+    original = RECIPES[0].original.model_copy(update={"recipe_yield": recipe_yield})
+
+    added = store.add_recipe(RECIPES[0].model_copy(update={"original": original}))
+
+    stored = store.get_recipe(added.id)
+    assert stored is not None
+    assert stored.original.recipe_yield == recipe_yield
+
+
+@pytest.mark.parametrize("servings", [float("inf"), float("nan")])
+def test_a_yields_servings_are_finite(servings: float) -> None:
+    with pytest.raises(ValidationError):
+        RecipeYield(text="Serves many", servings=servings)
 
 
 def test_a_recipe_id_collision_is_not_a_duplicate_source(store: Store) -> None:

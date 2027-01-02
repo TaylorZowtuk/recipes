@@ -128,7 +128,7 @@ sequenceDiagram
     participant C as Cache API
     participant API
     E->>API: GET /api/sync?weeks=…
-    API-->>E: collection_version 43, schema_version 2
+    API-->>E: collection_version 43, schema_version 3
     alt held bundle is 42
         E->>C: match /api/v/collection/43
         C-->>E: (miss)

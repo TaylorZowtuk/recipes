@@ -527,36 +527,11 @@ describe("the schema the cache was written by", () => {
     expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
   });
 
-  it("counts no version kept as schema 2", async () => {
+  it("counts no version kept as schema 2, so drops that cache", async () => {
     const { store, storage, engine } = await cachedBy(undefined);
-    expect(SCHEMA_VERSION).toBe(2);
-    expect((await engine().collection()).collection_version).toBe(1);
-    expect(store.paths(PHOTOS)).toEqual(["/images/photo-a"]);
-    expect(storage.get("plateful.cacheSchema")).toBe("2");
-
-    // A build of schema 3 drops that same cache.
-    const { server, store: next, storage: nextStorage } = await cachedBy(undefined);
-    vi.resetModules();
-    vi.doMock("./schemaVersion", () => ({ SCHEMA_VERSION: 3 }));
-    try {
-      const schema3 = await import("./syncEngine");
-      const engine3 = schema3.createSyncEngine({
-        fetch: server.fetch,
-        store: next,
-        full: () => false,
-        onSchemaChange: async () => true,
-        storage: {
-          getItem: (key) => nextStorage.get(key) ?? null,
-          setItem: (key, value) => void nextStorage.set(key, value),
-        },
-      });
-      await expect(engine3.collection()).rejects.toBeInstanceOf(schema3.NotAvailableOffline);
-      expect([...next.paths(DATA), ...next.paths(CARDS), ...next.paths(PHOTOS)]).toEqual([]);
-      expect(nextStorage.get("plateful.cacheSchema")).toBe("3");
-    } finally {
-      vi.doUnmock("./schemaVersion");
-      vi.resetModules();
-    }
+    await expect(engine().collection()).rejects.toBeInstanceOf(NotAvailableOffline);
+    expect([...store.paths(DATA), ...store.paths(CARDS), ...store.paths(PHOTOS)]).toEqual([]);
+    expect(storage.get("plateful.cacheSchema")).toBe(String(SCHEMA_VERSION));
   });
 
   it("keeps the cache with no storage at all", async () => {
@@ -625,6 +600,7 @@ describe("full-size photos", () => {
 
   it("trims the cache and the index to each other when they disagree", async () => {
     const { server, store, storage, engine } = setup({ photoCap: 25 });
+    storage.set("plateful.cacheSchema", String(SCHEMA_VERSION));
     const photo = (id: string) => `/images/${id}.webp`;
     // photo-a is cached but not indexed, photo-c indexed but not cached, and photo-b, about to be
     // reopened, cached but not indexed.
@@ -863,7 +839,8 @@ describe("a paced prefetch", () => {
   });
 
   it("doesn't wait for items already cached", async () => {
-    const { server, store, engine } = setup({ full: true, paced: true });
+    const { server, store, storage, engine } = setup({ full: true, paced: true });
+    storage.set("plateful.cacheSchema", String(SCHEMA_VERSION));
     await store.put(DATA, recipePath("recipe-a", 1), Response.json({}));
     await store.put(CARDS, "/images/photo-a-card.webp", new Response(new Uint8Array(1)));
     const installed = engine();

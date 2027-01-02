@@ -2,13 +2,14 @@ import { type PointerEvent, useEffect, useRef } from "react";
 import type { DifficultyChoice } from "./addRecipe";
 import type { Difficulty, Image, Preview } from "./api/client";
 import { useSync } from "./collection";
+import { parseServings, SERVINGS_RANGE } from "./editRecipe";
 import { useOnline } from "./online";
 import { Plate } from "./Plate";
 import { cardImageUrl, type Focal, focalAt, focalStep, imageUrl } from "./photo";
 import { editBlock } from "./writeOutcome";
 
 // The fields an editor sets on a recipe, shared by Add a recipe's review and the recipe page's
-// Edit: Difficulty, Tags and the Preview Photo with its Focal Point.
+// Edit: Difficulty, Tags and the Preview Photo with its Focal Point. Only Edit sets servings.
 
 export const PAUSED = "Editing is paused.";
 
@@ -73,6 +74,57 @@ export function DifficultyField({
         </button>
       )}
     </fieldset>
+  );
+}
+
+const SERVINGS_INPUT = "recipe-servings";
+
+// Scrolls as well as focusing, since focusing a field that already has focus doesn't scroll to it.
+// Centred, so the problem below the field is in view too.
+export function focusServings() {
+  const input = document.getElementById(SERVINGS_INPUT);
+  input?.focus({ preventScroll: true });
+  input?.scrollIntoView({ block: "center" });
+}
+
+// The editor's servings as typed. While there are none, the hint says what the Original gives.
+// While they're unusable, the field says so, rather than Save far below it.
+// A text input, since a number input reports unusable text as empty, which would clear them.
+export function ServingsField({
+  servings,
+  originalServings,
+  onChange,
+}: {
+  servings: string;
+  originalServings: number | null | undefined;
+  onChange: (servings: string) => void;
+}) {
+  const invalid = parseServings(servings) === undefined;
+  return (
+    <>
+      <label htmlFor={SERVINGS_INPUT}>Servings</label>
+      <p id="recipe-servings-hint" className="field-hint">
+        Optional.
+        {!servings.trim() &&
+          !!originalServings &&
+          ` The Original gives ${originalServings} ${originalServings === 1 ? "serving" : "servings"}.`}
+      </p>
+      <input
+        id={SERVINGS_INPUT}
+        className="text-input"
+        inputMode="numeric"
+        aria-describedby={`recipe-servings-hint${invalid ? " recipe-servings-problem" : ""}`}
+        aria-invalid={invalid}
+        autoComplete="off"
+        value={servings}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {invalid && (
+        <p id="recipe-servings-problem" role="alert" className="form-problem">
+          {SERVINGS_RANGE}
+        </p>
+      )}
+    </>
   );
 }
 

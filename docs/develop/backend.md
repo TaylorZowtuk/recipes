@@ -240,7 +240,7 @@ sequenceDiagram
     participant API
     Phone->>CF: GET /api/sync
     CF->>API: (not cached)
-    API-->>Phone: {collection_version: 42, schema_version: 2, read_only, weeks}
+    API-->>Phone: {collection_version: 42, schema_version: 3, read_only, weeks}
     Phone->>CF: GET /api/v/collection/42
     alt cached at CloudFront
         CF-->>Phone: 200 (immutable)

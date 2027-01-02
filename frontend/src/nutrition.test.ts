@@ -10,7 +10,7 @@ import { applySwaps } from "./swaps";
 
 const perServingOf = (recipe: Recipe, version: "ours" | "original" = "ours") => {
   const { original, facts } = effective(recipe, version);
-  return perServing(original, facts);
+  return perServing(original, facts, recipe.servings);
 };
 
 describe("perServing", () => {
@@ -20,6 +20,25 @@ describe("perServing", () => {
       ...nutrients(175, 16, 10, 20.5, 120),
       notCounted: ["salt", "milk"],
     });
+  });
+
+  it("divides by the editor's servings in place of the Original's, in either version", () => {
+    for (const given of [2, null]) {
+      const recipe = servings(given, { servings: 5 });
+      const removed = { edit: {}, remove: ["b"], add: [], substitutions: {} };
+      recipe.our_version = {
+        ingredients: removed,
+        steps: { edit: {}, remove: [], add: [] },
+        facts: { ingredients: {}, steps: {} },
+      } as unknown as Recipe["our_version"];
+      // 350 kcal as the Original, 200 once Our Version removes the eggs.
+      expect(perServingOf(recipe, "original")?.kcal).toBe(70);
+      expect(perServingOf(recipe, "ours")?.kcal).toBe(40);
+    }
+  });
+
+  it("divides by the Original's servings, a fraction too, when the editor set none", () => {
+    expect(perServingOf(servings(2.5, { servings: null }))?.kcal).toBe(140);
   });
 
   it("counts a mass line, though the API refuses its conversion for want of a portion", () => {

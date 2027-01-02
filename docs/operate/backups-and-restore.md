@@ -77,7 +77,7 @@ Line 1 is a header. Every other line is one DynamoDB item exactly as the low-lev
 it (typed JSON such as `{"S": "…"}` and `{"N": "…"}`), so it loads unchanged into another table.
 
 ```json
-{"format":"plateful-backup","version":1,"schema_version":2,"table":"plateful-prod","kind":"nightly","taken_at":"2026-12-17T10:00:03Z"}
+{"format":"plateful-backup","version":1,"schema_version":3,"table":"plateful-prod","kind":"nightly","taken_at":"2026-12-17T10:00:03Z"}
 {"PK":{"S":"CARD"},"SK":{"S":"01J…"},"title":{"S":"…"},…}
 ```
 

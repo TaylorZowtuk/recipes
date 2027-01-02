@@ -88,7 +88,8 @@ class FakeWebsite:
     - `/missing/…`: 404, so nothing is stored;
     - `/blocked/…`: 403, a waiting Queued Ingest;
     - `/robots-denied/…`: robots.txt refuses it, a Queued Ingest that needs the page;
-    - `/no-recipe/…`: a page without a recipe, a waiting Queued Ingest.
+    - `/no-recipe/…`: a page without a recipe, a waiting Queued Ingest;
+    - `/no-servings/…`: a recipe whose yield, "1 large pot", gives no servings.
 
     A recipe page's three candidate photos are generated placeholders under `/photos/`, and
     `/photos/missing/…` is a 404. Every other host is unreachable, so it waits too. Each Source
@@ -106,6 +107,8 @@ class FakeWebsite:
                 raise FetchRefused(reason="robots")
             case "no-recipe":
                 html = "<!doctype html><html><head><title>About</title></head><body></body></html>"
+            case "no-servings":
+                html = _recipe_page(segments[-1], recipe_yield="1 large pot")
             case _:
                 html = _recipe_page(segments[-1])
         return Page(html=html, url=url)
@@ -131,7 +134,7 @@ def _segments(url: str) -> list[str]:
     return [s for s in parts.path.split("/") if s] or ["home"]
 
 
-def _recipe_page(slug: str) -> str:
+def _recipe_page(slug: str, recipe_yield: str = "Serves 4") -> str:
     title = slug.replace("-", " ").title()
     recipe = {
         "@context": "https://schema.org",
@@ -143,7 +146,7 @@ def _recipe_page(slug: str) -> str:
             f"https://{FAKE_HOST}/photos/{slug}.png",
             {"@type": "ImageObject", "url": f"/photos/{slug}-square.png"},
         ],
-        "recipeYield": "Serves 4",
+        "recipeYield": recipe_yield,
         "prepTime": "PT15M",
         "cookTime": "about 30 minutes",
         "totalTime": "PT45M",

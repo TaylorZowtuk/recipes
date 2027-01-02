@@ -4,8 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./api/client";
-import { draftOf } from "./editRecipe";
+import { api, type Recipe } from "./api/client";
+import { draftOf, RATE_ALL, SERVINGS_RANGE } from "./editRecipe";
 import { OurVersionFields } from "./OurVersionEditor";
 import { type OurDraft, ourDraftOf } from "./ourVersionDraft";
 import { RecipeEditor } from "./RecipeEditor";
@@ -189,6 +189,84 @@ describe("the recipe editor", () => {
         },
       },
     ]);
+  });
+
+  const servingsInput = () => host.querySelector<HTMLInputElement>("#recipe-servings");
+  const servingsHint = () =>
+    document.getElementById(servingsInput()?.getAttribute("aria-describedby") ?? "")?.textContent;
+  const serving = (servings: number | null, fields: Partial<Recipe> = {}) => {
+    const { original } = recipe();
+    const text = `Serves ${servings}`;
+    return recipe({
+      original: { ...original, yield: { text, servings, unit: null } },
+      ...fields,
+    });
+  };
+
+  it("hints which servings the Original gives until the editor has a value", () => {
+    render(serving(4.5));
+    expect(servingsInput()?.labels?.[0]?.textContent).toBe("Servings");
+    expect(servingsInput()?.value).toBe("");
+    expect(servingsHint()).toBe("Optional. The Original gives 4.5 servings.");
+    render(serving(1));
+    expect(servingsHint()).toBe("Optional. The Original gives 1 serving.");
+    render(serving(null));
+    expect(servingsHint()).toBe("Optional.");
+    // Older ingest stored a yield of "0" as 0 servings.
+    render(serving(0));
+    expect(servingsHint()).toBe("Optional.");
+    render(serving(4.5, { servings: 6 }));
+    expect(servingsInput()?.value).toBe("6");
+    expect(servingsHint()).toBe("Optional.");
+  });
+
+  it("doesn't ask for a Ratio Recipe's servings", () => {
+    const r = serving(4);
+    render({ ...r, original: { ...r.original, amounts: "ratio" } });
+    expect(servingsInput()).toBeNull();
+    expect(host.querySelector("#recipe-tags")).not.toBeNull();
+  });
+
+  const alerts = () => [...host.querySelectorAll('[role="alert"]')];
+
+  it("says at the field what servings it takes, only while they're unusable", () => {
+    const r = serving(4, { servings: 6 });
+    render(r, undefined, undefined, { ...draftOf(r), servings: "lots" });
+    expect(servingsInput()?.getAttribute("aria-invalid")).toBe("true");
+    const described = servingsInput()?.getAttribute("aria-describedby")?.split(" ") ?? [];
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      "Optional.",
+      SERVINGS_RANGE,
+    ]);
+    expect(alerts().map((p) => p.textContent)).toEqual([SERVINGS_RANGE]);
+    render(r, undefined, undefined, { ...draftOf(r), servings: "8" });
+    expect(servingsInput()?.getAttribute("aria-describedby")).toBe("recipe-servings-hint");
+    expect(alerts().map((p) => p.textContent)).toEqual([]);
+  });
+
+  it("sends nothing while the servings aren't a whole number, and brings the field into view", async () => {
+    const patch = vi.spyOn(api, "PATCH").mockClear();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const r = serving(4, { servings: 6 });
+    const draft = { ...draftOf(r), servings: "lots" };
+    const save = () =>
+      act(async () => host.querySelector<HTMLButtonElement>("button[type=submit]")?.click());
+
+    // A part-rated Difficulty comes first, with its message by Save.
+    render(r, undefined, undefined, { ...draft, difficulty: { prep: 1 } });
+    await save();
+    expect(document.activeElement).not.toBe(servingsInput());
+    expect(scrolled).not.toHaveBeenCalled();
+    render(r, RATE_ALL, undefined, { ...draft, difficulty: { prep: 1 } });
+    expect(alerts().map((p) => p.textContent)).toEqual([SERVINGS_RANGE, RATE_ALL]);
+
+    const dispatch = render(r, undefined, undefined, draft);
+    await save();
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "incomplete" });
+    expect(patch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(servingsInput());
+    expect(scrolled.mock.contexts).toEqual([servingsInput()]);
   });
 
   it("moves the focus to Restore once Remove is pressed, and back again", () => {
@@ -383,8 +461,6 @@ describe("the recipe editor", () => {
     render(recipe({ status: "pending" }));
     expect(host.querySelector(".our-version-field")).toBeNull();
   });
-
-  const alerts = () => [...host.querySelectorAll('[role="alert"]')];
 
   it("shows the API's refusal of an Our Version line by that line", () => {
     const at = { part: "ingredients" as const, id: "i2" };

@@ -65,7 +65,7 @@ const scaled = (recipe_id: string, factor: number) => entry(recipe_id, { kind: "
 
 /** Seven days, Monday first, from a map of day index to entries. */
 const week = (monday: string, days: Record<number, Entry[]> = {}, more: Partial<Plan> = {}) => ({
-  schema_version: 2,
+  schema_version: 3,
   week_start: monday,
   version: 3,
   grocery_version: 0,

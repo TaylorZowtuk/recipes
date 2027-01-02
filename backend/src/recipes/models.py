@@ -19,12 +19,14 @@ from pydantic import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # A ULID in Crockford base32. The first character is at most 7, since the timestamp is 48 bits.
 Ulid = Annotated[str, StringConstraints(pattern=r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")]
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 Rating = Annotated[int, Field(ge=1, le=3)]
+# The servings an editor sets on a recipe.
+EditorServings = Annotated[int, Field(strict=True, ge=1, le=1000)]
 # A website's dedupe key, under DynamoDB's 2048-byte key with room for the guard's `SOURCE#` prefix.
 MAX_KEY_BYTES = 2000
 # A Source's link: http(s) in any case, since it's rendered as a link. The string is kept exactly,
@@ -95,7 +97,7 @@ class Step(Model):
 
 class RecipeYield(Model):
     text: Label
-    servings: int | None = None
+    servings: int | Annotated[float, Field(allow_inf_nan=False)] | None = None
     unit: str | None = None
 
 
@@ -661,6 +663,8 @@ class Recipe(Model):
     original: Original
     tags: list[str] = []
     difficulty: Difficulty | None = None
+    # The editor's, used in place of the Original's yield's.
+    servings: EditorServings | None = None
     images: list[Image] = []
     preview: Preview | None = None
     status: EnrichmentStatus

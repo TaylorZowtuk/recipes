@@ -11,7 +11,8 @@ import argparse
 import copy
 import sys
 import time
-from typing import TYPE_CHECKING, Any
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any, cast
 
 import boto3
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
@@ -19,6 +20,7 @@ from botocore.exceptions import ClientError
 
 from recipes.backup import retry_throttled, scan_pages
 from recipes.models import SCHEMA_VERSION
+from recipes.servings import servings_in
 from recipes.store import SCHEMA_KEY, SchemaMismatch, Store
 
 if TYPE_CHECKING:
@@ -35,6 +37,21 @@ if TYPE_CHECKING:
 
 type Upgrade = Callable[[dict[str, Any]], dict[str, Any]]
 
+
+def _fill_servings(item: dict[str, Any]) -> dict[str, Any]:
+    """Give a recipe whose Original's yield has text but no servings those its text gives."""
+    if not str(item.get("PK")).startswith("RECIPE#"):
+        return item
+    original = cast("dict[str, Any]", item.get("original") or {})
+    recipe_yield = cast("dict[str, Any]", original.get("yield") or {})
+    if recipe_yield and recipe_yield.get("servings") is None:
+        servings = servings_in(recipe_yield["text"])
+        if servings is not None:
+            # DynamoDB takes numbers as Decimal, never float.
+            recipe_yield["servings"] = Decimal(str(servings))
+    return item
+
+
 # The upgrade chain: UPGRADES[n] takes one item, as a plain deserialized dict, from version n to
 # n + 1. To change the schema, bump SCHEMA_VERSION and add UPGRADES[SCHEMA_VERSION - 1]. Never
 # remove a step: restoring an old Backup Snapshot upgrades its items through the whole chain.
@@ -42,6 +59,8 @@ UPGRADES: dict[int, Upgrade] = {
     # 1 to 2: a Week Plan entry's amount may be a Batch Size. Nothing stored changes, but a client
     # at 1 reads every entry as a scale, so the bump makes it reload.
     1: lambda item: item,
+    # 2 to 3: ingest reads servings from a yield's text, so recipes already stored gain theirs.
+    2: _fill_servings,
 }
 
 # The API Lambda's timeout (infra/modules/api's `timeout`): no write the API started before the

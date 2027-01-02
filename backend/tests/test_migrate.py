@@ -181,6 +181,66 @@ def test_the_chain_reaches_this_codes_schema_version() -> None:
     assert set(migrate.UPGRADES) == set(range(1, migrate.SCHEMA_VERSION))
 
 
+# 2 to 3: the servings in a stored yield's text
+
+
+def v2_recipe(text: str, servings: str | None = None) -> Item:
+    """A synthetic recipe item at v2, as DynamoDB holds it."""
+    stored: Any = {"NULL": True} if servings is None else {"N": servings}
+    return {
+        "PK": {"S": "RECIPE#1"},
+        "SK": {"S": "RECIPE"},
+        "schema_version": {"N": "2"},
+        "version": {"N": "7"},
+        "original": {"M": {"yield": {"M": {"text": {"S": text}, "servings": stored}}}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "before", "after"),
+    [
+        ("Serves 4", None, "4"),
+        ("4-5 servings", None, "4.5"),
+        ("24 cookies", None, None),
+        ("24 cookies", "24", "24"),
+        ("Serves 4", "6", "6"),
+        ("Serves 4", "0", "0"),
+    ],
+)
+def test_a_recipe_without_servings_gains_those_its_yield_gives(
+    text: str, before: str | None, after: str | None
+) -> None:
+    upgraded = migrate.upgraded_item(v2_recipe(text, before), to=3)
+
+    assert upgraded == {**v2_recipe(text, after), "schema_version": {"N": "3"}}
+
+
+def test_a_schema_1_recipe_gains_its_servings_through_the_chain() -> None:
+    old: Item = {**v2_recipe("Serves 4"), "schema_version": {"N": "1"}}
+
+    assert migrate.upgraded_item(old, to=3) == {
+        **v2_recipe("Serves 4", "4"),
+        "schema_version": {"N": "3"},
+    }
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {**v2_recipe("Serves 4"), "PK": {"S": "CARD"}},
+        {"PK": {"S": "RECIPE#1"}, "schema_version": {"N": "2"}},
+        {
+            "PK": {"S": "RECIPE#1"},
+            "schema_version": {"N": "2"},
+            "original": {"M": {"yield": {"NULL": True}}},
+        },
+    ],
+    ids=["not a recipe", "no Original", "no yield"],
+)
+def test_any_other_item_only_changes_its_schema_version(item: Item) -> None:
+    assert migrate.upgraded_item(item, to=3) == {**item, "schema_version": {"N": "3"}}
+
+
 # run
 
 

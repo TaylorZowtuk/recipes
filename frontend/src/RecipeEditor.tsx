@@ -1,5 +1,6 @@
 import { type Dispatch, type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
+import { chosenDifficulty } from "./addRecipe";
 import { api, type Collection, type Recipe } from "./api/client";
 import { forgetCollection, reloadCollection, rememberRecipe } from "./collection";
 import {
@@ -18,8 +19,10 @@ import { type OurTarget, OurVersionFields, OurVersionSheet } from "./OurVersionE
 import { ourRows } from "./ourVersionDraft";
 import {
   DifficultyField,
+  focusServings,
   PAUSED,
   PhotoPicker,
+  ServingsField,
   TagsField,
   useEditBlock,
   useMounted,
@@ -58,9 +61,10 @@ export function focusEditHeading() {
   document.getElementById(EDIT_HEADING)?.focus({ preventScroll: true });
 }
 
-// Edit: the draft's Difficulty, Tags, Preview Photo and, once the recipe isn't Pending, Our
-// Version, saved together in one PATCH at the recipe's version. Delete removes the recipe after a confirm. A conflict on either reloads the
-// Collection and leaves Edit, showing the newer recipe.
+// Edit: the draft's Difficulty, servings (not a Ratio Recipe's), Tags, Preview Photo and, once the
+// recipe isn't Pending, Our Version, saved together in one PATCH at the recipe's version. Delete
+// removes the recipe after a confirm. A conflict on either reloads the Collection and leaves Edit,
+// showing the newer recipe.
 export function RecipeEditor({
   recipe,
   title,
@@ -108,7 +112,10 @@ export function RecipeEditor({
     event.preventDefault();
     if (busy || count === 0) return;
     const operations = draftOperations(recipe, draft);
-    if (!operations) return dispatch({ type: "incomplete" });
+    if (!operations) {
+      if (chosenDifficulty(draft.difficulty).complete) focusServings();
+      return dispatch({ type: "incomplete" });
+    }
     setBusy("saving");
     let outcome: EditOutcome;
     try {
@@ -168,6 +175,13 @@ export function RecipeEditor({
             difficulty={draft.difficulty}
             onChange={(difficulty) => change({ difficulty })}
           />
+          {recipe.original.amounts !== "ratio" && (
+            <ServingsField
+              servings={draft.servings}
+              originalServings={recipe.original.yield?.servings}
+              onChange={(servings) => change({ servings })}
+            />
+          )}
           <TagsField tags={draft.tags} onChange={(tags) => change({ tags })} />
           {ours && (
             <OurVersionFields

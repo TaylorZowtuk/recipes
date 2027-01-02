@@ -119,6 +119,37 @@ def test_difficulty_and_the_preview_photo_can_be_cleared(
     assert (card.difficulty, card.preview) == (None, None)
 
 
+@pytest.mark.parametrize("servings", [1, 6, 1000])
+def test_servings_can_be_set_and_cleared_without_changing_the_original(
+    editor_client: TestClient, store: Store, servings: int
+) -> None:
+    added = add(store)
+    original = added.model_dump(mode="json")["original"]
+
+    recipe = edit(editor_client, added, {"op": "set_servings", "servings": servings}).json()
+
+    assert (recipe["servings"], recipe["original"]) == (servings, original)
+    stored = store.get_recipe(added.id)
+    assert stored is not None
+    assert stored.model_dump(mode="json") == recipe
+
+    cleared = edit(editor_client, stored, {"op": "set_servings", "servings": None}).json()
+
+    assert (cleared["servings"], cleared["original"]) == (None, original)
+
+
+@pytest.mark.parametrize("servings", [0, -1, 4.5, True, "6", 1001])
+def test_servings_are_a_whole_number_from_1_to_1000(
+    editor_client: TestClient, store: Store, servings: object
+) -> None:
+    added = add(store)
+
+    response = edit(editor_client, added, {"op": "set_servings", "servings": servings})
+
+    assert response.status_code == 422
+    assert store.get_recipe(added.id) == added
+
+
 def test_set_tags_strips_them_drops_empty_ones_and_keeps_each_once(
     editor_client: TestClient, store: Store
 ) -> None:

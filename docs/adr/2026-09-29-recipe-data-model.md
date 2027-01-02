@@ -18,6 +18,8 @@ Superseded in part by [Our Version's lines are the editor's, and its steps wait 
 
 Superseded in part by [Our Version's facts are one map, addressed `our_version.<id>.<fact>`](2026-11-21-our-version-facts-are-one-map.md): the overlay's facts are one `RecipeFacts` map in `our_version.facts`, keyed by line and step id, and an `edit` or `add` entry keeps only its text, component and place.
 
+Superseded in part by [Servings are read from the yield's wording, a Schema Migration fills them in on stored recipes, and an editor's value is used in their place](2027-01-01-servings-from-the-yield-and-an-editors-servings.md): `servings` isn't a per-recipe fact. The Original's are in its `yield`, may be fractional, and were filled in on stored Originals by a Schema Migration. An editor's own are a field on the recipe.
+
 A recipe is stored as one JSON document, defined once as Pydantic v2 models in `backend/` with `snake_case` names. The same shape goes into DynamoDB, into the nightly JSON Lines backups and out of the API, and the TypeScript client is generated from the OpenAPI schema. The item holds everything the phone needs to scale, convert units, compute nutrition and render cooking mode **offline**, including the FoodData Central (FDC) numbers enrichment used. We chose this over storing only FDC ids and looking the numbers up when read, because the lookup would mean shipping the FDC snapshot to the PWA, and a newer FDC release would silently change recipes the [enrichment ADR](2026-09-26-enrichment-pipeline.md) says are frozen.
 
 ## Ids and layout

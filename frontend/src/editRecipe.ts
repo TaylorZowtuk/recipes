@@ -9,16 +9,19 @@ import {
   type WriteRefusal,
 } from "./writeOutcome";
 
-// An editor's Draft: the recipe's Difficulty, Tags, Preview Photo and Our Version as Edit shows
-// them. It lives only in the recipe page's state, so Cancel or leaving the page discards it.
+// An editor's Draft: the recipe's Difficulty, servings (as typed), Tags, Preview Photo and Our
+// Version as Edit shows them. It lives only in the recipe page's state, so Cancel or leaving the
+// page discards it.
 export type Draft = {
   difficulty: DifficultyChoice;
+  servings: string;
   tags: string;
   preview: Preview | null;
   ours: OurDraft;
 };
 
 export const RATE_ALL = "Rate all of Prep, Cook and Cleanup, or clear them.";
+export const SERVINGS_RANGE = "Servings must be a whole number from 1 to 1000, or empty.";
 export const CHANGED_ELSEWHERE =
   "This recipe changed on another device. Showing the newer version.";
 // The conflict's notice once the reloaded Collection no longer has the recipe.
@@ -36,10 +39,19 @@ export const UNREACHABLE = "Couldn’t reach Plateful. Try again.";
 export function draftOf(recipe: Recipe): Draft {
   return {
     difficulty: recipe.difficulty ?? {},
+    servings: recipe.servings?.toString() ?? "",
     tags: recipe.tags.join(", "),
     preview: recipe.preview,
     ours: ourDraftOf(recipe),
   };
+}
+
+// The servings typed: null for none, or undefined when it isn't a whole number the API takes.
+export function parseServings(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (!typed) return null;
+  const servings = /^\d+$/.test(typed) ? Number(typed) : 0;
+  return servings >= 1 && servings <= 1000 ? servings : undefined;
 }
 
 const sameDifficulty = (a: Difficulty | null, b: Difficulty | null) =>
@@ -52,12 +64,13 @@ const samePreview = (a: Preview | null, b: Preview | null) =>
 const sameTags = (a: string[], b: string[]) =>
   a.length === b.length && a.every((tag, i) => tag === b[i]);
 
-// Which of Difficulty, Tags, Preview Photo and Our Version the draft changes. A part-rated Difficulty counts as
-// a change, though it can't be saved until it's whole or cleared.
+// Which of Difficulty, servings, Tags, Preview Photo and Our Version the draft changes. A part-rated
+// Difficulty or unusable servings count as a change, though neither can be saved.
 function changes(recipe: Recipe, draft: Draft) {
   const chosen = chosenDifficulty(draft.difficulty);
   return {
     difficulty: !chosen.complete || !sameDifficulty(chosen.difficulty, recipe.difficulty),
+    servings: parseServings(draft.servings) !== (recipe.servings ?? null),
     tags: !sameTags(parseTags(draft.tags), recipe.tags),
     preview: !samePreview(draft.preview, recipe.preview),
     ours: !!ourOperation(recipe, draft.ours),
@@ -68,13 +81,16 @@ export function changeCount(recipe: Recipe, draft: Draft): number {
   return Object.values(changes(recipe, draft)).filter(Boolean).length;
 }
 
-// The PATCH operations for what the draft changes, or undefined while Difficulty is part-rated.
+// The PATCH operations for what the draft changes, or undefined while Difficulty is part-rated or
+// the servings are unusable.
 export function draftOperations(recipe: Recipe, draft: Draft): RecipeOperation[] | undefined {
   const chosen = chosenDifficulty(draft.difficulty);
-  if (!chosen.complete) return undefined;
+  const servings = parseServings(draft.servings);
+  if (!chosen.complete || servings === undefined) return undefined;
   const changed = changes(recipe, draft);
   const operations: RecipeOperation[] = [];
   if (changed.difficulty) operations.push({ op: "set_difficulty", difficulty: chosen.difficulty });
+  if (changed.servings) operations.push({ op: "set_servings", servings });
   if (changed.tags) operations.push({ op: "set_tags", tags: parseTags(draft.tags) });
   if (changed.preview) operations.push({ op: "set_preview", preview: draft.preview });
   const ours = ourOperation(recipe, draft.ours);
@@ -148,8 +164,11 @@ export function editing(state: EditState, action: EditAction): EditState {
       return state.draft ? { ...state, draft: { ...state.draft, ...action.change } } : state;
     case "cancel":
       return { draft: null };
-    case "incomplete":
-      return { ...state, problem: RATE_ALL, at: undefined };
+    case "incomplete": {
+      const partRated = state.draft && !chosenDifficulty(state.draft.difficulty).complete;
+      // Unusable servings say so at their own field.
+      return { ...state, problem: partRated ? RATE_ALL : undefined, at: undefined };
+    }
     case "settled":
       switch (action.outcome.kind) {
         case "saved":
