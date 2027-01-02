@@ -14,9 +14,11 @@ _DIGITS = r"[\d²³¹⁰-₉¼-¾⅐-↉]+"
 _TOKEN = rf"[-\u2212]?{_DIGITS}(?:[.,/\u2044]{_DIGITS})*"
 _JOIN = r"(?:\s*(?:to|or|and|[-\u2013\u2014\u2212/\u2044])\s*|\s+)"
 _RUN = rf"(?<![\w.])((?>{_TOKEN}(?:{_JOIN}{_TOKEN})*))"
+# "1 serving = 2 cookies" and "8 servings each" say what a serving is or what each piece gives, not
+# how many servings the recipe makes, so the lookahead passes over them.
 _SERVINGS = re.compile(
     r"\b(?:serves|servings)\b\s*:?\s*(?:(?:about|approximately|around)\s+)?"
-    rf"{_RUN}(?!\w)|{_RUN}\s*servings?\b",
+    rf"{_RUN}(?!\w)|{_RUN}\s*servings?\b(?!\s*(?:=|(?:is|equals|each|size)\b))",
     re.IGNORECASE,
 )
 
