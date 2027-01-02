@@ -232,7 +232,7 @@ A recipe shown full-screen, one step at a time, for cooking from: its effective 
 _Avoid_: Cook view, step-by-step mode
 
 **Servings**:
-How many servings a recipe makes, which Nutrition per serving divides by. The Original's are read from its yield's text, when that is just a number or says servings: "Serves 6" gives 6, a range gives its exact middle ("4-5 servings" is 4.5), and "24 cookies" gives none. An editor can set the recipe's own, a whole number from 1 to 1000, which is used in place of the Original's, whichever version is shown, until it is cleared. It is stored on the recipe, never in the Original, and the yield shown stays the source's text. A Ratio Recipe doesn't use servings.
+How many servings a recipe makes, which Nutrition per serving divides by. The Original's are read from its yield's text, when that is a bare number or range or says servings: "Serves 6" gives 6, a range gives its exact middle ("4-5 servings" is 4.5), and "24 cookies" gives none. An editor can set the recipe's own, a whole number from 1 to 1000, which is used in place of the Original's, whichever version is shown, until it is cleared. It is stored on the recipe, never in the Original, and the yield shown stays the source's text. A Ratio Recipe doesn't use servings.
 _Avoid_: Yield (that is the source's text, such as "24 cookies"), portions
 
 **Nutrition per serving**:

@@ -8,11 +8,11 @@ Ingest read servings only when a yield was a bare number. "6 servings" and "Serv
 
 ### The yield's text gives the Original's servings
 
-- A bare number, or a number beside "serves" or "servings", gives servings, in any letter case: "6", "Serves 6", "6 Servings (5 cups of sauce)". Any other wording ("24 cookies", "5 cups") gives none, and so does zero.
+- A bare number or range, or a number or range beside "serves" or "servings", gives servings, in any letter case: "6", "4 to 6", "Serves 6", "6 Servings (5 cups of sauce)". Any other wording ("24 cookies", "5 cups") gives none, and so do a serving's definition ("1 serving = 2 cookies") and zero.
 - **A range gives its exact middle:** "4 to 6 servings" is 5 and "4-5 servings" is 4.5. So `yield.servings` may be fractional.
 - From a list of yields, ingest takes the first entry that isn't just a number, or the first entry if all are: `["4", "4 to 6"]` is "4 to 6", with 5 servings.
 - The yield's text is stored and shown as written.
-- The ingest fallback's prompt asks the model for the same: the middle of a range, and none when the text doesn't say servings.
+- The ingest fallback's prompt asks the model for the same: the middle of a range, and none when the text is about something else.
 
 ### An editor's servings are a field on the recipe
 
@@ -42,6 +42,7 @@ Ingest read servings only when a yield was a bare number. "6 servings" and "Serv
 - **A later change to the parser also changes what an old Backup Snapshot gains.** The upgrade chain is kept forever, and its step from version 2 to 3 calls the parser as it is when the restore runs. A recipe restored from a snapshot at version 2 can then get different servings from those this migration gave it.
 - A later change to the parser doesn't reach recipes already at version 3. That would need another migration, or an editor.
 - Servings already stored from a list of yields stay, even when wrong: `["24", "24 cookies"]` was stored as "24" with 24 servings, and the rest of the list wasn't kept. An editor can set the right number.
+- A list whose first entry that isn't just a number has other wording, such as `["6", "6 people"]`, gave 6 servings before and now gives none. An editor can set them.
 
 ## Considered options
 

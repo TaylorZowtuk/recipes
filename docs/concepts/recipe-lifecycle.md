@@ -106,7 +106,7 @@ A recipe needs a title and at least one ingredient line. Steps can be empty. Det
 
 The Original is the recipe as captured: title, description, author, ingredient lines (with their
 component headings), steps, yield and Stated Times. Ingest reads the servings from the yield's text, when
-it is just a number or says servings. Ingest also records the **extractor**:
+it is a bare number or range or says servings. Ingest also records the **extractor**:
 
 | Extractor | Captured by |
 | --- | --- |

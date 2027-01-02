@@ -87,8 +87,8 @@ Answer with JSON: {"answers": [{"id": <the item's id>, "original": null or {
   "stated_times": {"prep": {"text": "as written", "seconds": a number or null} or null,
                    "cook": the same, "total": the same}
 }}]}. Number the ids in order, each once. The yield's `servings` is the \
-number of servings its text states, the middle of a range (4.5 for "4-5 servings"), or null when \
-the text doesn't say servings ("24 cookies")."""
+number of servings its text states, the middle of a range (4.5 for "4-5 servings"). A bare number \
+or range counts as servings. Give null when the text is about something else ("24 cookies")."""
 
 
 # The chain
