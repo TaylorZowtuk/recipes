@@ -838,7 +838,8 @@ for (const shot of pages) {
       await expect(page.locator("details", { has: summary })).toHaveAttribute("open", "");
     }
     if (click) {
-      // After the first press a sheet is open, which makes the page behind it inert, or Edit is.
+      // Later presses are inside what the first one opened: a sheet, which makes the page behind it
+      // inert, or the Edit recipe form.
       for (const [step, name] of [click].flat().entries()) {
         const opened = page
           .getByRole("dialog")
