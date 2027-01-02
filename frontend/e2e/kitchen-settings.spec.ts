@@ -136,7 +136,7 @@ async function signIn(api: APIRequestContext) {
 }
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-const editButton = (page: Page) => button(page, "Edit");
+const editButton = (page: Page) => page.getByRole("button", { name: "Edit", exact: true });
 const saveButton = (page: Page) => button(page, /^Save \d+ changes?$/);
 const categories = (page: Page) =>
   page.getByRole("list", { name: "Store Categories" }).getByRole("listitem");
