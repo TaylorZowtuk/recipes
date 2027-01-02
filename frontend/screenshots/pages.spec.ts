@@ -16,7 +16,8 @@ import { expect, test } from "@playwright/test";
 // moves the page's clock on that far once everything else is done, such as to a Timer's alarm.
 // `offline` takes the page offline after the clicks, if any, and `fill` types into a field of the
 // open sheet after them, before `shows`. `choose` then picks the open sheet's choice with that name
-// and scrolls it to the middle of the sheet. `fridge` fills this device's Fridge with those Canonical
+// and scrolls it to the middle of the sheet, and `scrollTo` scrolls the sheet's field with that
+// label there. `fridge` fills this device's Fridge with those Canonical
 // Ingredients before the page opens, and `queued` its Queued Changes, as the requests kept, whose
 // replay fails as offline does, or gets the API's 403 that asks to sign in with `signIn`, writing
 // nothing. `sync` answers `/api/sync` as the API does while it migrates ("updating"), or, once the
@@ -41,6 +42,7 @@ type Shot = {
   offline?: boolean;
   fill?: { field: string; text: string };
   choose?: string;
+  scrollTo?: string;
   fridge?: string[];
   queued?: ({ monday: string } & ({ tick: unknown } | { extraId: string; extra: unknown }))[];
   signIn?: boolean;
@@ -542,6 +544,7 @@ const pages: Shot[] = [
     editor: true,
     click: ["Edit", /^Edit 1 tsp chili oil/],
     shows: "Line",
+    scrollTo: "Preparation",
   },
   {
     name: "recipes-needs-review",
@@ -585,6 +588,7 @@ const pages: Shot[] = [
     editor: true,
     click: [/^Flagged: butter/, "Edit"],
     shows: "Line",
+    scrollTo: "Preparation",
   },
   {
     name: "recipe-review-edit-line-food",
@@ -882,6 +886,10 @@ for (const shot of pages) {
       await choice.click();
       await expect(radio).toBeChecked();
       await choice.evaluate((label) => label.scrollIntoView({ block: "center" }));
+    }
+    if (shot.scrollTo) {
+      const field = page.getByRole("dialog").getByRole("textbox", { name: shot.scrollTo });
+      await field.evaluate((input) => input.scrollIntoView({ block: "center" }));
     }
     if (click) {
       // A press can cancel an animation a reload started, which then never finishes.
