@@ -1464,6 +1464,11 @@ h1:focus {
   margin-bottom: calc(var(--space) * 4);
 }
 
+/* Nearer the field than the Tags below it. */
+#recipe-servings-problem {
+  margin-top: calc(var(--space) * -2);
+}
+
 .review-form .rating {
   display: flow-root;
   padding: calc(var(--space) * 2) 0;

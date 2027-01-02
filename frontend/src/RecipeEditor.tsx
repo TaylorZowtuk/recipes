@@ -1,5 +1,6 @@
 import { type Dispatch, type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
+import { chosenDifficulty } from "./addRecipe";
 import { api, type Collection, type Recipe } from "./api/client";
 import { forgetCollection, reloadCollection, rememberRecipe } from "./collection";
 import {
@@ -18,6 +19,7 @@ import { type OurTarget, OurVersionFields, OurVersionSheet } from "./OurVersionE
 import { ourRows } from "./ourVersionDraft";
 import {
   DifficultyField,
+  focusServings,
   PAUSED,
   PhotoPicker,
   ServingsField,
@@ -110,7 +112,10 @@ export function RecipeEditor({
     event.preventDefault();
     if (busy || count === 0) return;
     const operations = draftOperations(recipe, draft);
-    if (!operations) return dispatch({ type: "incomplete" });
+    if (!operations) {
+      if (chosenDifficulty(draft.difficulty).complete) focusServings();
+      return dispatch({ type: "incomplete" });
+    }
     setBusy("saving");
     let outcome: EditOutcome;
     try {

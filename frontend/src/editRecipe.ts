@@ -166,7 +166,8 @@ export function editing(state: EditState, action: EditAction): EditState {
       return { draft: null };
     case "incomplete": {
       const partRated = state.draft && !chosenDifficulty(state.draft.difficulty).complete;
-      return { ...state, problem: partRated ? RATE_ALL : SERVINGS_RANGE, at: undefined };
+      // Unusable servings say so at their own field.
+      return { ...state, problem: partRated ? RATE_ALL : undefined, at: undefined };
     }
     case "settled":
       switch (action.outcome.kind) {

@@ -223,11 +223,17 @@ test("an editor sets the servings of a recipe with none, and its nutrition estim
   await expect(servings).toHaveValue("");
   await expect(servings).toHaveAccessibleDescription("Optional.");
   await servings.fill("4.5");
+  const problem = page.getByText("Servings must be a whole number from 1 to 1000, or empty.");
+  await expect(problem).toHaveCount(1);
+  await expect(servings).toHaveAccessibleDescription(/^Optional\. Servings must be/);
+  // Save is far below the field on a phone, so a blocked save goes back up to it.
   await save.click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "Servings must be a whole number from 1 to 1000, or empty.",
-  );
+  await expect(servings).toBeFocused();
+  await expect(servings).toBeInViewport({ ratio: 1 });
+  await expect(problem).toBeInViewport({ ratio: 1 });
+  await expect(problem).toHaveCount(1);
   await servings.fill("2");
+  await expect(problem).toHaveCount(0);
   await save.click();
   await expect(kcal).toHaveText(/≈ 60 kcal per serving$/);
   // The Yield stays as the Source words it.

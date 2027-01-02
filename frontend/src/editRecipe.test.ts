@@ -12,8 +12,8 @@ import {
   editOutcome,
   RATE_ALL,
   SAVED_NOT_REFRESHED,
-  SERVINGS_RANGE,
   saveLabel,
+  UNREACHABLE,
 } from "./editRecipe";
 import { ourDraftOf, removeItem } from "./ourVersionDraft";
 
@@ -183,7 +183,8 @@ describe("servings", () => {
     const draft = edited(r, { servings });
     expect(changeCount(r, draft)).toBe(1);
     expect(draftOperations(r, draft)).toBeUndefined();
-    expect(editing({ draft }, { type: "incomplete" })).toEqual({ draft, problem: SERVINGS_RANGE });
+    // The field says why, so Save has nothing to add, not even an earlier save's problem.
+    expect(editing({ draft, problem: UNREACHABLE }, { type: "incomplete" })).toEqual({ draft });
   });
 });
 

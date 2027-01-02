@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type Recipe } from "./api/client";
-import { draftOf } from "./editRecipe";
+import { draftOf, RATE_ALL, SERVINGS_RANGE } from "./editRecipe";
 import { OurVersionFields } from "./OurVersionEditor";
 import { type OurDraft, ourDraftOf } from "./ourVersionDraft";
 import { RecipeEditor } from "./RecipeEditor";
@@ -227,14 +227,46 @@ describe("the recipe editor", () => {
     expect(host.querySelector("#recipe-tags")).not.toBeNull();
   });
 
-  it("sends nothing while the servings aren't a whole number", async () => {
-    const patch = vi.spyOn(api, "PATCH").mockClear();
+  const alerts = () => [...host.querySelectorAll('[role="alert"]')];
+
+  it("says at the field what servings it takes, only while they're unusable", () => {
     const r = serving(4, { servings: 6 });
-    const dispatch = render(r, undefined, undefined, { ...draftOf(r), servings: "lots" });
+    render(r, undefined, undefined, { ...draftOf(r), servings: "lots" });
     expect(servingsInput()?.getAttribute("aria-invalid")).toBe("true");
-    await act(async () => host.querySelector<HTMLButtonElement>("button[type=submit]")?.click());
+    const described = servingsInput()?.getAttribute("aria-describedby")?.split(" ") ?? [];
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      "Optional.",
+      SERVINGS_RANGE,
+    ]);
+    expect(alerts().map((p) => p.textContent)).toEqual([SERVINGS_RANGE]);
+    render(r, undefined, undefined, { ...draftOf(r), servings: "8" });
+    expect(servingsInput()?.getAttribute("aria-describedby")).toBe("recipe-servings-hint");
+    expect(alerts().map((p) => p.textContent)).toEqual([]);
+  });
+
+  it("sends nothing while the servings aren't a whole number, and brings the field into view", async () => {
+    const patch = vi.spyOn(api, "PATCH").mockClear();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const r = serving(4, { servings: 6 });
+    const draft = { ...draftOf(r), servings: "lots" };
+    const save = () =>
+      act(async () => host.querySelector<HTMLButtonElement>("button[type=submit]")?.click());
+
+    // A part-rated Difficulty comes first, with its message by Save.
+    render(r, undefined, undefined, { ...draft, difficulty: { prep: 1 } });
+    await save();
+    expect(document.activeElement).not.toBe(servingsInput());
+    expect(scrolled).not.toHaveBeenCalled();
+    render(r, RATE_ALL, undefined, { ...draft, difficulty: { prep: 1 } });
+    expect(alerts().map((p) => p.textContent)).toEqual([SERVINGS_RANGE, RATE_ALL]);
+
+    const dispatch = render(r, undefined, undefined, draft);
+    await save();
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "incomplete" });
     expect(patch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(servingsInput());
+    expect(scrolled.mock.contexts).toEqual([servingsInput()]);
   });
 
   it("moves the focus to Restore once Remove is pressed, and back again", () => {
@@ -429,8 +461,6 @@ describe("the recipe editor", () => {
     render(recipe({ status: "pending" }));
     expect(host.querySelector(".our-version-field")).toBeNull();
   });
-
-  const alerts = () => [...host.querySelectorAll('[role="alert"]')];
 
   it("shows the API's refusal of an Our Version line by that line", () => {
     const at = { part: "ingredients" as const, id: "i2" };

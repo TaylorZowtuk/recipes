@@ -85,7 +85,7 @@ gives none, or gives the wrong number.
 | --- | --- | --- |
 | Type a whole number from 1 to 1000 | Sets the recipe's own servings, in place of the Original's. | **Nutrition per serving** and the kcal in the header use it, in both the Original and Our Version. |
 | Clear the field | Removes the recipe's own servings. | The estimate goes back to the Original's servings. If the Original gives none, there is no estimate. |
-| Type anything else | Not allowed. | The save stops with "Servings must be a whole number from 1 to 1000, or empty.", under **Save**. |
+| Type anything else | Not allowed. Under the field, the form says "Servings must be a whole number from 1 to 1000, or empty." until you correct it. | The save stops and goes back to the field. |
 
 While the field is empty, the hint says "Optional. The Original gives N servings.", or just
 "Optional." when the Original gives none. The Original's servings come from its Yield: "Serves 6"
