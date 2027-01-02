@@ -130,7 +130,7 @@ async function editButter(page: Page, size: { width: number; height: number }) {
 }
 
 test("guide/review-enrichment-line-form", async ({ page }) => {
-  const dialog = await editButter(page, { width: 393, height: 1200 });
+  const dialog = await editButter(page, { width: 393, height: 1320 });
   const group = (name: string) => dialog.getByRole("group", { name, exact: true });
   await shot(page, "guide/review-enrichment-line-form", [
     { target: group("Line"), label: 1 },

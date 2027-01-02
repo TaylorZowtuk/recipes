@@ -93,7 +93,7 @@ To review an Original line that Our Version replaces, select **Adjust**, then **
 
 | Review Item | Where | Facts in it | Can you edit it? |
 | --- | --- | --- | --- |
-| Ingredient line | **Ingredients** | Parse (amount, unit, name, preparation), Canonical Ingredient match with its FDC food and portion, and the weight conversion | Yes: every field. See [Edit a line](#edit-a-line). |
+| Ingredient line | **Ingredients** | Parse (amount, unit, name, preparation, comment), Canonical Ingredient match with its FDC food and portion, and the weight conversion | Yes: every field. See [Edit a line](#edit-a-line). |
 | A line's substitutions | **Ingredients** > **Substitutions** | Each substitute's wording, ratio, note, FDC food and portion | Yes, while the line has at least one substitute. See [Edit substitutions](#edit-substitutions). |
 | Step | **Steps** | Segments (which words name a line, a duration or a temperature) and uses (how much of each line the step uses) | Yes, if the step has Step Portions or timers. See [Edit a step](#edit-a-step). An Our Version step: no, see [below](#flagged-our-version-steps). |
 | Suggested Difficulty | **About** | Enrichment's guess at Prep, Cook and Cleanup | Yes. Only while the recipe has no Difficulty of its own. |
@@ -232,6 +232,7 @@ toast adds "N other recipes with the same wording changed too." If the recipe is
 | **Unit** | The unit as written, such as tbsp, cup, cloves, can. | Empty for a count with no unit ("2 eggs"). |
 | **Name** | The ingredient's name, such as "butter". | Required. The name is the line's *wording*. If you change the wording, you must choose a Canonical Ingredient. |
 | **Preparation** | How it is prepared, such as "minced" or "cooked". | Optional. The preparation decides which other lines take an FDC food that you pick. |
+| **Comment** | Any other remark on the line, such as "or to taste". | Optional. Empty it to clear the comment. A comment that starts with a package size, such as "796 ml" on "1 can crushed tomatoes", gives the Grocery List the can's size. If you clear it, the Grocery List shows the can without a size. |
 
 ### The Canonical Ingredient choices
 
