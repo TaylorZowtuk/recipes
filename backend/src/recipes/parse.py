@@ -36,14 +36,14 @@ PART = re.compile(
     (?P<part>parts?)\b(?![-\u2010-\u2015]|\s+skim\b)""",
     re.IGNORECASE | re.VERBOSE,
 )
-# A mass or volume, whatever its capitals, that starts the line ("Cup milk") or follows an amount
-# ("1 Tbsp", "14-Oz", "4 Fl. Oz.") and any packing ("1 firmly packed Cup", "1 (packed) Cup").
+# An amount and its mass or volume, whatever its capitals ("1 Tbsp", "14-Oz", "4 Fl. Oz."), with
+# any packing between them ("1 Firmly Packed Cup", "1 (packed) Cup").
 # Not "T", "t" or "Ts", whose case the parser reads, nor "Cups" in "3 Peanut Butter Cups".
 MEASURES = "|".join(sorted(MASS_UNITS | VOLUME_UNITS, key=len, reverse=True))
 MEASURE = re.compile(
-    rf"""(?P<before>^|(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|eleven|twelve|fifteen|an?)\b)[\s-]*
-    (?:\(?(?:(?:firmly|lightly|loosely)\s+)?packed\)?\s+)?)
-    (?P<unit>{MEASURES.replace("fl oz", r"fl\.?\s+oz").replace(" ", r"\s+")})\b""",
+    rf"""(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|eleven|twelve|fifteen|an?)\b)[\s-]*
+    (?:\(?(?:(?:firmly|lightly|loosely)\s+)?packed\)?\s+)?
+    (?:{MEASURES.replace("fl oz", r"fl\.?\s+oz").replace(" ", r"\s+")})\b""",
     re.IGNORECASE | re.VERBOSE,
 )
 
@@ -63,9 +63,7 @@ def parse_line(text: str) -> ParseFact:
     read_as = f"{part['amount'].rstrip(' -\u2013')} {line[part.end() :]}" if part else line
     # The parser keeps "N dozen" as an amount only when "dozen" is lowercase, and knows "Tbsp" as
     # a measure only as "tbsp". Lowercasing them leaves every character at its place in the line.
-    lowered = MEASURE.sub(
-        lambda found: found["before"] + found["unit"].lower(), DOZEN_WORD.sub("dozen", read_as)
-    )
+    lowered = MEASURE.sub(lambda found: found[0].lower(), DOZEN_WORD.sub("dozen", read_as))
     parsed = parse_ingredient(lowered, separate_names=False)
     # A line can state several amounts, as "1 can (796 ml)" does. The first one read as a number is
     # the one the line counts in. Any amount that isn't a number is kept as written in the remarks.

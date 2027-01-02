@@ -451,9 +451,8 @@ def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
         ("1 firmly packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
         ("1 (packed) Cup basil", (1, 1), "cup", "volume", "basil"),
         ("1 Loosely Packed Cup basil", (1, 1), "cup", "volume", "basil"),
-        # A measure starting the line is one of it.
-        ("Cup milk", (1, 1), "cup", "volume", "milk"),
-        ("Tbsp olive oil", (1, 1), "tbsp", "volume", "olive oil"),
+        ("1 Packed Cup spinach", (1, 1), "cup", "volume", "spinach"),
+        ("1 Firmly Packed Cup Brown Sugar", (1, 1), "cup", "volume", "Brown Sugar"),
         # All capitals, and the one-letter spellings whose case tells them apart.
         ("2 TBSP olive oil", (2, 2), "tbsp", "volume", "olive oil"),
         ("1 T olive oil", (1, 1), "tbsp", "volume", "olive oil"),
@@ -490,18 +489,11 @@ def test_a_measures_word_in_the_name_keeps_its_capitals(
     assert (fact.unit, fact.unit_kind, fact.name) == (unit, kind, name)
 
 
-@pytest.mark.parametrize(
-    ("line", "lowercase", "name"),
-    [
-        ("Pound cake, sliced", "pound cake, sliced", "Pound cake"),
-        ("Pound Cake", "pound Cake", "Pound Cake"),
-        ("Cup Noodles", "cup Noodles", "Noodles"),
-    ],
-)
-def test_a_line_starting_with_a_measures_word_reads_as_its_lowercase_spelling(
-    line: str, lowercase: str, name: str
-) -> None:
-    assert parse_line(line) == parse_line(lowercase).model_copy(update={"name": name})
+@pytest.mark.parametrize("line", ["Gram flour", "Gram flour, for dusting"])
+def test_a_measures_word_starting_the_line_is_in_the_name(line: str) -> None:
+    fact = parse_line(line)
+
+    assert (fact.quantity, fact.unit, fact.name) == (None, None, "Gram flour")
 
 
 @pytest.mark.parametrize(
