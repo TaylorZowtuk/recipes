@@ -204,6 +204,7 @@ def v2_recipe(text: str, servings: str | None = None) -> Item:
         ("24 cookies", None, None),
         ("24 cookies", "24", "24"),
         ("Serves 4", "6", "6"),
+        ("Serves 4", "0", "0"),
     ],
 )
 def test_a_recipe_without_servings_gains_those_its_yield_gives(

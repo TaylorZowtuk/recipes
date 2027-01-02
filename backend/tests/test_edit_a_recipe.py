@@ -119,15 +119,16 @@ def test_difficulty_and_the_preview_photo_can_be_cleared(
     assert (card.difficulty, card.preview) == (None, None)
 
 
+@pytest.mark.parametrize("servings", [1, 6, 1000])
 def test_servings_can_be_set_and_cleared_without_changing_the_original(
-    editor_client: TestClient, store: Store
+    editor_client: TestClient, store: Store, servings: int
 ) -> None:
     added = add(store)
     original = added.model_dump(mode="json")["original"]
 
-    recipe = edit(editor_client, added, {"op": "set_servings", "servings": 6}).json()
+    recipe = edit(editor_client, added, {"op": "set_servings", "servings": servings}).json()
 
-    assert (recipe["servings"], recipe["original"]) == (6, original)
+    assert (recipe["servings"], recipe["original"]) == (servings, original)
     stored = store.get_recipe(added.id)
     assert stored is not None
     assert stored.model_dump(mode="json") == recipe

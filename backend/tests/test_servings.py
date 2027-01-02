@@ -37,6 +37,8 @@ from recipes.servings import servings_in
         ("Serves 1", 1),
         ("12 servings (1/2 cup each)", 12),
         ("1 serving = 2 tacos, 6 servings", 6),
+        ("4 TO 6 servings", 5),
+        ("Serves 1\u00bd, 6 servings", 6),
     ],
 )
 def test_a_bare_number_or_one_beside_a_serving_word_is_servings(text: str, servings: float) -> None:
@@ -77,6 +79,8 @@ def test_a_bare_number_or_one_beside_a_serving_word_is_servings(text: str, servi
         "1 500 servings",
         "Serves 1,000",
         "Serves 12oz",
+        "Serves 4-5oz",
+        "0-4 servings",
         ".5 servings",
         "4 or 6 servings",
         "9" * 50,
