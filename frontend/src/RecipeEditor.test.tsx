@@ -212,6 +212,9 @@ describe("the recipe editor", () => {
     expect(servingsHint()).toBe("Optional. The Original gives 1 serving.");
     render(serving(null));
     expect(servingsHint()).toBe("Optional.");
+    // Older ingest stored a yield of "0" as 0 servings.
+    render(serving(0));
+    expect(servingsHint()).toBe("Optional.");
     render(serving(4.5, { servings: 6 }));
     expect(servingsInput()?.value).toBe("6");
     expect(servingsHint()).toBe("Optional.");

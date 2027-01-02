@@ -94,7 +94,7 @@ export function ServingsField({
       <p id="recipe-servings-hint" className="field-hint">
         Optional.
         {!servings.trim() &&
-          originalServings &&
+          !!originalServings &&
           ` The Original gives ${originalServings} ${originalServings === 1 ? "serving" : "servings"}.`}
       </p>
       <input

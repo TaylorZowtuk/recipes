@@ -9,8 +9,9 @@ import {
   type WriteRefusal,
 } from "./writeOutcome";
 
-// An editor's Draft: the recipe's Difficulty, servings (as typed), Tags, Preview Photo and Our Version as Edit shows
-// them. It lives only in the recipe page's state, so Cancel or leaving the page discards it.
+// An editor's Draft: the recipe's Difficulty, servings (as typed), Tags, Preview Photo and Our
+// Version as Edit shows them. It lives only in the recipe page's state, so Cancel or leaving the
+// page discards it.
 export type Draft = {
   difficulty: DifficultyChoice;
   servings: string;
