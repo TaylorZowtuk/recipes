@@ -189,3 +189,12 @@ def test_a_blend_measured_in_any_volume_has_a_default_batch_in_teaspoons(
         "volume",
         BatchSize(quantity=teaspoons, unit="tsp"),
     )
+
+
+def test_a_measure_pint_doesnt_know_leaves_every_blend_readable() -> None:
+    sheet = read_sheet("Taco blend,,Curry\n2 Tbs cumin,,1 tsp cumin\n1 tsp salt,,1 tsp salt\n")
+
+    assert [(blend.title, blend.default_batch) for blend in sheet.blends] == [
+        ("Taco blend", None),
+        ("Curry", BatchSize(quantity=2, unit="tsp")),
+    ]

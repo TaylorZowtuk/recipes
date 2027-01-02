@@ -325,7 +325,7 @@ reads it in the current worktree, or else in the main checkout.
 | 500 | `backup.IMAGE_LINKS_PER_PAGE` | Image links per page |
 | 60 s | `api.RETRY_AFTER_SECONDS` | `Retry-After` on a `503` while Updating |
 | 45 s, 2 RCU, 4 WCU | `migrate` defaults | The Updating window's drain and pace |
-| 10 | `packet.ENRICHMENT_VERSION` | The current Enrichment Version |
+| 11 | `packet.ENRICHMENT_VERSION` | The current Enrichment Version |
 
 ## Related
 

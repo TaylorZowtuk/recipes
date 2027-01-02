@@ -407,3 +407,104 @@ def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
 
     assert fact.quantity == Quantity(low=0.125, high=0.125)
     assert (fact.unit, fact.name) == (None, "cardamom")
+
+
+@pytest.mark.parametrize(
+    ("line", "amount", "unit", "kind", "name"),
+    [
+        ("1 Tbsp olive oil", (1, 1), "tbsp", "volume", "olive oil"),
+        ("2 Tbsp olive oil", (2, 2), "tbsp", "volume", "olive oil"),
+        ("1/2 Tbsp sea salt", (0.5, 0.5), "tbsp", "volume", "sea salt"),
+        ("1 Tablespoon olive oil", (1, 1), "tbsp", "volume", "olive oil"),
+        ("2 Tbsps olive oil", (2, 2), "tbsp", "volume", "olive oil"),
+        ("2 Tsps salt", (2, 2), "tsp", "volume", "salt"),
+        ("1 Tbsp. olive oil", (1, 1), "tbsp", "volume", "olive oil"),
+        ("1-2 Tbsp oil", (1, 2), "tbsp", "volume", "oil"),
+        ("1 Tsp salt", (1, 1), "tsp", "volume", "salt"),
+        ("1 Cup milk", (1, 1), "cup", "volume", "milk"),
+        ("2 Cups milk", (2, 2), "cup", "volume", "milk"),
+        ("1½Cups milk", (1.5, 1.5), "cup", "volume", "milk"),
+        ("One Cup milk", (1, 1), "cup", "volume", "milk"),
+        ("1/2-Cup milk", (0.5, 0.5), "cup", "volume", "milk"),
+        ("A Cup milk", (1, 1), "cup", "volume", "milk"),
+        ("Twelve Ounces beef", (12, 12), "oz", "mass", "beef"),
+        ("Eleven Cups milk", (11, 11), "cup", "volume", "milk"),
+        ("Fifteen Ounces beans", (15, 15), "oz", "mass", "beans"),
+        ("Sixteen Ounces beef", (16, 16), "oz", "mass", "beef"),
+        ("One and One-Half Cups milk", (1.5, 1.5), "cup", "volume", "milk"),
+        ("4 Fl Oz milk", (4, 4), "floz", "volume", "milk"),
+        ("4 Fl. Oz. milk", (4, 4), "floz", "volume", "milk"),
+        ("1 Fluid Ounce rum", (1, 1), "floz", "volume", "rum"),
+        ("2 Fluid Ounces rum", (2, 2), "floz", "volume", "rum"),
+        ("2 Tbs oil", (2, 2), "tbsp", "volume", "oil"),
+        ("2 Pts cream", (2, 2), "pt", "volume", "cream"),
+        ("1 Litre milk", (1, 1), "l", "volume", "milk"),
+        ("1 Oz cheese", (1, 1), "oz", "mass", "cheese"),
+        ("An Ounce cheese", (1, 1), "oz", "mass", "cheese"),
+        ("1 Lb beef", (1, 1), "lb", "mass", "beef"),
+        ("1 Kg flour", (1, 1), "kg", "mass", "flour"),
+        # Two amounts in different measures are one amount, in the first's.
+        ("1 Tbsp plus 1 Tsp salt", (4 / 3, 4 / 3), "tbsp", "volume", "salt"),
+        ("1 Cup plus 2 Tbsp flour", (1.125, 1.125), "cup", "volume", "flour"),
+        ("1 Lb 2 Oz beef", (1.125, 1.125), "lb", "mass", "beef"),
+        # How the measure is packed, between its amount and it.
+        ("1 packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
+        ("1/2 packed Cup basil", (0.5, 0.5), "cup", "volume", "basil"),
+        ("1 firmly packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
+        ("1 (packed) Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 Loosely Packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 lightly packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 tightly packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 Packed Cup spinach", (1, 1), "cup", "volume", "spinach"),
+        ("1 Firmly Packed Cup Brown Sugar", (1, 1), "cup", "volume", "Brown Sugar"),
+        # All capitals, and the one-letter spellings whose case tells them apart.
+        ("2 TBSP olive oil", (2, 2), "tbsp", "volume", "olive oil"),
+        ("1 T olive oil", (1, 1), "tbsp", "volume", "olive oil"),
+        ("1 t salt", (1, 1), "tsp", "volume", "salt"),
+    ],
+)
+def test_a_measures_capitals_dont_change_how_it_is_read(
+    line: str, amount: tuple[float, float], unit: str, kind: str, name: str
+) -> None:
+    fact = parse_line(line)
+
+    assert fact.quantity is not None
+    assert (fact.quantity.low, fact.quantity.high) == pytest.approx(amount)
+    assert (fact.unit, fact.unit_kind, fact.name) == (unit, kind, name)
+
+
+@pytest.mark.parametrize(
+    ("line", "quantity", "unit", "kind", "name"),
+    [
+        ("1 Pound cake", 1, None, "count", "Pound cake"),
+        ("1 Pound cake (or angel cake)", 1, None, "count", "Pound cake"),
+        ("2 slices Pound Cake", 2, "slices", "count", "Pound Cake"),
+        ("3 Reese's Peanut Butter Cups", 3, None, "count", "Reese's Peanut Butter Cups"),
+        ("3 Peanut Butter Cups", 3, None, "count", "Peanut Butter Cups"),
+        ("1 Cup Pound Cake crumbs", 1, "cup", "volume", "Pound Cake crumbs"),
+    ],
+)
+def test_a_measures_word_in_the_name_keeps_its_capitals(
+    line: str, quantity: float, unit: str | None, kind: str, name: str
+) -> None:
+    fact = parse_line(line)
+
+    assert fact.quantity == Quantity(low=quantity, high=quantity)
+    assert (fact.unit, fact.unit_kind, fact.name) == (unit, kind, name)
+
+
+@pytest.mark.parametrize("line", ["Gram flour", "Gram flour, for dusting"])
+def test_a_measures_word_starting_the_line_is_in_the_name(line: str) -> None:
+    fact = parse_line(line)
+
+    assert (fact.quantity, fact.unit, fact.name) == (None, None, "Gram flour")
+
+
+@pytest.mark.parametrize(
+    ("line", "unit", "name"),
+    [("2 Cloves garlic", "Cloves", "garlic"), ("1 Can beans", "Can", "beans")],
+)
+def test_a_unit_that_counts_is_kept_as_written(line: str, unit: str, name: str) -> None:
+    fact = parse_line(line)
+
+    assert (fact.unit, fact.unit_kind, fact.name) == (unit, "count", name)
