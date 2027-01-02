@@ -82,7 +82,7 @@ sequenceDiagram
     participant CF as CloudFront
     participant A as API
     P->>A: GET /api/sync
-    A-->>P: collection_version 42, schema_version 2, read_only null
+    A-->>P: collection_version 42, schema_version 3, read_only null
     Note over P: Holds version 41: it moved
     P->>CF: GET /api/v/collection/42
     CF->>A: (first phone only)

@@ -189,6 +189,8 @@ Nutrition per serving:
 - Counts a line only if its weight is known from a conversion that is Confirmed and has a
   confidence of at least 0.8 (the Confidence Threshold).
 - Never scales. It is per serving, so 2× gives the same numbers.
+- Divides by the servings that an Editor set in [Edit](edit-a-recipe.md#servings), in both the Original
+  and Our Version. If no Editor set them, it divides by the servings that the Original's Yield gives.
 - Is missing if the recipe has no servings, is a Ratio Recipe, is Pending, or no line can be counted.
 
 !!! note
@@ -266,7 +268,7 @@ Parts never scale. To turn them into amounts, choose a Batch Size in Adjust. See
 
 | # | Control | What it does | Read more |
 | --- | --- | --- | --- |
-| 1 | **Edit** | Opens the Edit form in place of the tabs: Preview Photo, Difficulty, Tags and Our Version. Disabled in a Read-only mode (offline, Updating, or the API not answering). | [Edit a recipe](edit-a-recipe.md), [Our Version](our-version.md) |
+| 1 | **Edit** | Opens the Edit form in place of the tabs: Preview Photo, Difficulty, Tags, Servings and Our Version. Disabled in a Read-only mode (offline, Updating, or the API not answering). | [Edit a recipe](edit-a-recipe.md), [Our Version](our-version.md) |
 | 2 | **Add to a day** | Places the recipe on a day of the Week Plan. | [Week Plan](week-plan.md) |
 | 3 | Tab count | The number of Review Items left to check on that tab. | [Review enrichment](review-enrichment.md) |
 | 4 | Review Item | A line, step or Suggested Difficulty is a button with a mark: empty circle (**Unchecked**), flag (**Flagged**) or tick (**Confirmed**). Select it to open its sheet. | [Review enrichment](review-enrichment.md) |

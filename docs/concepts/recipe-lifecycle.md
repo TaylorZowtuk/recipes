@@ -10,7 +10,7 @@ you why each status exists and what each status changes elsewhere in the app. Fo
 ```mermaid
 flowchart LR
     S[Source] --> I{Ingest}
-    I -->|captured| O[Original<br/>never changes]
+    I -->|captured| O[Original<br/>as captured]
     I -->|not captured| Q[Queued Ingest]
     Q -->|Fallback Chain or<br/>pasted page| O
     O --> P[Pending]
@@ -105,7 +105,8 @@ A recipe needs a title and at least one ingredient line. Steps can be empty. Det
 ## The Original
 
 The Original is the recipe as captured: title, description, author, ingredient lines (with their
-component headings), steps, yield and Stated Times. Ingest also records the **extractor**:
+component headings), steps, yield and Stated Times. Ingest reads the servings from the yield's text, when
+it is just a number or says servings. Ingest also records the **extractor**:
 
 | Extractor | Captured by |
 | --- | --- |
@@ -114,7 +115,8 @@ component headings), steps, yield and Stated Times. Ingest also records the **ex
 | `playwright+recipe-scrapers` | The Fallback Chain's browser |
 | `llm` | The Fallback Chain's model. Always stops at Awaiting Review. |
 
-The Original does not change after ingest. Enrichment adds facts **beside** it, and the household's
+The Original does not change after ingest, except that a Schema Migration once filled in missing
+servings from the stored yield text. Enrichment adds facts **beside** it, and the household's
 changes go in Our Version, a layer on top. See
 [Our Version and the Original](our-version-and-original.md).
 

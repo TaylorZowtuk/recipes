@@ -8,7 +8,7 @@ the app, see [Our Version](../guide/our-version.md).
 
 | Layer | What it is | Who changes it |
 | --- | --- | --- |
-| [Original](../reference/glossary.md) | The recipe exactly as captured from its Source: title, lines, steps, times, yield. | Nobody. It never changes after ingest. |
+| [Original](../reference/glossary.md) | The recipe exactly as captured from its Source: title, lines, steps, times, yield. | Nobody. It never changes after ingest, except [once, for servings](#why-the-original-never-changes). |
 | The Original's facts | Enrichment's parse, match, conversion, substitutions, segments and uses for the Original's lines and steps. | Enrichment, re-enrichment, and Editors in review. |
 | [Our Version](../reference/glossary.md) | The household's edited, removed and added lines and steps, its substitutes for a line, and a note. | Editors, in Edit. |
 | Our Version's facts | The facts of the lines and steps Our Version edits or adds, and a line's household substitutes. | Editors (lines, substitutes) and enrichment (steps). |
@@ -19,6 +19,14 @@ the app, see [Our Version](../guide/our-version.md).
 - Re-enrichment needs a fixed text to enrich again.
 - There is no re-ingest: nothing fetches a saved recipe's Source again. To fix a badly captured
   recipe, delete it and add it again. To change a recipe the household's way, use Our Version.
+
+There was one exception. A Schema Migration filled in the servings of recipes stored without them. It
+read them from the Original's own stored Yield text, and fetched nothing. See the
+[servings ADR](../adr/2027-01-01-servings-from-the-yield-and-an-editors-servings.md).
+
+An Editor's servings are not part of either layer. They are stored on the recipe, like Difficulty and
+Tags, and are used in place of the Original's servings. See
+[Edit a recipe](../guide/edit-a-recipe.md#servings).
 
 ## How Our Version is built on the Original
 
@@ -70,7 +78,7 @@ in different ways:
 | --- | --- | --- |
 | Recipe view | Our Version by default; the Original with **Adjust** > **Version** > **Original** | The choice stays on the device and resets on leaving the recipe. Switching resets swaps. |
 | Cooking mode | The version that Adjust shows when you open it | Fixed while Cooking mode is open. |
-| Nutrition per serving | The version shown, with any swaps | Only lines with a Confirmed conversion at a confidence of at least 0.8. |
+| Nutrition per serving | The version shown, with any swaps | Only lines with a Confirmed conversion at a confidence of at least 0.8. Divided by the Editor's servings if set, else the Original's, in both versions. |
 | Grocery List | Always Our Version's effective lines | Only for Ready recipes. Adjust does not change it. |
 | Fridge matching | Always Our Version's effective lines | Only for Ready recipes. Confirmed substitutes, Our Version's in place of the recipe's. |
 | Needs Review and review marks | Both: the Original's items and Our Version's items | The recipe view in **Original** hides Our Version's items. |

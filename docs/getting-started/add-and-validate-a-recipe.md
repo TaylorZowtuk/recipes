@@ -207,7 +207,7 @@ Lines with no Canonical Ingredient are under **Other**, with the recipe's name. 
 | Address | **Add a recipe** | The review screen opens | See [Messages](../guide/add-a-recipe.md#messages) |
 | Title, author, site | Review screen | They match the page | **Start over**. After you save, Our Version cannot change these: delete the recipe and add it again. |
 | Ingredient lines and steps | Review screen, both tabs | Every line and step is there, in order, with component headings | Delete the recipe later and add it again, or use Our Version |
-| Times and Yield | Review screen | They match the page | Our Version cannot change these. Delete and add again. |
+| Times and Yield | Review screen | They match the page | Our Version cannot change these. Delete and add again. If only the servings are missing or wrong, set them in [Edit a recipe](../guide/edit-a-recipe.md#servings). |
 | Preview Photo and Focal Point | Both plates on the review screen | The food is in the round crop | Change it later in [Edit a recipe](../guide/edit-a-recipe.md) |
 | Saved | Collection | The Card shows **Enrichment pending** | Read the message on the review screen |
 | Enriched | Collection | The **Needs Review** chip counts the recipe | Ask the operator to run enrichment |

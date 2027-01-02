@@ -87,7 +87,7 @@ Ingest reads the page's schema.org recipe data. It keeps only what the page says
 | Steps | Each instruction | Can be empty |
 | Description, author | If the page gives them | |
 | Site name | The page's own site name | Else the host, such as `example.com` |
-| Yield | As written, such as "Serves 4" | |
+| Yield | As written, such as "Serves 4" | Ingest also reads the servings, if the text gives them. You can [set them](edit-a-recipe.md#servings) after you save. |
 | Prep, Cook, Total | As written | ISO durations such as `PT15M` show as "15 min". Other text, such as "about 30 minutes", shows as written. |
 | Candidate Photos | The recipe's `image`, then the page's `og:image` | At most 8 |
 

@@ -152,7 +152,7 @@ The Review Items an editor confirms in one go, with the Enrichment Issues they r
 _Avoid_: Approval, transaction
 
 **Original**:
-The recipe exactly as captured from its source. It never changes after ingest.
+The recipe exactly as captured from its source. It never changes after ingest, with one exception: a Schema Migration filled in the servings of recipes stored without them, read from the Original's own stored yield text, with nothing fetched.
 _Avoid_: Source version, scraped version
 
 **Our Version**:
@@ -186,7 +186,7 @@ A label an editor makes up and attaches to recipes so they can be filtered by it
 _Avoid_: Category (that word belongs to store categories), label
 
 **Draft**:
-An editor's unsaved changes, either to a saved recipe's Difficulty, Tags and Preview Photo, to the list of Favorite Sites, or to the Store Categories in Kitchen settings. It is held only in that page, never stored or sent until the editor saves it as one batch with "Save N changes", and Cancel or leaving the page discards it. A Queued Ingest is not a draft: it is a Source waiting to become a recipe. Marking a Pantry Staple saves at once, so it is never part of a draft.
+An editor's unsaved changes, either to a saved recipe's Difficulty, servings, Tags and Preview Photo, to the list of Favorite Sites, or to the Store Categories in Kitchen settings. It is held only in that page, never stored or sent until the editor saves it as one batch with "Save N changes", and Cancel or leaving the page discards it. A Queued Ingest is not a draft: it is a Source waiting to become a recipe. Marking a Pantry Staple saves at once, so it is never part of a draft.
 _Avoid_: Pending changes (*Pending* is an Enrichment Status), unsaved edit
 
 **Favorite Site**:
@@ -231,8 +231,12 @@ _Avoid_: Checkbox, progress, done mark
 A recipe shown full-screen, one step at a time, for cooking from: its effective steps, or the Original's when Adjust shows the Original. It opens at the first step without a Step tick. The Adjust choices are fixed while it's open, and a newer version of the recipe waits until it closes. Finish clears the recipe's Step ticks.
 _Avoid_: Cook view, step-by-step mode
 
+**Servings**:
+How many servings a recipe makes, which Nutrition per serving divides by. The Original's are read from its yield's text, when that is just a number or says servings: "Serves 6" gives 6, a range gives its exact middle ("4-5 servings" is 4.5), and "24 cookies" gives none. An editor can set the recipe's own, a whole number from 1 to 1000, which is used in place of the Original's, whichever version is shown, until it is cleared. It is stored on the recipe, never in the Original, and the yield shown stays the source's text. A Ratio Recipe doesn't use servings.
+_Avoid_: Yield (that is the source's text, such as "24 cookies"), portions
+
 **Nutrition per serving**:
-A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings, and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, there is no estimate. A Ratio Recipe has none, even at a Batch Size.
+A serving's calories, protein, fat, carbs and sodium, estimated from the FDC Snapshot's numbers copied onto the effective lines, with any swaps, over the recipe's servings (the editor's if set, else the Original's), and marked "≈". It is never stored and doesn't change with the scale. A line that can't be weighed (no amount, or a conversion below the Confidence Threshold) is listed as not counted; with none counted, or no servings, there is no estimate. A Ratio Recipe has none, even at a Batch Size.
 _Avoid_: Macros, nutrition facts
 
 **Confidence Threshold**:

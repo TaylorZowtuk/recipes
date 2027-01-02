@@ -404,6 +404,7 @@ first) is `default_fdc_id` and comes first. With `fdc_id`, that food comes next.
 | --- | --- | --- |
 | `set_tags` | `tags` | Replaces the Tags |
 | `set_difficulty` | `difficulty` or null | Sets or clears the Editor's Difficulty |
+| `set_servings` | `servings` (a whole number, 1 to 1000) or null | Sets the Editor's servings, used in place of the Original's, or goes back to the Original's. The Original does not change |
 | `set_preview` | `preview` or null | Sets the Preview Photo and Focal Point, or none |
 | `set_our_version` | `our_version`: `{ingredients: {edit, remove, add, substitutions}, steps: {edit, remove, add}, note}` | Saves Our Version whole |
 | `remove_our_version` | | Removes Our Version and settles its open issues |

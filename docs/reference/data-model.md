@@ -42,7 +42,7 @@ One table, `plateful-<stack>` (`plateful-local` under `make dev`). The key is a 
 string sort key `SK`. There are no secondary indexes. Capacity is provisioned: prod 10/10, staging 5/5.
 
 Every item stores its model's fields as attributes beside `PK` and `SK`, and every item has `schema_version`.
-The table holds items of one schema version only (`SCHEMA_VERSION`, now **2**). The API refuses to start on
+The table holds items of one schema version only (`SCHEMA_VERSION`, now **3**). The API refuses to start on
 another.
 
 | Item | `PK` | `SK` | Model | Versioned | Bumps `META#collection` |
@@ -88,10 +88,10 @@ A recipe item holds four kinds of data, kept apart:
 ```mermaid
 flowchart TD
     recipe["Recipe item"]
-    recipe --> original["Original<br/>(as captured, never changed)"]
+    recipe --> original["Original<br/>(as captured)"]
     recipe --> facts["facts<br/>(enrichment, keyed by line and step id)"]
     recipe --> ours["our_version<br/>(the household's overlay)"]
-    recipe --> household["Household data<br/>tags, difficulty, images, preview"]
+    recipe --> household["Household data<br/>tags, difficulty, servings, images, preview"]
     recipe --> state["State<br/>status, issues, versions, batches"]
 ```
 
@@ -107,6 +107,7 @@ flowchart TD
 | `original` | `Original` | The recipe as captured |
 | `tags` | string[] | Tags, in stored order |
 | `difficulty` | `Difficulty` or null | The Editor's Difficulty. Wins over the suggestion |
+| `servings` | int (1 to 1000) or null | The Editor's servings. Used in place of the Original's `yield.servings` |
 | `images` | `Image[]` | Stored photos |
 | `preview` | `Preview` or null | The Preview Photo and its Focal Point |
 | `status` | `pending`, `awaiting_review`, `ready` | The Enrichment Status |
@@ -135,8 +136,10 @@ flowchart TD
 
 ### `Original`
 
-The recipe exactly as captured. Nothing edits it after the save. To change a recipe, use Our Version. To fix a
-bad capture, delete the recipe and add the Source again (see the
+The recipe exactly as captured. Nothing edits it after the save. The one exception is the Schema Migration to
+version 3, which filled in missing `yield.servings` from the stored yield text (see the
+[servings ADR](../adr/2027-01-01-servings-from-the-yield-and-an-editors-servings.md)). To change a recipe, use
+Our Version. To fix a bad capture, delete the recipe and add the Source again (see the
 [no manual re-ingest ADR](../adr/2026-12-17-no-manual-re-ingest.md)).
 
 | Field | Type | Meaning |
@@ -147,7 +150,7 @@ bad capture, delete the recipe and add the Source again (see the
 | `extractor` | string | `recipe-scrapers`, `pasted-page`, `playwright+recipe-scrapers` or `llm` for a website Source; `spreadsheet` for a spreadsheet entry |
 | `ingredients` | `[{id, component, text}]` | Ingredient lines. `id` is stable (`i1`, `i2`, …); `component` names its Component, or null |
 | `steps` | `[{id, component, text}]` | Steps, ids `s1`, `s2`, … |
-| `yield` | `{text, servings, unit}` or null | As written, with servings when they could be read |
+| `yield` | `{text, servings, unit}` or null | `text` as written. `servings` is a number, or null when the text gives none: "Serves 6" is 6, "4-5 servings" is 4.5 (a range's middle), "24 cookies" is null |
 | `stated_times` | `{prep, cook, total}`, each `{text, seconds}` or null | Stated Times |
 | `amounts` | `absolute` or `ratio` | `ratio` for a Ratio Recipe: amounts are parts |
 | `ratio_basis` | `volume`, `mass` or null | Set exactly for a Ratio Recipe |
