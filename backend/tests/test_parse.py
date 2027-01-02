@@ -430,6 +430,8 @@ def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
         ("Twelve Ounces beef", (12, 12), "oz", "mass", "beef"),
         ("Eleven Cups milk", (11, 11), "cup", "volume", "milk"),
         ("Fifteen Ounces beans", (15, 15), "oz", "mass", "beans"),
+        ("Sixteen Ounces beef", (16, 16), "oz", "mass", "beef"),
+        ("One and One-Half Cups milk", (1.5, 1.5), "cup", "volume", "milk"),
         ("4 Fl Oz milk", (4, 4), "floz", "volume", "milk"),
         ("4 Fl. Oz. milk", (4, 4), "floz", "volume", "milk"),
         ("1 Fluid Ounce rum", (1, 1), "floz", "volume", "rum"),
@@ -451,6 +453,8 @@ def test_a_decimal_without_a_leading_zero_is_the_quantity() -> None:
         ("1 firmly packed Cup brown sugar", (1, 1), "cup", "volume", "brown sugar"),
         ("1 (packed) Cup basil", (1, 1), "cup", "volume", "basil"),
         ("1 Loosely Packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 lightly packed Cup basil", (1, 1), "cup", "volume", "basil"),
+        ("1 tightly packed Cup basil", (1, 1), "cup", "volume", "basil"),
         ("1 Packed Cup spinach", (1, 1), "cup", "volume", "spinach"),
         ("1 Firmly Packed Cup Brown Sugar", (1, 1), "cup", "volume", "Brown Sugar"),
         # All capitals, and the one-letter spellings whose case tells them apart.

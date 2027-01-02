@@ -36,13 +36,14 @@ PART = re.compile(
     (?P<part>parts?)\b(?![-\u2010-\u2015]|\s+skim\b)""",
     re.IGNORECASE | re.VERBOSE,
 )
-# An amount and its mass or volume, whatever its capitals ("1 Tbsp", "14-Oz", "4 Fl. Oz."), with
-# any packing between them ("1 Firmly Packed Cup", "1 (packed) Cup").
+# An amount and its mass or volume, whatever its capitals ("1 Tbsp", "4 Fl. Oz.", "One-Half Cups"),
+# with any packing between them ("1 Firmly Packed Cup", "1 (packed) Cup").
 # Not "T", "t" or "Ts", whose case the parser reads, nor "Cups" in "3 Peanut Butter Cups".
+TEENS = "eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
 MEASURES = "|".join(sorted(MASS_UNITS | VOLUME_UNITS, key=len, reverse=True))
 MEASURE = re.compile(
-    rf"""(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|eleven|twelve|fifteen|an?)\b)[\s-]*
-    (?:\(?(?:(?:firmly|lightly|loosely)\s+)?packed\)?\s+)?
+    rf"""(?:[\d{VULGAR}]|\b(?:{NUMBER_WORDS}|{TEENS}|half|an?)\b)[\s-]*
+    (?:\(?(?:\w+\s+)?packed\)?\s+)?
     (?:{MEASURES.replace("fl oz", r"fl\.?\s+oz").replace(" ", r"\s+")})\b""",
     re.IGNORECASE | re.VERBOSE,
 )
