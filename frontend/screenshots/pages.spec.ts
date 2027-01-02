@@ -535,6 +535,15 @@ const pages: Shot[] = [
     click: "Edit",
   },
   {
+    name: "recipe-edit-our-version-line",
+    path: "/recipes/01K7SEED000000000000000002/sesame-noodles-with-crispy-tofu",
+    ready: "Sesame Noodles with Crispy Tofu",
+    loaded: "For the sauce",
+    editor: true,
+    click: ["Edit", /^Edit 1 tsp chili oil/],
+    shows: "Line",
+  },
+  {
     name: "recipes-needs-review",
     path: "/recipes",
     ready: "Collection",
@@ -825,9 +834,12 @@ for (const shot of pages) {
       await expect(page.locator("details", { has: summary })).toHaveAttribute("open", "");
     }
     if (click) {
-      // After the first press a sheet is open, which makes the page behind it inert.
+      // After the first press a sheet is open, which makes the page behind it inert, or Edit is.
       for (const [step, name] of [click].flat().entries()) {
-        const scope = step ? page.getByRole("dialog") : page;
+        const opened = page
+          .getByRole("dialog")
+          .or(page.getByRole("form", { name: "Edit recipe", exact: true }));
+        const scope = step ? opened : page;
         const button = scope.getByRole("button", { name, exact: true }).first();
         if (mayBeMissing) {
           const shown = await button.waitFor({ timeout: 3000 }).then(

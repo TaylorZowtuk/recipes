@@ -39,6 +39,7 @@ function fieldsOf(line: Omit<OurLineFields, "component">, component: string | nu
     unit: line.unit,
     name: line.name,
     preparation: line.preparation,
+    comment: line.comment,
     fdc_id: line.fdc_id,
     portion_id: line.portion_id,
     ...(line.canonical && { canonical: line.canonical }),
@@ -56,6 +57,7 @@ function storedFields(facts: IngredientFacts | undefined, component: string | nu
       unit: parse?.unit ?? null,
       name: parse?.name ?? "",
       preparation: parse?.preparation ?? null,
+      comment: parse?.comment ?? null,
       fdc_id: match?.fdc_id ?? null,
       portion_id: match?.portion_id ?? null,
     },
@@ -84,6 +86,7 @@ function sameLine(a: OurLineFields, b: OurLineFields): boolean {
     a.unit === b.unit &&
     a.name === b.name &&
     a.preparation === b.preparation &&
+    a.comment === b.comment &&
     a.fdc_id === b.fdc_id &&
     a.portion_id === b.portion_id &&
     sameCanonical(a.canonical, b.canonical) &&
@@ -377,9 +380,7 @@ export type Row = {
   change?: "edited" | "added" | "removed";
 };
 
-type LineParse = Pick<OurLineFields, "quantity" | "unit" | "name" | "preparation"> & {
-  comment: string | null;
-};
+type LineParse = Pick<OurLineFields, "quantity" | "unit" | "name" | "preparation" | "comment">;
 
 // A line's text as the recipe view shows its parse, as the API's `line_text` builds it:
 // "2 tbsp butter, softened, or to taste".
@@ -389,17 +390,15 @@ export function lineText(line: LineParse) {
   return [named, line.preparation, line.comment].filter(Boolean).join(", ");
 }
 
-// The stored line's text while the draft has it as stored, else one built from its fields and the
-// comment of the line it replaces, Our Version's or else the Original's, as the API builds it.
+// The stored line's text while the draft has it as stored, else one built from its fields, as the
+// API builds it.
 function textOf(
   line: OurLineFields,
   stored: StoredLine | undefined,
   facts: IngredientFacts | undefined,
-  original?: IngredientFacts,
 ) {
   const same = stored && sameLine(storedFields(facts, stored.component), line);
-  const comment = (facts ?? original)?.parse?.comment ?? null;
-  return same ? stored.text : lineText({ ...line, comment });
+  return same ? stored.text : lineText(line);
 }
 
 export function ourRows(recipe: Recipe, draft: OurDraft): Record<Part, Row[]> {
@@ -413,12 +412,7 @@ export function ourRows(recipe: Recipe, draft: OurDraft): Record<Part, Row[]> {
       const edit = lines.edit[line.id];
       if (lines.remove.includes(line.id)) return { ...line, change: "removed" };
       if (!edit) return line;
-      const text = textOf(
-        edit,
-        ours?.ingredients.edit[line.id],
-        ours?.facts.ingredients[line.id],
-        recipe.facts.ingredients[line.id],
-      );
+      const text = textOf(edit, ours?.ingredients.edit[line.id], ours?.facts.ingredients[line.id]);
       return { id: line.id, component: edit.component ?? null, text, change: "edited" };
     },
     (line): Row => ({

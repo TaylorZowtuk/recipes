@@ -848,6 +848,7 @@ describe("editing a Review Item", () => {
       unit: "tbsp",
       name: "butter",
       preparation: "soft",
+      comment: null,
       fdc_id: BUTTER.fdcId,
       portion_id: BUTTER.tbsp,
     });
@@ -859,6 +860,20 @@ describe("editing a Review Item", () => {
     expect(built(lineEdit(lineOf(recipe(), "i1"), { ...draft, high: "3" }))).toMatchObject({
       quantity: { low: 2, high: 3 },
     });
+  });
+
+  it("saves a line's comment as the editor leaves it: untouched, changed or cleared", () => {
+    const r = recipe();
+    const i1 = r.facts.ingredients.i1;
+    if (i1?.parse) i1.parse.comment = "or to taste";
+    const line = lineOf(r, "i1");
+    const draft = lineDraft(line);
+    expect(draft.comment).toBe("or to taste");
+    expect(built(lineEdit(line, draft)).comment).toBe("or to taste");
+    expect(built(lineEdit(line, { ...draft, comment: " for the pan " })).comment).toBe(
+      "for the pan",
+    );
+    expect(built(lineEdit(line, { ...draft, comment: " " })).comment).toBeNull();
   });
 
   it("refuses a line it can't save, saying why", () => {

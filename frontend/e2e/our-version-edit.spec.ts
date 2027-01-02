@@ -106,11 +106,12 @@ test("an editor edits Our Version in Edit, sees it marked, and removes it", asyn
   await expect(sheet.getByRole("textbox", { name: "Amount" })).toHaveValue("1");
   await expect(sheet.getByRole("heading", { name: "Edit 1 tsp kosher salt" })).toBeInViewport();
   await sheet.getByRole("textbox", { name: "Amount" }).fill("1/2");
+  await sheet.getByRole("textbox", { name: "Comment" }).fill("or to taste");
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(sheet).toBeHidden();
-  await expect(ours.getByRole("listitem").filter({ hasText: "½ tsp kosher salt" })).toContainText(
-    "Changed",
-  );
+  await expect(
+    ours.getByRole("listitem").filter({ hasText: "½ tsp kosher salt, or to taste" }),
+  ).toContainText("Changed");
   await ours.getByRole("button", { name: "Remove 1 tbsp olive oil" }).click();
   await expect(ours.getByRole("listitem").filter({ hasText: "olive oil" })).toContainText(
     "Removed",
@@ -149,6 +150,7 @@ test("an editor edits Our Version in Edit, sees it marked, and removes it", asyn
   // The recipe shows Our Version, marked.
   await expect(line(page, "kosher salt").locator(".ingredient-amount")).toHaveText("½ tsp");
   await expect(line(page, "kosher salt")).toContainText("was 1 tsp");
+  await expect(line(page, "kosher salt")).toContainText("or to taste");
   await expect(line(page, "garlic cloves")).toContainText("added in Our Version");
   await expect(line(page, "olive oil")).toHaveCount(0);
   await page.getByRole("tab", { name: /^Steps/ }).click();

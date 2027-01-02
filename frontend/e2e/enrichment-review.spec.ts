@@ -483,6 +483,7 @@ test("an editor edits Our Version's line from its sheet, and it's Confirmed", as
                   unit: "tsp",
                   name: "kosher salt",
                   preparation: null,
+                  comment: "or to taste",
                   fdc_id: SALT.fdcId,
                   portion_id: SALT.tsp,
                 },
@@ -505,12 +506,16 @@ test("an editor edits Our Version's line from its sheet, and it's Confirmed", as
   const amount = sheet.getByRole("textbox", { name: "Amount" });
   await expect(amount).toHaveValue("½");
   await amount.fill("1/4");
+  const comment = sheet.getByRole("textbox", { name: "Comment" });
+  await expect(comment).toHaveValue("or to taste");
+  await comment.fill("");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await expect(toast(page, "Saved as Confirmed.")).toBeVisible();
   await expect(ingredients.getByRole("button", { name: /^Confirmed: kosher salt/ })).toContainText(
     "¼ tsp",
   );
+  await expect(ingredients).not.toContainText("or to taste");
 });
 
 test("a review write that lost a race shows the newer recipe, says so, and stays on the tab", async ({
