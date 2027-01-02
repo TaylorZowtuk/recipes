@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./api/client";
+import { api, type Recipe } from "./api/client";
 import { draftOf } from "./editRecipe";
 import { OurVersionFields } from "./OurVersionEditor";
 import { type OurDraft, ourDraftOf } from "./ourVersionDraft";
@@ -189,6 +189,49 @@ describe("the recipe editor", () => {
         },
       },
     ]);
+  });
+
+  const servingsInput = () => host.querySelector<HTMLInputElement>("#recipe-servings");
+  const servingsHint = () =>
+    document.getElementById(servingsInput()?.getAttribute("aria-describedby") ?? "")?.textContent;
+  const serving = (servings: number | null, fields: Partial<Recipe> = {}) => {
+    const { original } = recipe();
+    const text = `Serves ${servings}`;
+    return recipe({
+      original: { ...original, yield: { text, servings, unit: null } },
+      ...fields,
+    });
+  };
+
+  it("hints which servings the Original gives until the editor has a value", () => {
+    render(serving(4.5));
+    expect(servingsInput()?.labels?.[0]?.textContent).toBe("Servings");
+    expect(servingsInput()?.value).toBe("");
+    expect(servingsHint()).toBe("Optional. The Original gives 4.5 servings.");
+    render(serving(1));
+    expect(servingsHint()).toBe("Optional. The Original gives 1 serving.");
+    render(serving(null));
+    expect(servingsHint()).toBe("Optional.");
+    render(serving(4.5, { servings: 6 }));
+    expect(servingsInput()?.value).toBe("6");
+    expect(servingsHint()).toBe("Optional.");
+  });
+
+  it("doesn't ask for a Ratio Recipe's servings", () => {
+    const r = serving(4);
+    render({ ...r, original: { ...r.original, amounts: "ratio" } });
+    expect(servingsInput()).toBeNull();
+    expect(host.querySelector("#recipe-tags")).not.toBeNull();
+  });
+
+  it("sends nothing while the servings aren't a whole number", async () => {
+    const patch = vi.spyOn(api, "PATCH").mockClear();
+    const r = serving(4, { servings: 6 });
+    const dispatch = render(r, undefined, undefined, { ...draftOf(r), servings: "lots" });
+    expect(servingsInput()?.getAttribute("aria-invalid")).toBe("true");
+    await act(async () => host.querySelector<HTMLButtonElement>("button[type=submit]")?.click());
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "incomplete" });
+    expect(patch).not.toHaveBeenCalled();
   });
 
   it("moves the focus to Restore once Remove is pressed, and back again", () => {

@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type APIRequestContext,
   expect,
@@ -6,6 +8,7 @@ import {
   type TestInfo,
   test,
 } from "@playwright/test";
+import { SCHEMA_VERSION } from "../src/schemaVersion";
 
 // The local API's fake sign-in and fake web (backend/src/recipes/local.py) aren't on a deployed stack.
 test.skip(!!process.env.E2E_BASE_URL, "needs the local API's fake sign-in and fake web");
@@ -80,6 +83,67 @@ async function editorOpens(page: Page, testInfo: TestInfo, path: string) {
   return recipe;
 }
 
+// The FDC Snapshot release the API has: the committed snapshot's file name, minus its extension.
+const FDC_DIR = fileURLToPath(new URL("../../backend/src/recipes/data", import.meta.url));
+const FDC_RELEASE = (readdirSync(FDC_DIR).find((f) => f.endsWith(".json.gz")) ?? "").replace(
+  ".json.gz",
+  "",
+);
+// A fresh ULID: a first character of 0 to 7, then 25 of Crockford's base 32.
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ulid = () =>
+  `0${Array.from({ length: 25 }, () => CROCKFORD[Math.floor(Math.random() * 32)]).join("")}`;
+
+// Enriches the recipe's olive oil line alone (1 tbsp, an FDC food of 119 kcal) and confirms it, so
+// the recipe has a nutrition estimate once it has servings.
+async function enrichOil(api: APIRequestContext, { id, original }: Saved) {
+  const stamp = { provenance: "llm", confidence: 0.9, estimated: false };
+  const oil = ulid();
+  const enriched = await api.put(`/api/recipes/${id}/enrichment`, {
+    headers: { "x-plateful-service-token": "local-dev-service-token" },
+    data: {
+      enrichment_version: 1,
+      fdc_release: FDC_RELEASE,
+      facts: {
+        ingredients: {
+          i2: {
+            parse: {
+              ...stamp,
+              quantity: { low: 1, high: 1 },
+              unit: "tbsp",
+              unit_kind: "volume",
+              name: "olive oil",
+              preparation: null,
+            },
+            match: { ...stamp, canonical_id: oil, fdc_id: 171413, portion_id: 88667 },
+          },
+        },
+        steps: {},
+      },
+      issues: [],
+      canonical_ingredients: [
+        {
+          id: oil,
+          name: `oil for ${original.title}`,
+          family: "oil",
+          store_category_id: "aisles",
+          version: 1,
+          schema_version: SCHEMA_VERSION,
+        },
+      ],
+      wordings: [],
+    },
+  });
+  expect(enriched.status(), await enriched.text()).toBe(200);
+  const confirmed = await api.post(`/api/recipes/${id}/confirm`, {
+    data: {
+      version: (await enriched.json()).version,
+      fact_ids: ["i2.parse", "i2.match", "i2.conversion"],
+    },
+  });
+  expect(confirmed.status(), await confirmed.text()).toBe(200);
+}
+
 const hero = (page: Page) => page.locator(".hero");
 const difficulty = (scope: ReturnType<Page["locator"]>) => scope.getByLabel(/^Difficulty:/);
 const tags = (scope: ReturnType<Page["locator"]>) => scope.getByRole("list", { name: "Tags" });
@@ -139,6 +203,43 @@ test("an editor edits Difficulty and Tags in one save, and the card shows them",
     "Difficulty: Prep 1 of 3, Cook 3 of 3, Cleanup 1 of 3, total 5 of 9",
   );
   await expect(tags(card).getByRole("listitem")).toHaveText(["weeknight", "rice"]);
+});
+
+test("an editor sets the servings of a recipe with none, and its nutrition estimate appears", async ({
+  page,
+}, testInfo) => {
+  await signIn(page.request);
+  const recipe = await addRecipe(page.request, pageUrl("no-servings/edit-servings", testInfo));
+  await enrichOil(page.request, recipe);
+  await openRecipe(page, recipe);
+  const kcal = page.getByText(/kcal per serving$/);
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  const servings = page.getByRole("textbox", { name: "Servings" });
+  const save = page.getByRole("button", { name: "Save 1 change" });
+  await expect(edit).toBeVisible();
+  await expect(kcal).toHaveCount(0);
+
+  await edit.click();
+  await expect(servings).toHaveValue("");
+  await expect(servings).toHaveAccessibleDescription("Optional.");
+  await servings.fill("4.5");
+  await save.click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Servings must be a whole number from 1 to 1000, or empty.",
+  );
+  await servings.fill("2");
+  await save.click();
+  await expect(kcal).toHaveText(/≈ 60 kcal per serving$/);
+  // The Yield stays as the Source words it.
+  await page.getByRole("tab", { name: "About" }).click();
+  await expect(page.getByRole("tabpanel", { name: "About" })).toContainText("1 large pot");
+
+  await edit.click();
+  await expect(servings).toHaveValue("2");
+  await servings.fill("");
+  await save.click();
+  await expect(edit).toBeVisible();
+  await expect(kcal).toHaveCount(0);
 });
 
 test("a save whose Collection reload fails keeps the recipe on screen and says to reload", async ({
