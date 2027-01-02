@@ -401,12 +401,52 @@ describe.each(lineTexts.cases)("the shared line text case: $name", (c) => {
   it("reads as the API builds it", () => expect(lineText(c.parse)).toBe(c.text));
 });
 
-describe("an edited line's row", () => {
-  it("keeps the comment of the line it replaces", () => {
+describe("a line's comment", () => {
+  const rowText = (r: Recipe, draft: OurDraft, id: string) =>
+    ourRows(r, draft).ingredients.find((row) => row.id === id)?.text;
+  // The Our Version with a comment on its edited line, i1, and its added one, i5.
+  const commented = () => {
+    const r = withOurs();
+    for (const facts of Object.values(r.our_version?.facts.ingredients ?? {}))
+      if (facts.parse) facts.parse.comment = "or to taste";
+    return r;
+  };
+
+  it("shows in an edited Original line's row as its form has it, kept, changed or cleared", () => {
     const r = recipe();
     const i1 = r.facts.ingredients.i1;
-    if (i1) i1.parse = { ...parse("butter"), comment: "or to taste" };
-    const draft = editLine(r, ourDraftOf(r), "i1", edit("butter", 3), form);
-    expect(ourRows(r, draft).ingredients[0]?.text).toBe("3 tbsp butter, or to taste");
+    if (i1?.parse) i1.parse.comment = "or to taste";
+    expect(rowText(r, fromForm(r, "i1", { low: "3" }), "i1")).toBe("3 tbsp butter, or to taste");
+    expect(rowText(r, fromForm(r, "i1", { comment: "melted" }), "i1")).toBe(
+      "2 tbsp butter, melted",
+    );
+    expect(rowText(r, fromForm(r, "i1", { comment: "" }), "i1")).toBe("2 tbsp butter");
+  });
+
+  it("is a change on its own, to a line Our Version edits or adds", () => {
+    const r = commented();
+    const i1 = fromForm(r, "i1", { comment: "for the pan" });
+    expect(saved(r, i1).ingredients.edit.i1?.comment).toBe("for the pan");
+    expect(rowText(r, i1, "i1")).toBe("1 tbsp butter, for the pan");
+    const i5 = fromForm(r, "i5", { comment: "for the pan" });
+    expect(saved(r, i5).ingredients.add[0]?.comment).toBe("for the pan");
+    expect(rowText(r, i5, "i5")).toBe("2 tbsp beans, for the pan");
+  });
+
+  it("is a change when cleared", () => {
+    const r = commented();
+    const i1 = fromForm(r, "i1", { comment: " " });
+    expect(saved(r, i1).ingredients.edit.i1?.comment).toBeNull();
+    expect(rowText(r, i1, "i1")).toBe("1 tbsp butter");
+    expect(saved(r, fromForm(r, "i5", { comment: "" })).ingredients.add[0]?.comment).toBeNull();
+  });
+
+  it("is no change untouched, and is sent as stored with another line's change", () => {
+    const r = commented();
+    expect(ourOperation(r, ourDraftOf(r))).toBeUndefined();
+    expect(ourOperation(r, fromForm(r, "i1"))).toBeUndefined();
+    expect(ourOperation(r, fromForm(r, "i5"))).toBeUndefined();
+    const { edit: edits, add } = saved(r, fromForm(r, "i2", { low: "3" })).ingredients;
+    expect([edits.i1?.comment, add[0]?.comment]).toEqual(["or to taste", "or to taste"]);
   });
 });

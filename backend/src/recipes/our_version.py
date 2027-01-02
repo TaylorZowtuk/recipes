@@ -417,8 +417,8 @@ def _finished(
 
 def _affected(before: Recipe, after: Recipe, fresh: set[str]) -> list[EnrichmentIssue]:
     """An issue for each step of `after` with a Segment or use for a line the save removed, or
-    rebuilt (`fresh`) with another name or Canonical Ingredient. Amounts, units and preparations
-    don't affect a step, nor does a wording spread to a line the save left alone.
+    rebuilt (`fresh`) with another name or Canonical Ingredient. Amounts, units, preparations
+    and comments don't affect a step, nor does a wording spread to a line the save left alone.
     """
     was, now = effective(before), effective(after)
     ours = cast("OurVersion", after.our_version)
@@ -828,7 +828,9 @@ def _built(
     edit builds them, with what else the edit writes in `result`. Its match and conversion are
     the editor's, even one kept from enrichment's.
     """
-    fields = {name: getattr(line, name) for name in LineFields.model_fields}
+    # Only the fields the editor sent, since leaving out the comment keeps the line's.
+    sent = LineFields.model_fields.keys() & line.model_fields_set
+    fields = {name: getattr(line, name) for name in sent}
     edit = EditLine(kind="line", line_id=line_id, **fields)
     facts = edited_line(
         store,
@@ -855,7 +857,7 @@ def _as_editors[F: (MatchFact, ConversionFact)](fact: F | None, now: datetime) -
 
 def _unchanged(draft: OurLineDraft, stored: IngredientFacts) -> bool:
     """Whether the draft is the stored line: its fields, food and Canonical Ingredient, and its
-    weight kept or converted as it is.
+    weight kept or converted as it is. A comment left out is the stored one.
     """
     parse, match, conversion = stored.parse, stored.match, stored.conversion
     if parse is None:
@@ -872,6 +874,7 @@ def _unchanged(draft: OurLineDraft, stored: IngredientFacts) -> bool:
         same_canonical
         and (draft.quantity, draft.unit, draft.name, draft.preparation)
         == (parse.quantity, parse.unit, parse.name, parse.preparation)
+        and ("comment" not in draft.model_fields_set or draft.comment == parse.comment)
         and (draft.fdc_id, draft.portion_id) == food
         and draft.keep_weight in (None, kept)
     )

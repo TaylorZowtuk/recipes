@@ -64,6 +64,14 @@ PORK = CanonicalIngredient(
 )
 EDITED = {"provenance": "editor", "confirmed": True, "confirmed_by": "editor"}
 DENSE = {"refused": None, "density_g_per_ml": 1.05}
+REMARK = "or to taste"
+# What an edit sends as the comment of a line whose comment is REMARK, and the comment it leaves.
+COMMENTS = [
+    pytest.param({}, REMARK, id="omitted"),
+    pytest.param({"comment": None}, None, id="null"),
+    pytest.param({"comment": "  plus more to serve "}, "plus more to serve", id="replaced"),
+    pytest.param({"comment": "  "}, None, id="blank"),
+]
 
 
 def edit(client: TestClient, recipe: Recipe, version: int | None = None, **body: Any) -> Response:
@@ -214,6 +222,38 @@ def test_resaving_a_line_in_its_own_unit_keeps_the_units_kind(
 
     assert response.status_code == 200
     assert fact(stored(api_store, recipe.id), "i1.parse")["unit_kind"] == kind
+
+
+@pytest.mark.parametrize(("sent", "comment"), COMMENTS)
+def test_editing_a_line_keeps_clears_or_replaces_its_comment(
+    editor_client: TestClient, api_store: Store, sent: dict[str, Any], comment: str | None
+) -> None:
+    facts = beef_line()
+    facts.ingredients["i1"].parse = parse("stewing beef", comment=REMARK, optional=True)
+    facts.steps["s1"] = StepFacts(uses=uses(uses=[{"ref": "i1", "portion": 1}]))
+    recipe = awaiting(api_store, facts=facts, issues=[])
+
+    response = edit(editor_client, recipe, **line_edit(**sent))
+
+    assert response.status_code == 200, response.text
+    saved = stored(api_store, recipe.id)
+    parsed = fact(saved, "i1.parse")
+    assert (parsed["comment"], parsed["optional"]) == (comment, True)
+    assert edited(parsed)
+    for kept in ("canonical_id", "fdc_id", "portion_id", "provenance"):
+        assert fact(saved, "i1.match")[kept] == fact(recipe, "i1.match")[kept]
+    assert saved.issues == []
+
+
+def test_a_comment_over_200_characters_trimmed_is_refused(
+    editor_client: TestClient, api_store: Store
+) -> None:
+    recipe = awaiting(api_store)
+
+    refused = edit(editor_client, recipe, **line_edit(comment="x" * 201))
+    taken = edit(editor_client, recipe, **line_edit(comment=f" {'x' * 200} "))
+
+    assert (refused.status_code, taken.status_code) == (422, 200)
 
 
 def test_editing_a_line_without_a_parse_reads_it(

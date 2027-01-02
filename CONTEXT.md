@@ -100,7 +100,7 @@ A substitute for an ingredient line that the recipe itself states, such as "butt
 _Avoid_: Swap (for the stored fact), alternative, replacement
 
 **Fact**:
-One piece of enrichment that an editor confirms in one tap, such as an ingredient line's parse (its quantity, unit, name and preparation). It records its provenance (source, parser, FDC, LLM or editor), a confidence and whether it is estimated. Each fact belongs to one ingredient line, one step or the recipe. Facts are kept apart from the Original.
+One piece of enrichment that an editor confirms in one tap, such as an ingredient line's parse (its quantity, unit, name, preparation and comment). It records its provenance (source, parser, FDC, LLM or editor), a confidence and whether it is estimated. Each fact belongs to one ingredient line, one step or the recipe. Facts are kept apart from the Original.
 _Avoid_: Annotation, field
 
 **Enrichment Version**:

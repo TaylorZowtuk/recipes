@@ -681,6 +681,20 @@ describe("an edit form, as an editor uses it", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("offers the line's comment after its preparation, and saves only it without a choice", async () => {
+    const r = recipe();
+    const i1 = r.facts.ingredients.i1;
+    if (i1?.parse) i1.parse.comment = "or to taste";
+    open("i1", { r });
+    const labels = [...host.querySelectorAll(".edit-field label")].map((l) => l.textContent);
+    expect(labels[labels.indexOf("Preparation") + 1]).toBe("Comment");
+    expect(field("Comment").value).toBe("or to taste");
+    type("Comment", "for the pan");
+    await click(button("Save"));
+    expect(saved()).toEqual([expect.objectContaining({ line_id: "i1", comment: "for the pan" })]);
+    expect(saved()[0]).not.toHaveProperty("canonical");
+  });
+
   it("says why Save is off, beside it", () => {
     open("i1", { note: "You’re offline." });
     const actions = host.querySelector(".sheet-actions");
@@ -1051,8 +1065,10 @@ describe("an edit form, as an editor uses it", () => {
     lineForm({ required: true, submit: "Done" });
     expect(field("Name").value).toBe("");
     expect(field("Amount").value).toBe("");
+    expect(field("Comment").value).toBe("");
     expect(choice("Keep none")).toBeUndefined();
     type("Name", "garlic cloves");
+    type("Comment", "plus more to serve");
     await click(button("Done"));
     expect(onSave).not.toHaveBeenCalled();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
@@ -1066,6 +1082,7 @@ describe("an edit form, as an editor uses it", () => {
     expect(saved()).toEqual([
       expect.objectContaining({
         name: "garlic cloves",
+        comment: "plus more to serve",
         canonical: { kind: "existing", id: KNOWN_CANONICAL },
         fdc_id: GARLIC.fdcId,
       }),
@@ -1074,18 +1091,20 @@ describe("an edit form, as an editor uses it", () => {
 
   it("starts a line from where an earlier edit left it, and saves that form with the edit", async () => {
     const line = lineOf(recipe(), "i1");
-    const start = { ...lineDraft(line), low: "3", preparation: "soft" };
+    const start = { ...lineDraft(line), low: "3", preparation: "soft", comment: "cubed " };
     lineForm({ line, start });
     expect(field("Amount").value).toBe("3");
     expect(field("Preparation").value).toBe("soft");
+    expect(field("Comment").value).toBe("cubed ");
     await click(button("Save"));
     expect(onSave.mock.calls[0]).toEqual([
       expect.objectContaining({
         line_id: "i1",
         quantity: { low: 3, high: 3 },
         preparation: "soft",
+        comment: "cubed",
       }),
-      expect.objectContaining({ low: "3", preparation: "soft" }),
+      expect.objectContaining({ low: "3", preparation: "soft", comment: "cubed " }),
     ]);
   });
 

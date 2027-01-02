@@ -798,6 +798,8 @@ export interface components {
             after: string | null;
             /** Canonical */
             canonical?: (components["schemas"]["ExistingCanonical"] | components["schemas"]["NewCanonical"]) | null;
+            /** Comment */
+            comment?: string | null;
             /** Component */
             component?: string | null;
             /** Fdc Id */
@@ -1291,6 +1293,8 @@ export interface components {
         EditLine: {
             /** Canonical */
             canonical?: (components["schemas"]["ExistingCanonical"] | components["schemas"]["NewCanonical"]) | null;
+            /** Comment */
+            comment?: string | null;
             /** Fdc Id */
             fdc_id: number | null;
             /** Keep Weight */
@@ -2090,6 +2094,8 @@ export interface components {
         OurLineDraft: {
             /** Canonical */
             canonical?: (components["schemas"]["ExistingCanonical"] | components["schemas"]["NewCanonical"]) | null;
+            /** Comment */
+            comment?: string | null;
             /** Component */
             component?: string | null;
             /** Fdc Id */

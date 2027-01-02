@@ -90,6 +90,7 @@ export type LineDraft = {
   unit: string;
   name: string;
   preparation: string;
+  comment: string;
   canonical: CanonicalPick;
   // Whether the line stays in its written unit, or null when it has no weight to keep or convert.
   // It starts kept only when its conversion could convert but doesn't.
@@ -117,6 +118,7 @@ export function lineDraft(line: LineOf): LineDraft {
     unit: parse?.unit ?? "",
     name: nameOf(line),
     preparation: parse?.preparation ?? "",
+    comment: parse?.comment ?? "",
     canonical: { kind: "keep" },
     keepWeight: conversion ? !!conversion.refused && canConvert(line) : null,
     food: match
@@ -261,6 +263,7 @@ export function lineEdit(line: LineOf, draft: LineDraft): Built<LineEdit> {
     unit: draft.unit.trim() || null,
     name,
     preparation: draft.preparation.trim() || null,
+    comment: draft.comment.trim() || null,
     fdc_id: food?.fdcId ?? null,
     portion_id: food?.portionId ?? null,
     ...(canonical && { canonical }),

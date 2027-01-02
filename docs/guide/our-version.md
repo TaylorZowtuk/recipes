@@ -90,7 +90,8 @@ enrichment runs."
    ![The Our Version line sheet for "½ tsp kosher salt" with Amount and Done](../images/guide/our-version-line-sheet.png){ width="320" }
 
 2. Fill in the form. It is the same form as a Review line edit: **Amount** (1), **Up to**, **Unit**,
-   **Name**, **Preparation**, **Canonical Ingredient**, **FDC food**, **Portion** and **Weight**.
+   **Name**, **Preparation**, **Comment**, **Canonical Ingredient**, **FDC food**, **Portion** and
+   **Weight**.
    See [The Line fields](review-enrichment.md#the-line-fields) for every field and choice.
 3. Select **Done** (2).
 
@@ -121,8 +122,8 @@ You cannot move a line. To put a line somewhere else, remove it and add it again
 When Our Version removes a line, or changes an edited line's name or Canonical Ingredient, each
 unchanged step that mentions that line gets an Enrichment Issue: "Mentions parsley, which Our Version
 removed". In such a step, the words for a removed line show as plain text with no amount. A change of
-amount, unit or preparation alone does not flag a step: "half the garlic" still reads right with 4
-cloves.
+amount, unit, preparation or comment alone does not flag a step: "half the garlic" still reads right
+with 4 cloves.
 
 To settle the issue, confirm the step as it is in the recipe view, or edit the step in Our Version.
 

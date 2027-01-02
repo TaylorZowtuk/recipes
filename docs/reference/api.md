@@ -367,7 +367,7 @@ only an edit settles it.
 
 | `kind` | Fields | Edits |
 | --- | --- | --- |
-| `line` | `line_id`, `quantity` (`{low, high}` or null), `unit`, `name`, `preparation`, `fdc_id`, `portion_id`, `canonical` (`{kind: "existing", id}` or `{kind: "new", name, family, store_category_id}`, optional), `keep_weight` (optional) | One line's facts. `line_id` `our_version.i3` edits an Our Version line |
+| `line` | `line_id`, `quantity` (`{low, high}` or null), `unit`, `name`, `preparation`, `comment` (optional: left out, the line keeps its comment; null or blank clears it), `fdc_id`, `portion_id`, `canonical` (`{kind: "existing", id}` or `{kind: "new", name, family, store_category_id}`, optional), `keep_weight` (optional) | One line's facts. `line_id` `our_version.i3` edits an Our Version line |
 | `step` | `step_id`, `portions` (one per ingredient Segment, each over 0 and at most 1), `durations` (`{low_s, high_s}` per duration Segment) | One step's Step Portions and Timers |
 | `substitution` | `line_id`, `index`, `ratio` (over 0, at most 10), `note`, `fdc_id`, `portion_id` | One substitute of a line |
 | `remove_substitution` | `line_id`, `index` | Removes one substitute |

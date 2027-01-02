@@ -326,8 +326,8 @@ type LineFormProps = Pick<FormProps, "collection" | "disabled" | "note" | "onCan
   onSave: (edit: LineEdit, draft: LineDraft) => Promise<string | null>;
 };
 
-// A line's edit form: its amount, unit, name and preparation, Canonical Ingredient, FDC food,
-// portion and weight. A Review line edit saves it, and so does an Our Version line.
+// A line's edit form: its amount, unit, name, preparation and comment, Canonical Ingredient, FDC
+// food, portion and weight. A Review line edit saves it, and so does an Our Version line.
 export function LineForm({
   line,
   start,
@@ -385,6 +385,7 @@ export function LineForm({
           value={draft.preparation}
           onChange={(preparation) => set({ preparation })}
         />
+        <Field label="Comment" value={draft.comment} onChange={(comment) => set({ comment })} />
       </fieldset>
       <CanonicalPicker
         currentId={line.facts?.match?.canonical_id}

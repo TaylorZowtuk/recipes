@@ -211,7 +211,7 @@ Lines with no Canonical Ingredient are under **Other**, with the recipe's name. 
 | Preview Photo and Focal Point | Both plates on the review screen | The food is in the round crop | Change it later in [Edit a recipe](../guide/edit-a-recipe.md) |
 | Saved | Collection | The Card shows **Enrichment pending** | Read the message on the review screen |
 | Enriched | Collection | The **Needs Review** chip counts the recipe | Ask the operator to run enrichment |
-| Each line's parse | Review sheet of each line | Amount, unit, ingredient and preparation are right | Edit the item |
+| Each line's parse | Review sheet of each line | Amount, unit, ingredient, preparation and comment are right | Edit the item |
 | Each line's Canonical Ingredient and conversion | Review sheet of each line | The ingredient and its grams are right | Pick another Canonical Ingredient or FDC food. See [Review enrichment](../guide/review-enrichment.md). |
 | Each step | **Steps** tab | Ingredient mentions and timers are right | Edit the step's item |
 | Difficulty | Card and **About** tab | Not "Suggested", or the suggestion is confirmed | Confirm it or set your own |

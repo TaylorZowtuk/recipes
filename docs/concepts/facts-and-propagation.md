@@ -10,7 +10,7 @@ the Fridge, nutrition and Needs Review. For the steps in the app, see
 | Part | What it is | Where it lives |
 | --- | --- | --- |
 | [Fact](../reference/glossary.md) | One piece of enrichment on one line, step or recipe: a parse, a match, a conversion, substitutions, segments, uses, a Suggested Difficulty. | In the recipe, beside the Original. Our Version has its own facts for the lines and steps it edits or adds. |
-| Parse | A line's amount, unit, name and preparation. | The line's facts. |
+| Parse | A line's amount, unit, name, preparation and comment. | The line's facts. |
 | Match | The line's [Canonical Ingredient](../reference/glossary.md), its FDC food and its FDC portion. | The line's facts. **The FDC food belongs to the line, not to the Canonical Ingredient.** |
 | Conversion | The numbers that the FDC food and portion give: a density or grams per count, and nutrients per 100 g. | The line's facts, copied from the FDC Snapshot. |
 | Canonical Ingredient | What you buy: one name, a family, a Store Category, and whether it is a Pantry Staple. | The Collection, shared by every recipe. |
@@ -43,7 +43,7 @@ has the same wording, in the Original and in Our Version.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Confirm a line as suggested | ✔ facts Confirmed | — | — | ✔ wording Confirmed: only this Canonical Ingredient is offered | ✔ if the recipe becomes Ready | ✔ if the recipe becomes Ready | ✔ the line gets a weight if its conversion's confidence is at least 0.8 | ✔ one item fewer | Yes | No | **Undo** (wording stays) |
 | Accept a new Canonical Ingredient (as suggested) | ✔ | — | — (but the **new** label goes everywhere) | ✔ the Canonical Ingredient and the wording are Confirmed | ✔ if Ready | ✔ if Ready | as above | ✔ | Yes | No | **Undo** (the Canonical Ingredient is unconfirmed again, unless another batch confirmed it) |
-| Edit the parse only (amount, unit, preparation), keep the Canonical Ingredient and food | ✔ | — | — | ✔ wording Confirmed if it was not | ✔ amounts | — | ✔ | ✔ | Yes | No | Edit again |
+| Edit the parse only (amount, unit, preparation, comment), keep the Canonical Ingredient and food | ✔ | — | — | ✔ wording Confirmed if it was not | ✔ amounts | — | ✔ | ✔ | Yes | No | Edit again |
 | Pick another existing Canonical Ingredient | ✔ | ✔ | ✔ | ✔ wording overwritten | ✔ the lines move to that Grocery Item | ✔ the lines need that Canonical Ingredient | ✔ for lines that take the food | ✔ items can be flagged in other recipes | Yes for this line; other lines see [below](#who-takes-what) | No | Pick again |
 | Create a new Canonical Ingredient | ✔ | ✔ | ✔ | ✔ | ✔ a new Grocery Item in its Store Category | ✔ | ✔ | ✔ | Yes | No | Pick another (the new one stays in the Collection) |
 | Pick the current Canonical Ingredient again | ✔ | ✔ | ✔ only lines that do not have it yet, or have the same preparation | ✔ wording Confirmed | ✔ | ✔ | ✔ | ✔ | Yes | No | Pick again |
